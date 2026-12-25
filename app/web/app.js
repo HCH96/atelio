@@ -125,6 +125,9 @@ function App() {
   const [inbox, setInbox] = useState(false);
   const [tried, forgetTried] = useTried(home?.protos);
   useEffect(() => { listen(setLinked); window.atelio?.onGo((to) => { location.hash = to; }); }, []);
+  // 막 만든 게임은 목록이 새로 올 때까지 잠깐 없다. 그동안 첫 화면을 번쩍 보이지 않는다.
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => { setFresh(true); const wait = setTimeout(() => setFresh(false), 2500); return () => clearTimeout(wait); }, [game]);
   if (!home) return html`<div class="empty">${linked ? '여는 중' : 'Atelio 서버와 연결이 끊겼어요. 다시 켜는 중이에요'}</div>`;
   const real = home.games.find((one) => one.id === game);
   const known = INSIDE[page] ? (id || page === 'time' ? page : INSIDE[page]) : PAGES[page] || page === 'settings' ? page : 'play';
@@ -138,7 +141,7 @@ function App() {
       ${waiting > 0 && html`<button type="button" class="inbox" onClick=${() => setInbox(true)}><i aria-hidden="true">?</i> 답할 것 ${waiting}</button>`}<${Usage} usage=${home.usage} />${real && html`<a class=${`gear ${known === 'settings' ? 'on' : ''}`} href=${link(game, 'settings')}>설정</a>`}</header>
     ${tried && html`<p class="news"><span class="mark done"><i>✓</i> 「${tried.title}」을 해 볼 수 있어요</span><a class="btn small main" href=${tried.to} onClick=${forgetTried}>해 보기</a><button type="button" class="btn small" onClick=${forgetTried}>나중에</button></p>`}
     ${!linked && html`<p class="offline" role="alert">연결이 끊겨 다시 잇는 중이에요. 하던 작업은 그대로 남아 있어요.</p>`}
-    <main>${real ? html`<${Game} key=${game} game=${game} page=${known} id=${id} home=${home} state=${state} error=${error} inbox=${inbox} closeInbox=${() => setInbox(false)} />` : ['proto', 'ideas'].includes(page) && game === '-' ? (id ? html`<${Proto} home=${home} id=${id} />` : html`<${Ideas} home=${home} />`) : Page && game === '-' ? html`<${Page} />` : html`<${Home} home=${home} />`}</main>`;
+    <main>${real ? html`<${Game} key=${game} game=${game} page=${known} id=${id} home=${home} state=${state} error=${error} inbox=${inbox} closeInbox=${() => setInbox(false)} />` : ['proto', 'ideas'].includes(page) && game === '-' ? (id ? html`<${Proto} home=${home} id=${id} />` : html`<${Ideas} home=${home} />`) : Page && game === '-' ? html`<${Page} />` : game && game !== '-' && fresh ? html`<div class="empty">여는 중</div>` : html`<${Home} home=${home} />`}</main>`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

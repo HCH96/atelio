@@ -1,6 +1,6 @@
 // 작업 하나를 자세히 보고, 답하고, 승인하고, 되돌리는 종이
 import { useState } from './vendor/preact.js';
-import { ago, api, Button, causeText, flow, GRADES, html, inGame, Mark, Say, Sheet, Shots, Stages, useData } from './core.js';
+import { ago, api, Button, causeText, flow, GRADES, html, inGame, Left, Mark, Say, Sheet, Shots, Stages, useData, Value } from './core.js';
 
 /** 질문, 계획 승인, 막힘. 그 자리에서 답한다. */
 export function Needs({ game, task, close = () => {} }) {
@@ -41,8 +41,8 @@ export function TaskSheet({ game, id, close, replay, tryOut, can }) {
   const needs = ['ask', 'plan', 'stuck'].includes(task.status);
   return html`<${Sheet} title=${task.title} close=${close}>
     ${said && (said.image || said.text !== task.title) && html`<blockquote class="slip told">${said.image && html`<a href=${flow(game, said.image)} onClick=${(event) => { event.preventDefault(); setBig(!big); }}><img src=${flow(game, said.image)} alt="찍은 화면" class=${big ? 'big' : ''} /></a>`}<div>${[said.text, ...said.said].map((line) => html`<p>${line}</p>`)}</div></blockquote>`}
-    ${said?.proposal && html`<section>${said.proposal.changes?.length > 0 && html`<table class="change big">${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td>${before}</td><td aria-hidden="true">→</td><td><b>${after}</b></td></tr>`)}</table>`}<p class="quiet">${said.proposal.cause === '처음에 생각하지 못함' ? '' : `${causeText(said.proposal.cause)}. `}${said.proposal.why}</p></section>`}
-    <p><${Mark} status=${task.status} text=${task.line} />${task.activity && html`<span class="quiet"> · ${task.activity}</span>`}</p>
+    ${said?.proposal && html`<section>${said.proposal.changes?.length > 0 && html`<table class="change big">${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td><${Value} text=${before} /></td><td aria-hidden="true">→</td><td><b><${Value} text=${after} /></b></td></tr>`)}</table>`}<p class="quiet">${causeText(said.proposal.cause) && `${causeText(said.proposal.cause)}. `}${said.proposal.why}</p></section>`}
+    <p><${Mark} status=${task.status} text=${task.line} />${task.until && html`<${Left} until=${task.until} />`}${task.activity && html`<span class="quiet"> · ${task.activity}</span>`}</p>
     ${!['done', 'reverted'].includes(task.status) && html`<${Stages} stages=${task.stages} />`}
     ${task.status === 'done' && html`<section class="row-buttons">
       ${tryOut && html`<${Button} kind="main" run=${() => tryOut(task)}>해 보기</${Button}>`}

@@ -64,7 +64,7 @@ function Options({ value, change }) {
   return html`<div class="options">
     <label><b>동시에 만들 작업 수</b><select value=${value.slots} onChange=${(event) => set({ slots: Number(event.target.value) })}>${[1, 2, 3, 4].map((count) => html`<option value=${count}>${count}개</option>`)}</select><small>많을수록 빨리 끝나지만 사용 한도도 빨리 써요</small></label>
     <fieldset><legend><b>역할마다 쓸 AI</b></legend>${Object.entries(ROLES).map(([role, name]) => { const choice = value.roles[role]; return html`<label class="role"><span>${name}</span><select value=${choice.model} onChange=${(event) => set({ roles: { ...value.roles, [role]: { ...choice, model: event.target.value } } })}>${MODELS.map(([model, title]) => html`<option value=${model}>${title}</option>`)}${!MODELS.some(([model]) => model === choice.model) && html`<option value=${choice.model}>${choice.model}</option>`}</select></label>`; })}</fieldset>
-    <label><b>조심해서 고칠 곳</b><textarea rows="3" value=${value.heavy.join('\n')} onInput=${(event) => set({ heavy: event.target.value.split('\n') })}></textarea><small>한 줄에 하나. 여기를 건드리는 작업은 무거움이 되어 계획을 먼저 승인받아요. 예: src/save/**</small></label>
+    <label><b>조심해서 고칠 곳</b><textarea rows="3" value=${value.heavy.join('\n')} onInput=${(event) => set({ heavy: event.target.value.split('\n') })}></textarea><small>한 줄에 하나. 여기 적은 파일을 고칠 때는 먼저 계획을 보여 주고 물어봐요. 예: 저장 파일을 다루는 폴더. 잘 모르겠으면 그대로 두세요</small></label>
     <label><b>알림</b><select value=${value.notify} onChange=${(event) => set({ notify: event.target.value })}><option value="windows">윈도우 알림 받기</option><option value="none">받지 않기</option></select></label></div>`;
 }
 const clean = (options) => ({ ...options, heavy: options.heavy.map((line) => line.trim()).filter(Boolean) });

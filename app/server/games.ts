@@ -72,6 +72,18 @@ export async function askGame(game: Game, url: string, name: string, query: Reco
 const running = new Map<string, Opened>();
 export const isWanted = (game: Game): boolean => opening.has(game.id) || running.get(game.id)?.stale?.() === true;
 
+/** 켜 둔 게임이 옛 코드가 되면 새 코드를 미리 빌드해 둔다. 안 되면 켤 때 까닭이 나오므로 여기서는 말하지 않는다. */
+const ahead = new Map<string, number>();
+export function buildAhead(game: Game, stamp: string): void {
+  const build = engineOf(game).ahead;
+  const known = aheadOf.get(game.id);
+  aheadOf.set(game.id, stamp);
+  if (!build || known === undefined || known === stamp || opening.has(game.id) || running.get(game.id)?.stale?.() !== true || ahead.has(game.id)) return;
+  ahead.set(game.id, Date.now());
+  build(game.root).catch(() => {}).finally(() => ahead.delete(game.id));
+}
+const aheadOf = new Map<string, string>();
+
 /** again은 처음부터 다시. 창이 따로 뜨는 게임은 코드가 바뀌었을 때만 새로 빌드해 켠다. */
 export async function play(game: Game, again = false): Promise<string> {
   let opened = playing.get(game.id);

@@ -1,9 +1,16 @@
 // 직접 맞추기. 게임을 하면서 속도나 뛰는 힘 같은 숫자를 막대로 만진다.
 // 불평을 적고 열면 AI가 고른 숫자와 추천이, 그냥 열면 이 게임의 숫자가 모두 나온다.
-import { useEffect, useRef } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact.js';
 import { api, Button, html, inGame, useData } from './core.js';
 
 const decimals = (value) => (String(value).split('.')[1] ?? '').length;
+
+/** 치는 동안 화면이 다시 그려져도 치던 글자를 지킨다. */
+function Typed({ label, value, done }) {
+  const [text, setText] = useState();
+  const end = () => { if (text !== undefined) done(text); setText(undefined); };
+  return html`<input type="number" aria-label=${label} step="any" value=${text ?? value} onFocus=${(event) => event.target.select()} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => { if (event.key === 'Enter') end(); }} onBlur=${end} />`;
+}
 
 export function Board({ game, item, said, numbers: held, at, values, start, change, close, done, applied, more }) {
   const { data } = useData(item ? undefined : inGame(game, 'board'));
@@ -29,7 +36,7 @@ export function Board({ game, item, said, numbers: held, at, values, start, chan
     ${numbers.length === 0 && (data?.status === 'failed' ? html`<div class="pad"><p class="mark stuck"><i>■</i> ${data.error}</p><${Button} run=${scan}>다시 찾기</${Button}></div>`
       : html`<div class="pad"><p class="mark run"><i>▶</i> 이 게임의 숫자를 찾는 중</p><p class="quiet">처음 한 번만 1분쯤 걸려요. 게임은 계속해도 돼요</p></div>`)}
     ${values && groups.map(([group, items]) => html`<section class="numbers" key=${group}>${group && html`<h3>${group}</h3>`}${items.map(({ name, unit, now, next, min, max, step, index }) => html`<div class=${`one ${values[index] === now ? '' : 'moved'}`} key=${index}>
-        <span><label for=${`number-${index}`}>${name}</label> ${!item && values[index] !== now && html`<button type="button" class="link" onClick=${() => pick(index, now)}>원래 ${now}${unit}</button>`}</span><span class="number"><input type="number" aria-label=${`${name} 숫자로 적기`} step="any" value=${values[index]} onFocus=${(event) => event.target.select()} onChange=${(event) => pick(index, Math.min(max, Math.max(min, event.target.value === '' ? now : Number(event.target.value))))} />${unit}</span>
+        <span><label for=${`number-${index}`}>${name}</label> ${!item && values[index] !== now && html`<button type="button" class="link" onClick=${() => pick(index, now)}>원래 ${now}${unit}</button>`}</span><span class="number"><${Typed} label=${`${name} 숫자로 적기`} value=${values[index]} done=${(text) => pick(index, Math.min(max, Math.max(min, text === '' ? now : Number(text))))} />${unit}</span>
         <input id=${`number-${index}`} type="range" min=${min} max=${max} step=${step} value=${values[index]} onInput=${(event) => set(index, Number(event.target.value))} onChange=${back} />
         <small class="range">${min} ~ ${max}</small>
         ${item && html`<p class="picks">${[[now, '지금'], [next, 'AI 추천']].map(([value, word]) => html`<button type="button" class="link" aria-pressed=${values[index] === value} onClick=${() => pick(index, value)}>${word} ${value}${unit}</button>`)}</p>`}</div>`)}</section>`)}

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from './vendor/preact.js';
 import { Board } from './board.js';
 import { Setup } from './home.js';
-import { ago, api, Button, causeText, flow, GRADES, html, inGame, Mark, Say, Stages, useSeat } from './core.js';
+import { ago, api, Button, causeText, flow, GRADES, html, inGame, Left, Mark, Say, Stages, useSeat, Value } from './core.js';
 
 const RED = '#e0382a';
 
@@ -200,7 +200,7 @@ export function Stage({ seats: Seat, game, opening, url, version, send, sendLabe
     ${shot && html`<div class="note"><div class="slip"><h2>${lines.length === 0 ? '무엇이 이상한가요?' : '여기가 어떤가요?'}</h2><p>${lines.length === 0 ? '화면에 색연필로 동그라미를 그리면 더 정확해요. 말만 적어도 돼요.' : '한마디면 돼요. 원인은 AI가 찾아요.'}</p>
       <${Say} focus placeholder=${hint} label=${sendLabel} rows=${4} send=${submit} />
       <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines(lines.slice(0, -1))}>마지막 표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>그만두고 이어 하기</button></div>${tweak && html`<div class="tweak"><p>속도나 높이 같은 숫자는 게임을 하면서 막대로 만져 볼 수도 있어요.</p><button type="button" class="btn" onClick=${() => { resume(); tweak(); }}>직접 맞추기</button></div>`}</div></div>`}
-    <div class="under">${shot ? (shot.film.length > 1 ? html`<label class="rewind"><span>방금 전으로 되감기</span><input type="range" min="0" max=${shot.film.length} value=${shot.at ?? shot.film.length} onInput=${(event) => rewindTo(Number(event.target.value))} /><output>${shot.ago ? `${shot.ago.toFixed(1)}초 전` : '멈춘 순간'}</output></label><span class="steps"><button type="button" class="btn small" aria-label="한 장면 앞으로" title="한 장면 앞으로" disabled=${(shot.at ?? shot.film.length) === 0} onClick=${() => rewindTo((shot.at ?? shot.film.length) - 1)}>◀</button><button type="button" class="btn small" aria-label="한 장면 뒤로" title="한 장면 뒤로" disabled=${(shot.at ?? shot.film.length) >= shot.film.length} onClick=${() => rewindTo((shot.at ?? shot.film.length) + 1)}>▶</button></span>` : html`<span class="quiet">Esc를 누르면 이어서 해요</span>`) : html`${held ? html`<${Button} kind="main" run=${resume}>이어서 하기 <kbd>아무 키</kbd></${Button}>` : ride?.at === 'arrived' ? html`<${Button} kind="main" run=${go}>이어서 하기 <kbd>아무 키</kbd></${Button}>` : !look && !['going', 'showing'].includes(ride?.at) && html`<${Button} kind="main" run=${stop}>멈추고 고치기 <kbd>F2</kbd></${Button}>`}
+    <div class="under">${shot ? (shot.film.length > 1 ? html`<label class="rewind"><span>방금 전으로 되감기</span><input type="range" min="0" max=${shot.film.length} value=${shot.at ?? shot.film.length} onInput=${(event) => rewindTo(Number(event.target.value))} /><output>${shot.ago ? `${shot.ago.toFixed(1)}초 전` : '멈춘 순간'}</output></label><span class="steps"><button type="button" class="btn small" aria-label="이전 장면" title="이전 장면" disabled=${(shot.at ?? shot.film.length) === 0} onClick=${() => rewindTo((shot.at ?? shot.film.length) - 1)}>◀</button><button type="button" class="btn small" aria-label="다음 장면" title="다음 장면" disabled=${(shot.at ?? shot.film.length) >= shot.film.length} onClick=${() => rewindTo((shot.at ?? shot.film.length) + 1)}>▶</button></span>` : html`<span class="quiet">Esc를 누르면 이어서 해요</span>`) : html`${held ? html`<${Button} kind="main" run=${resume}>이어서 하기 <kbd>아무 키</kbd></${Button}>` : ride?.at === 'arrived' ? html`<${Button} kind="main" run=${go}>이어서 하기 <kbd>아무 키</kbd></${Button}>` : !look && !['going', 'showing'].includes(ride?.at) && html`<${Button} kind="main" run=${stop}>멈추고 고치기 <kbd>F2</kbd></${Button}>`}
         ${restart && html`<${Button} run=${() => restart()}>처음부터 다시</${Button}>`}${['arrived', 'taken'].includes(ride?.at) && !trip.board && html`<${Button} run=${trip.again}>이 장면 다시</${Button}>`}${ride?.at === 'showing' && html`<span class="quiet">아무 키나 누르면 바로 넘겨받아요</span>`}${note}`}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
 }
 
@@ -219,19 +219,27 @@ export function Slip({ game, item, task, open, replay, tuning }) {
     ${item.status === 'thinking' && html`<p><span class="mark run"><i>▶</i> ${item.way === 'out' ? '이 작업만 골라 빼는 중' : item.way === 'in' ? '다시 넣는 중' : item.auto ? '맞춘 값으로 고칠 준비를 하는 중' : '원인을 찾는 중'}</span> <span class="quiet">${item.auto ? '' : item.progress}</span></p>`}
     ${item.status === 'failed' && html`<p class=${`mark ${item.retryAt ? 'wait' : 'stuck'}`}><i>${item.retryAt ? '·' : '■'}</i> ${item.error}${item.retryAt ? ` (${new Date(item.retryAt).toLocaleTimeString('ko', { hour: '2-digit', minute: '2-digit' })}쯤)` : ''}</p>
       <div class="row-buttons"><${Button} small run=${() => api(`${path}/retry`, {})}>${item.retryAt ? '지금 다시 하기' : '다시 하기'}</${Button}><${Button} small run=${() => api(`${path}/drop`, {})}>지우기</${Button}></div>`}
-    ${item.status === 'ready' && proposal.kind === 'fix' && html`<table class="change">${changed(proposal).map(({ what, before, after }) => html`<tr><th>${what}</th><td>${before}</td><td aria-hidden="true">→</td><td><b>${after}</b></td></tr>`)}</table>
+    ${item.status === 'ready' && proposal.kind === 'fix' && html`<table class="change">${changed(proposal).map(({ what, before, after }) => html`<tr><th>${what}</th><td><${Value} text=${before} /></td><td aria-hidden="true">→</td><td><b><${Value} text=${after} /></b></td></tr>`)}</table>
       <div class="choose"><${Button} kind="main" run=${() => api(inGame(game, 'feedback/approve'), { ids: [item.id] })}>이대로 고치기</${Button}>${knobs.length > 0 && html`<${Button} run=${() => tuning.start(item)}>게임하면서 직접 맞추기</${Button}>`}</div>
       <div class="links"><button type="button" class="link" onClick=${() => setMore(!more)}>다른 방법 말하기</button><button type="button" class="link" onClick=${() => api(`${path}/drop`, {})}>안 고치기</button></div>
       ${more && html`<${Say} kind="" rows=${1} focus placeholder="어떻게 고치면 좋을지" label="보내기" send=${(text) => api(`${path}/say`, { text }).then(() => setMore(false))} />`}
-      <details><summary>왜 이렇게 고치나요?</summary><p>${proposal.understood} ${proposal.why}</p>${proposal.guess && html`<p>값은 AI가 짐작한 것이라 해 보고 다시 말해도 돼요.</p>`}<p class="quiet">원인: ${causeText(proposal.cause)}<br />${GRADES[proposal.task.grade]} 작업: ${proposal.task.gradeReason}</p>${proposal.others.length > 0 && html`<p>보다가 찾은 다른 문제</p><ul>${proposal.others.map((line) => html`<li>${line}</li>`)}</ul>`}</details>`}
+      <details><summary>왜 이렇게 고치나요?</summary><p>${proposal.understood} ${proposal.why}</p>${proposal.guess && html`<p>값은 AI가 짐작한 것이라 해 보고 다시 말해도 돼요.</p>`}<p class="quiet">${causeText(proposal.cause) && html`원인: ${causeText(proposal.cause)}<br />`}${GRADES[proposal.task.grade]} 작업: ${proposal.task.gradeReason}</p>${proposal.others.length > 0 && html`<p>보다가 찾은 다른 문제</p><ul>${proposal.others.map((line) => html`<li>${line}</li>`)}</ul>`}</details>`}
     ${item.status === 'ready' && proposal.kind !== 'fix' && html`<p>${proposal.understood}</p>
       ${proposal.kind === 'question' ? html`<p class="mark ask"><i>?</i> ${proposal.question}</p><${Say} kind="" rows=${1} placeholder="답하기" label="보내기" send=${(text) => api(`${path}/say`, { text })} />`
         : html`<p>고칠 것보다는 새 기능에 가까워요.</p><div class="choose"><${Button} kind="main" run=${async () => { const { id } = await api(inGame(game, 'talk'), { text: [item.text, ...item.said].join('\n') }); await api(`${path}/drop`, {}); location.hash = `#/${encodeURIComponent(game)}/plan/${id}`; }}>기획하러 가기</${Button}></div>`}
       <div class="links"><button type="button" class="link" onClick=${() => api(`${path}/drop`, {})}>${proposal.kind === 'question' ? '그만두기' : '안 하기'}</button></div>`}
-    ${item.status === 'approved' && task && html`<${Stages} stages=${task.stages} names=${false} /><p><${Mark} status=${task.status} text=${task.line} /></p>
+    ${item.status === 'approved' && task && html`<${Stages} stages=${task.stages} names=${false} /><p><${Mark} status=${task.status} text=${task.line} />${task.until && html`<${Left} until=${task.until} />`}</p>
       ${task.status === 'done' && task.shots.some(({ before }) => before) && html`<button type="button" class="pair small" onClick=${() => open(task.id)} aria-label="고치기 전과 뒤 크게 보기">${[['전', 'before'], ['후', 'after']].map(([name, key]) => html`<span><img src=${flow(game, task.shots.find(({ before }) => before)[key])} alt="" />${name}</span>`)}</button>`}
       <div class="row-buttons">${task.status === 'done' && html`<${Button} small run=${replay}>다시 해 보기</${Button}>`}<${Button} small run=${() => open(task.id)}>${{ ask: '답하기', plan: '계획 보기', stuck: '왜 막혔는지 보기', done: '바뀐 것과 되돌리기' }[task.status] ?? '자세히'}</${Button}></div>`}
   </li>`;
+}
+
+/** 방금 안 하기로 한 것. 잘못 눌렀으면 바로 되살린다. */
+function JustDropped({ game, dropped }) {
+  const [, tick] = useState(0);
+  const one = dropped.find(({ droppedAt }) => Date.now() - droppedAt < 12_000);
+  useEffect(() => { if (!one) return undefined; const wait = setTimeout(() => tick((old) => old + 1), 12_100 - (Date.now() - one.droppedAt)); return () => clearTimeout(wait); }, [one?.id, one?.droppedAt]);
+  return one && html`<p class="just" role="status"><span>안 하기로 했어요. 나중에도 ‘지난 것’에서 다시 맡길 수 있어요</span><${Button} small run=${() => api(inGame(game, `feedback/${one.id}/retry`), {})}>되살리기</${Button}></p>`;
 }
 
 /** 새 기능이 다 만들어지면 바란 대로 됐는지 하나씩 해 본다. 아쉬우면 그 자리에서 말한다. */
@@ -327,6 +335,7 @@ export function Play({ game, state, open, replays, replay, past, setPast, away, 
     </section>
     <aside class="paper">${board ? html`<${Board} key="all" game=${game} ...${boarding} />` : tuned ? html`<${Board} key=${tuned.id} game=${game} item=${tuned} said=${saidOf(tuned)} ...${tuning} />` : html`<${Setup} game=${game} setup=${state.setup} />
       ${past && html`<div class="tip-slip pad"><p class="slip">${pastShot && html`<img src=${flow(game, pastShot)} alt="그때 찍은 장면" />`}<b>${past.title}</b><br />게임 아래에서 ‘고치기 전’과 ‘지금’을 번갈아 눌러 달라진 것을 느껴 보세요.${past.bent && ' 막대로 숫자를 만지던 판이라 그 장면으로는 못 돌아가고, 처음부터 시작해요.'}</p></div>`}
+      <${JustDropped} game=${game} dropped=${state.dropped} />
       ${mine.length > 0 && html`<header><h2>답할 것 ${mine.length}</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>${slips(ruled(mine))}`}
       ${working.length > 0 && html`<header><h2>고치는 중 ${working.length}</h2></header>${slips(working)}`}
       ${!past && (state.toTry ?? []).slice(0, 1).map((plan) => html`<${ToTry} key=${plan.id} game=${game} plan=${plan} />`)}

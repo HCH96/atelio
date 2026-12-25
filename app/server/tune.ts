@@ -98,3 +98,28 @@ export function valuesFor(id: string): number[] | undefined {
   tuning.served = true;
   return tuning.from ?? tuning.values;
 }
+
+/**
+ * 맞춘 값이 명세에도 적혀 있으면 그 숫자만 바꾼다. 숫자의 이름과 같은 말이 있는 줄 하나에 한 번 나올 때만 확실하다고 본다.
+ * 바뀐 문서만 돌려주고, 확실하지 않으면 undefined. 그때는 AI가 문서를 읽고 고친다.
+ */
+export function respec(texts: Map<string, string>, moved: { name: string; now: number; value: number }[]): Map<string, string> | undefined {
+  const done = new Map<string, string>();
+  for (const { name, now, value } of moved) {
+    const words = name.split(/\s+/).filter((word) => word.length > 1);
+    const places: { file: string; at: number; line: string; found: RegExpExecArray; scale: number }[] = [];
+    // 코드는 초, 명세는 1000분의 1초로 적기도 한다.
+    for (const [file, text] of texts) for (const [at, line] of text.split('\n').entries()) for (const scale of now === 0 ? [1] : [1, 1000, 1 / 1000]) {
+      const number = String(Number((now * scale).toPrecision(12))).replaceAll('.', '\\.');
+      if (!line.startsWith('#')) for (const found of line.matchAll(new RegExp(`(?<![\\d.\\w])${number}(?!\\d|\\.\\d)`, 'g'))) if (!/^\s*- R$/.test(line.slice(0, found.index))) places.push({ file, at, line, found, scale });
+    }
+    if (places.length === 0) continue;
+    const [{ file, at, line, found, scale }] = places;
+    if (places.length > 1 || !words.some((word) => line.includes(word))) return undefined;
+    const lines = (done.get(file) ?? texts.get(file)!).split('\n');
+    if (lines[at] !== line) return undefined; // 한 줄에서 숫자 두 개를 바꾸면 자리가 밀린다.
+    lines[at] = line.slice(0, found.index) + String(Number((value * scale).toPrecision(12))) + line.slice(found.index + found[0].length);
+    done.set(file, lines.join('\n'));
+  }
+  return done;
+}

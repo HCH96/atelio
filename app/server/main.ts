@@ -13,7 +13,7 @@ import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
 import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
-import { askGame, configOf, isWanted, engineIdOf, engineOf, openingOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
+import { askGame, buildAhead, configOf, isWanted, engineIdOf, engineOf, openingOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
@@ -21,7 +21,7 @@ import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumePr
 import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks, toTry, tryDone } from './talk.ts';
 import { board, openBoard, scanBoard, settleBoard } from './board.ts';
 import { setTuning, stopTuning, tuningOf } from './tune.ts';
-import { activity, committed, featureDetail, hasReadyWork, helpers, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
+import { headStamp, activity, committed, featureDetail, hasReadyWork, helpers, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
 
 const WEB = join(ROOT, 'app/web');
 const TYPES: Record<string, string> = {
@@ -244,6 +244,7 @@ function tick(): void {
   for (const game of listGames()) {
     try {
       parts.push(game.id, game.name, stampOf(game), openingOf(game) ?? '');
+      buildAhead(game, headStamp(game));
       shootNext(game);
     } catch (error) {
       parts.push((error as Error).message);

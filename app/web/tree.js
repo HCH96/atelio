@@ -25,7 +25,7 @@ function Feature({ game, id, open, names }) {
   const read = parts(data.specText);
   const { others } = read;
   const rules = read.rules.map((rule) => ({ ...rule, text: named(rule.text, names) }));
-  const picture = data.tasks.filter(({ shots }) => shots.length > 0).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))[0]?.shots[0].after;
+  const picture = data.tasks.filter(({ shots, status }) => shots.length > 0 && status !== 'reverted').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))[0]?.shots[0].after;
   const story = [...data.changes.filter(({ what }) => !data.tasks.some(({ title }) => what.includes(title))).map(({ at, what, why }) => ({ at, what: what.replace(/^F\d+(-\d+)? /, ''), why })), ...data.tasks.filter(({ helper }) => !helper).map((task) => ({ at: task.doneAt ?? task.since ?? Date.now(), what: task.title, why: causeText(task.cause), task }))].sort((a, b) => b.at - a.at);
   return html`<article class="feature"><header>${picture && html`<img src=${flow(game, picture)} alt="" />`}<div><p class="quiet">${data.category}</p><h1>${data.name}</h1>${data.about && html`<p class="lead">${data.about}</p>`}</div></header>
     ${rules.length > 0 ? html`<section><h2>${data.tasks.some(({ status }) => !['done', 'reverted'].includes(status)) ? '규칙' : '지금 규칙'}</h2>${data.tasks.some(({ status }) => !['done', 'reverted'].includes(status)) && html`<p class="quiet">아직 만드는 중이라 게임에 안 들어간 것도 있어요</p>`}<ul class="rules">${rules.map((rule) => html`<${Rule} key=${rule.text} game=${game} feature=${data.name} rule=${rule} />`)}</ul></section>` : html`<p class="quiet">아직 적힌 규칙이 없어요.</p>`}

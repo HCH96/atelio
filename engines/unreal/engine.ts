@@ -54,7 +54,7 @@ export const engine: Engine = {
   },
   versions: unreals,
   missing: '이 컴퓨터에 언리얼이 없어요. 에픽 게임즈 런처에서 언리얼 엔진을 깔면 여기에 나타나요.',
-  note: '만들고 처음 켤 때는 빌드하느라 1~2분 걸려요. 게임은 따로 뜨는 창이지만 이 자리에 붙어요. 언리얼은 한글 폴더에서 빌드하지 못해서, 이름이 한글이면 폴더 이름만 영어로 지어요.',
+  note: '만들고 처음 켤 때는 빌드하느라 1~2분 걸려요. 게임은 따로 뜨는 창이지만 플레이 화면 안에 붙어요. 언리얼은 한글 폴더에서 빌드하지 못해서, 이름이 한글이면 폴더 이름만 영어로 지어요.',
   fill: (root, title, version) => {
     for (const file of ['MyGame.uproject', 'Config/DefaultGame.ini', 'AGENTS.md']) writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', title.replace(/["\\]/g, '')).replaceAll('{{버전}}', version ?? ''));
   },

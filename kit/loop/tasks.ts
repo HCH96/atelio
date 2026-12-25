@@ -63,8 +63,8 @@ export const testConditions = (task: Task): string => conditionsWith(task.condit
 export const screenConditions = (task: Task): string => conditionsWith(task.conditions, ['화면']);
 
 /** 승인한 계획과 테스트가 지금 작업 문서와 명세에도 맞는지 볼 때 쓴다. */
-export const taskHash = ({ grade, scope, conditions, plan, testChanges }: Task, specs: { path: string; text: string }[]): string => (
-  createHash('sha256').update(JSON.stringify([grade, scope, conditions, specs.map(({ path, text }) => [path, text]), ...(plan || testChanges ? [plan, testChanges] : [])])).digest('hex').slice(0, 16)
+export const taskHash = ({ grade, scope, conditions, plan, testChanges, fixed }: Task, specs: { path: string; text: string }[]): string => (
+  createHash('sha256').update(JSON.stringify([grade, scope, conditions, specs.map(({ path, text }) => [path, text]), ...(plan || testChanges ? [plan, testChanges] : []), ...(fixed.length > 0 ? [fixed] : [])])).digest('hex').slice(0, 16)
 );
 
 export const conditionIds = (conditions: string): string[] => [...conditions.matchAll(/^- (C\d+) /gm)].map((match) => match[1]);

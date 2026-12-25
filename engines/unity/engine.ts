@@ -83,7 +83,7 @@ export const engine: Engine = {
   },
   versions: unities,
   missing: '이 컴퓨터에 유니티가 없어요. 유니티 허브에서 유니티를 깔면 여기에 나타나요.',
-  get note() { return `${seenLicense() === false ? `지난번에 켤 때 ${LICENSE}. ` : seenLicense() ? '' : '유니티 허브에 로그인해 라이선스를 받아 둔 컴퓨터에서만 켜져요. '}처음 켤 때는 에셋을 읽고 빌드하느라 몇 분 걸려요. 게임은 따로 뜨는 창이지만 이 자리에 붙어요.`; },
+  get note() { return `${seenLicense() === false ? `지난번에 켤 때 ${LICENSE}. ` : seenLicense() ? '' : '유니티 허브에 로그인해 라이선스를 받아 둔 컴퓨터에서만 켜져요. '}처음 켤 때는 에셋을 읽고 빌드하느라 몇 분 걸려요. 게임은 따로 뜨는 창이지만 플레이 화면 안에 붙어요.`; },
   fill: (root, title, version) => {
     for (const file of ['ProjectSettings/ProjectVersion.txt', 'AGENTS.md']) writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', title).replaceAll('{{버전}}', version ?? ''));
     const picked = unities().find(({ id }) => id === version);
@@ -100,6 +100,7 @@ export const engine: Engine = {
   detect, looks: isProject, hint: 'ProjectSettings 폴더', titleOf,
   prepared: () => false, // 바뀐 것이 없으면 다시 빌드하지 않는다.
   skip: ['checks/rules.mjs'],
+  ahead: async (root) => { await build(projectOf(root)); },
   open: async ({ game, root, port, log, say }) => {
     const project = projectOf(root);
     const stamp = codeStamp(root);

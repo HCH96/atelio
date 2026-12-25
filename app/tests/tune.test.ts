@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { splitSpecs } from '../server/docs.ts';
 import { patchKnob } from '../../engines/web/tune.ts';
-import { followed, usable, type Knob } from '../server/tune.ts';
+import { followed, usable, type Knob, respec } from '../server/tune.ts';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,4 +65,14 @@ test('한꺼번에 적은 명세는 기능마다 제 문서로 나뉜다', () =>
   assert.deepEqual([...splitSpecs('# 폭발\n\n터진다.', 'F03', ['F01'])], [['F03', '# F03 폭발\n\n터진다.']]);
   assert.deepEqual([...splitSpecs('# F09 폭발\n\n터진다.', 'F03', ['F01'])], [['F03', '# F03 폭발\n\n터진다.']]);
   assert.deepEqual([...splitSpecs('', 'F03', ['F01'])], []);
+});
+
+test('맞춘 값이 명세에 적혀 있으면 그 숫자만 바꾸고, 확실하지 않으면 손대지 않는다', () => {
+  const spec = '# F01 걷기\n\n- R1 걷는 속도는 초당 6.25칸이다.\n- R2 떨어진 뒤 90ms 안에 뛰는 여유가 있다.\n- R3 문은 3개다.\n';
+  const go = (...moved: Parameters<typeof respec>[1]): string | undefined => { const done = respec(new Map([['a.md', spec]]), moved); return done && (done.get('a.md') ?? '그대로'); };
+  assert.equal(go({ name: '걷는 속도', now: 6.25, value: 7 }), spec.replace('6.25', '7'));
+  assert.equal(go({ name: '뛰는 여유', now: 0.09, value: 0.12 }), spec.replace('90ms', '120ms'));
+  assert.equal(go({ name: '뛰는 힘', now: 18, value: 22 }), '그대로');
+  assert.equal(go({ name: '뛰는 힘', now: 3, value: 4 }), undefined); // 문의 개수일 수 있다.
+  assert.equal(go({ name: '걷는 속도', now: 1, value: 2 }), '그대로'); // R1은 규칙의 번호다.
 });

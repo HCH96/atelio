@@ -102,6 +102,8 @@ export interface Engine {
   titleOf: (root: string) => string | undefined;
   /** 앱 안에서 해 볼 수 있게 켠다. */
   open: (request: OpenRequest) => Promise<Opened>;
+  /** 게임을 켜 둔 채로 새 코드를 미리 빌드할 수 있으면. 그러면 고친 게임을 켤 때 기다리지 않는다. */
+  ahead?: (root: string) => Promise<void>;
 }
 
 /** 이 프로세스가 잡아 둔 포트. 서버가 아직 포트를 잡기 전에 다른 슬롯이 같은 번호를 받지 않게 한다. */

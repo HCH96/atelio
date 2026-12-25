@@ -2,7 +2,7 @@
 import { useState } from './vendor/preact.js';
 import { Button, clock, count, html, inGame, link, span, useData } from './core.js';
 
-const STEPS = { design: '기획', spec: '명세 쓰기', split: '작업 나누기', prepare: '준비', plan: '계획', 'write-tests': '테스트 쓰기', 'check-tests': '테스트 점검', implement: '만들기', checks: '자동 검사', review: '검토', merge: '합치기', answer: '질문에 답하기' };
+const STEPS = { design: '기획', spec: '규칙 적기', split: '작업 나누기', prepare: '준비', plan: '계획', 'write-tests': '테스트 쓰기', 'check-tests': '테스트 점검', implement: '만들기', checks: '자동 검사', review: '검토', merge: '합치기', answer: '질문에 답하기' };
 const KINDS = { ai: ['AI가 일함', 'k-ai'], script: ['자동 검사', 'k-script'], human: ['나를 기다림', 'k-human'], wait: ['차례를 기다림', 'k-wait'] };
 const kindOf = (kind) => (kind === 'talk' ? 'ai' : ['ready', 'merge-wait'].includes(kind) ? 'wait' : kind);
 const total = (tokens) => (tokens ? tokens.input + tokens.output : undefined);
@@ -37,7 +37,7 @@ function Lanes({ slices, titles }) {
 
 const Bars = ({ rows }) => {
   const most = Math.max(...rows.map(({ ms }) => ms ?? 0), 1);
-  return html`<table class="bars"><thead><tr><th>단계</th><th>시간</th><th></th><th>토큰</th><th>다시 한 횟수</th></tr></thead><tbody>${rows.map(({ name, ms, tokens, failed, tone = 'k-ai' }) => html`<tr key=${name}><th>${name}</th><td class="bar-cell"><i class=${tone} style=${{ width: `${((ms ?? 0) / most) * 100}%` }}></i></td><td>${span(ms)}</td><td>${tokens === undefined ? '' : count(tokens)}</td><td>${failed || ''}</td></tr>`)}</tbody></table>`;
+  return html`<table class="bars"><thead><tr><th>단계</th><th>시간</th><th></th><th title="AI가 읽고 쓴 양. 사용 한도가 이만큼 줄어요">AI가 쓴 양</th><th>다시 한 횟수</th></tr></thead><tbody>${rows.map(({ name, ms, tokens, failed, tone = 'k-ai' }) => html`<tr key=${name}><th>${name}</th><td class="bar-cell"><i class=${tone} style=${{ width: `${((ms ?? 0) / most) * 100}%` }}></i></td><td>${span(ms)}</td><td>${tokens === undefined ? '' : count(tokens)}</td><td>${failed || ''}</td></tr>`)}</tbody></table>`;
 };
 
 export function Time({ game }) {
@@ -56,7 +56,7 @@ export function Time({ game }) {
   const features = report.features.map((feature) => ({ id: feature.id, name: names[feature.id] ?? (feature.id === 'F00' ? '기능 정리' : feature.name), work: ['ai', 'script', 'talk'].reduce((all, kind) => all + (feature.times?.[kind] ?? 0), 0), human: feature.times?.human ?? 0, tokens: feature.steps.reduce((all, { tokens }) => all + (total(tokens) ?? 0), 0) })).sort((a, b) => b.work - a.work);
   return html`<div class="page"><p><a href=${link(game, 'loop')}>← 만드는 중</a></p><header class="top"><div><h1>${human > 60_000 ? `내가 답하기를 기다린 시간이 ${span(human)}이에요` : '나를 기다리느라 멈춘 시간은 거의 없어요'}</h1><p>${worst ? `가장 오래 기다린 것은 「${worst}」. ` : ''}${slow ? `AI는 ${STEPS[slow.step]}에 가장 오래 걸렸어요 (${span(slow.ms)})` : ''}</p></div></header>
     <${Lanes} slices=${slices} titles=${titles} />
-    <section class="paper"><h2>단계마다 쓴 시간과 토큰</h2><${Bars} rows=${[...rows, { name: '나를 기다림', ms: human, tone: 'k-human' }, { name: '차례를 기다림 (겹친 것도 더함)', ms: queue, tone: 'k-wait' }]} /></section>
-    <section class="paper"><h2>기능마다</h2><table class="bars plain"><thead><tr><th>기능</th><th>일한 시간</th><th>나를 기다림</th><th>토큰</th></tr></thead><tbody>${features.map(({ id, name, work, human: waited, tokens }) => html`<tr key=${id}><th>${name}</th><td>${span(work)}</td><td>${waited ? span(waited) : ''}</td><td>${tokens ? count(tokens) : ''}</td></tr>`)}</tbody></table></section>
+    <section class="paper"><h2>단계마다 쓴 시간</h2><p class="quiet">AI가 쓴 양은 읽고 쓴 글의 길이(토큰)예요. 많을수록 사용 한도가 빨리 줄어요.</p><${Bars} rows=${[...rows, { name: '나를 기다림', ms: human, tone: 'k-human' }, { name: '차례를 기다림 (겹친 것도 더함)', ms: queue, tone: 'k-wait' }]} /></section>
+    <section class="paper"><h2>기능마다</h2><table class="bars plain"><thead><tr><th>기능</th><th>일한 시간</th><th>나를 기다림</th><th>AI가 쓴 양</th></tr></thead><tbody>${features.map(({ id, name, work, human: waited, tokens }) => html`<tr key=${id}><th>${name}</th><td>${span(work)}</td><td>${waited ? span(waited) : ''}</td><td>${tokens ? count(tokens) : ''}</td></tr>`)}</tbody></table></section>
     ${Object.keys(report.causes).length > 0 && html`<section class="paper"><h2>고친 원인</h2><ul class="causes">${Object.entries(report.causes).map(([cause, times]) => html`<li>${{ 'unclear-spec': '모호한 명세', mistake: '구현 실수', 'missed-by-tests': '테스트가 못 잡음', 'not-considered': '처음에 생각하지 못함', environment: '실제 환경 문제' }[cause]} <b>${times}번</b></li>`)}</ul></section>`}</div>`;
 }

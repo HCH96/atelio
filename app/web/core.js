@@ -88,7 +88,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
     <textarea ref=${box} rows=${rows} value=${text} placeholder=${placeholder} aria-label=${placeholder} onInput=${(event) => type(event.target.value)}
       onKeyDown=${(event) => { if (event.key !== 'Escape') event.stopPropagation(); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } }}></textarea>
     <button class=${`btn ${kind}`} aria-busy=${busy} disabled=${busy || disabled || (!empty && !text.trim())}>${label}</button>
-    ${cancel && html`<button type="button" class="btn" onClick=${cancel}>안 할래요</button>`}
+    ${cancel && html`<button type="button" class="btn" onClick=${cancel}>취소</button>`}
     ${error && html`<p class="problem" role="alert">${error}</p>`}
   </form>`;
 }
@@ -186,7 +186,17 @@ export function inOrder(tasks) {
 }
 
 /** 키트가 쓰는 원인 이름을 풀어 쓴 말 */
-export const causeText = (cause = '') => ({ '모호한 명세': '규칙이 모호하게 적혀 있었어요', '구현 실수': '만들 때 실수가 있었어요', '테스트가 못 잡음': '자동 검사가 놓쳤어요', '처음에 생각하지 못함': '해 보고 나서야 알게 된 것이에요', '실제 환경 문제': '이 컴퓨터나 브라우저에서만 생기는 문제였어요' }[cause] ?? cause);
+/** 끝날 때까지 얼마나 남았는지. 비슷한 작업이 걸린 시간으로 어림한다. */
+export function Left({ until }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const timer = setInterval(() => tick((old) => old + 1), 5000); return () => clearInterval(timer); }, []);
+  const left = (until - Date.now()) / 1000;
+  return html`<span class="quiet"> · ${left > 90 ? `약 ${Math.round(left / 60)}분 남았어요` : left > 20 ? '1분쯤 남았어요' : left > -60 ? '거의 다 됐어요' : '평소보다 오래 걸리고 있어요'}</span>`;
+}
+/** 바뀌는 값. 색이면 견본을 함께 보여 준다. */
+export const Value = ({ text }) => { const color = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3})\b/i.exec(text)?.[0]; return html`${color && html`<i class="swatch" style=${{ background: color }} aria-hidden="true"></i>`}${text}`; };
+/** 원인이라고 할 것이 없으면 빈 글자 */
+export const causeText = (cause = '') => ({ '모호한 명세': '규칙이 모호하게 적혀 있었어요', '구현 실수': '만들 때 실수가 있었어요', '테스트가 못 잡음': '자동 검사가 놓쳤어요', '처음에 생각하지 못함': '', '실제 환경 문제': '이 컴퓨터나 브라우저에서만 생기는 문제였어요' }[cause] ?? cause);
 
 export const Usage = ({ usage }) => {
   const parts = [['5시간 한도', usage?.fiveHour], ['7일 한도', usage?.week]].filter(([, value]) => value);

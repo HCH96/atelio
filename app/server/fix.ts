@@ -12,8 +12,8 @@ import { commitFiles, Problem, readJson, readText, writeJson, writeText } from '
 import { configOf, engineOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
 import { settings } from './settings.ts';
-import { changed, clamp, setTuning, settled, startTuning, stopTuning, usable, type Knob } from './tune.ts';
-import { hasReadyWork, helpers } from './view.ts';
+import { changed, clamp, respec, setTuning, settled, startTuning, stopTuning, usable, type Knob } from './tune.ts';
+import { hasReadyWork, headStamp, helpers } from './view.ts';
 
 export interface Proposal {
   kind: 'fix' | 'feature' | 'question';
@@ -68,6 +68,8 @@ export interface Feedback {
   readyAt?: number;
   task?: string;
   droppedAt?: number;
+  /** 안 하기로 했을 때의 게임 */
+  head?: string;
   /** 직접 맞춘 값으로 문서를 고치는 중이면 다 되는 대로 승인한다. */
   auto?: boolean;
   usage: (Usage & { at: number })[];
@@ -127,7 +129,7 @@ ${SPEC_RULES()}
 - \`kind\`: 고칠 것이면 fix. 지금 게임에 없는 큰 것을 새로 만들어 달라는 말이면 feature. 무엇을 말하는지 도저히 알 수 없을 때만 question이고, 이때 \`question\`에 물을 것을 적는다. fix와 feature는 \`question\`을 비운다.
 - \`understood\`: 무엇이 문제인지 한 문장
 - \`why\`: 왜 그런지 두 문장까지
-- \`changes\`: 플레이어가 느끼는 것이 무엇에서 무엇으로 바뀌는지. 숫자가 있으면 숫자로. 3개까지
+- \`changes\`: 플레이어가 느끼는 것이 무엇에서 무엇으로 바뀌는지. 숫자가 있으면 숫자로, 색이면 진한 빨간색 (#8B0000)처럼 색 값을 함께. 3개까지
 - \`feature\`: 위 목록의 기능 번호. 맞는 것이 없으면 비우고 \`featureName\`과 \`category\`를 적는다. 있으면 둘은 비운다
 - \`task.title\`: 결과를 말하는 짧은 제목. 예: 대시 뒤에 바로 움직일 수 있게 하기
 - \`task.scope\`: 구현하는 AI가 볼 범위. 원인이 있는 파일과 줄, 바꿀 값, 하지 않을 일을 적는다
@@ -245,21 +247,23 @@ function ownerOf(game: Game, files: string[]): string | undefined {
   }
   return known.length === 1 ? known[0].id : undefined;
 }
-/** 값까지 사람이 정했고 문서에 그 숫자가 없으면 AI에게 물을 것이 없다. 물어야 하면 undefined */
+/** 값까지 사람이 정했으면 AI에게 물을 것이 없다. 물어야 하면 undefined */
 function exactProposal(game: Game, moved: Exact[]): Proposal | undefined {
   const { editable, protected: locked, tests, heavy } = configOf(game).paths;
   const files = [...new Set(moved.map(({ file }) => file.replaceAll('\\', '/')))];
   if (files.some((file) => !matchesAny(file, editable) || matchesAny(file, [...locked, ...tests, ...heavy]))) return undefined;
-  const feature = ownerOf(game, files);
+  const known = features(game);
+  const specs = new Map(known.flatMap(({ spec }) => (spec ? [[spec, readText(join(game.root, spec)) ?? ''] as const] : [])));
+  const written = respec(specs, moved);
+  if (!written) return undefined; // 명세의 숫자도 고쳐야 하는데 어느 것인지 확실하지 않다.
+  const words = moved.flatMap(({ name }) => name.split(/\s+/)).filter((word) => word.length > 1);
+  const feature = known.find(({ spec }) => spec && written.has(spec))?.id ?? ownerOf(game, files) ?? known.find(({ spec }) => spec && words.some((word) => specs.get(spec)!.includes(word)))?.id;
   if (!feature) return undefined;
-  const written = features(game).map(({ spec }) => (spec ? readText(join(game.root, spec)) ?? '' : '')).join('\n');
-  const mentioned = moved.some(({ now }) => [now, now * 1000, now / 1000].some((number) => new RegExp(`(?<![\\d.])${String(Number(number.toPrecision(12))).replaceAll('.', '\\.')}(?![\\d]|\\.\\d)`).test(written)));
-  if (mentioned) return undefined; // 명세의 숫자도 함께 고쳐야 한다.
   const first = moved[0];
   const title = moved.length === 1 ? `${first.name} ${first.now} → ${first.value}${first.unit}` : `${first.name} 등 숫자 ${moved.length}개를 맞춘 값으로`;
   return {
     kind: 'fix', understood: '게임을 하면서 직접 맞춘 값이에요.', cause: '처음에 생각하지 못함', why: '값을 직접 골랐으므로 원인을 찾지 않고 그대로 넣어요.', guess: false,
-    changes: moved.map(({ name, unit, now, value }) => ({ what: name, before: `${now}${unit}`, after: `${value}${unit}` })), feature, featureName: '', category: '', spec: '', others: [], question: '', knobs: [],
+    changes: moved.map(({ name, unit, now, value }) => ({ what: name, before: `${now}${unit}`, after: `${value}${unit}` })), feature, featureName: '', category: '', spec: [...written.values()].join('\n'), others: [], question: '', knobs: [],
     task: {
       title, grade: '가벼움', gradeReason: '사람이 게임을 하면서 값을 직접 정했다', files, plan: '', testChanges: [],
       scope: [...moved.map(({ name, file, code, now, value }) => `${file}의 \`${code}\`에서 ${name} 값을 ${now}에서 ${value}로 바꾼다`), '사람이 맞춘 값이므로 다른 값으로 바꾸지 않고, 다른 숫자와 동작은 그대로 둔다'],
@@ -280,7 +284,9 @@ export async function addExact(game: Game, moved: Exact[], text: string, exact: 
 
 export function retryFeedback(game: Game, id: string): void {
   const old = feedback(game, id);
-  // 안 하기로 했던 것을 다시 맡기면 지금 게임을 보고 처음부터 생각한다.
+  // 안 하기로 한 뒤 게임이 그대로면 찾아 둔 방법을 다시 보여 준다.
+  if (old.status === 'dropped' && old.proposal?.kind === 'fix' && old.head === headStamp(game)) return save(game, { ...old, status: 'ready', task: undefined, auto: undefined, readyAt: Date.now() });
+  // 바뀌었으면 지금 게임을 보고 처음부터 생각한다.
   const item: Feedback = { ...old, session: undefined, ...(old.status === 'dropped' ? { status: 'thinking', progress: '지금 게임에서 다시 보는 중', proposal: undefined, task: undefined, auto: undefined } : {}) };
   save(game, item);
   run(game, id, prompt(game, { ...item, text: [item.text, ...item.said].join('\n') }));
@@ -353,7 +359,7 @@ export async function settleFeedback(game: Game, id: string, wanted: number[]): 
 
 export function dropFeedback(game: Game, id: string): void {
   jobs.get(key(game, id))?.();
-  save(game, { ...feedback(game, id), status: 'dropped', droppedAt: Date.now(), progress: undefined });
+  save(game, { ...feedback(game, id), status: 'dropped', droppedAt: Date.now(), head: headStamp(game), progress: undefined });
 }
 
 /** 대화에 든 시간과 토큰을 키트의 기록에 남긴다. */

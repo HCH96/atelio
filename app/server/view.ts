@@ -25,6 +25,8 @@ export interface TaskView {
   stages: Stage[];
   /** 먼저 끝나야 하는 작업 */
   waits: string[];
+  /** 이 게임에서 비슷한 작업이 걸린 시간으로 어림한 끝나는 때 */
+  until?: number;
   since?: number; doneAt?: number; revertedAt?: number; helper?: boolean; attempts: number;
   shots: { name: string; before?: string; after: string }[];
 }
@@ -33,7 +35,7 @@ export const STAGE_NAMES: Partial<Record<Step, string>> = {
   plan: '계획', 'write-tests': '테스트 쓰기', 'check-tests': '테스트 점검', implement: '만들기', checks: '자동 검사', review: '검토', merge: '합치기',
 };
 const DOING: Partial<Record<Step, string>> = {
-  prepare: '고칠 자리를 따로 만들어 준비하는 중. 언리얼이나 유니티는 처음에 몇 분 걸려요', plan: '어떻게 만들지 계획을 세우는 중', 'write-tests': '맞게 됐는지 볼 테스트를 먼저 쓰는 중', 'check-tests': '다른 AI가 테스트를 점검하는 중', implement: '코드를 고치는 중',
+  prepare: '고칠 준비를 하는 중', plan: '어떻게 만들지 계획을 세우는 중', 'write-tests': '맞게 됐는지 볼 테스트를 먼저 쓰는 중', 'check-tests': '다른 AI가 테스트를 점검하는 중', implement: '코드를 고치는 중',
   checks: '전에 되던 것이 깨지지 않았는지 검사하는 중', review: '다른 AI가 바뀐 코드를 검토하는 중', merge: '게임에 합치는 중', answer: '생긴 질문에 다른 AI가 답하는 중',
 };
 export const CAUSE_NAMES = Object.fromEntries(Object.entries(CAUSES).map(([name, cause]) => [cause, name])) as Record<FixCause, string>;
@@ -156,6 +158,22 @@ function shotsOf(game: Game, id: string): TaskView['shots'] {
 export const openQuestions = (record: TaskRecord): TaskRecord['questions'] => record.questions.filter(({ answer }) => !answer);
 const isStuck = (record: TaskRecord): boolean => openQuestions(record).some(({ aiError, content }) => aiError || /모두 실패/.test(content));
 
+/** 기록이 없을 때 쓰는 어림. 단위는 초 */
+const USUAL: Record<Grade | 'fixed', number> = { fixed: 45, light: 150, normal: 300, heavy: 600 };
+const kindOf = (task: Task): Grade | 'fixed' => (task.fixed.length > 0 ? 'fixed' : task.grade);
+/** 작업마다 처음 시작한 때 */
+function firstState(events: WorkflowEvent[]): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const event of events) if (event.type === 'state' && event.task && event.state === 'running' && !found.has(event.task)) found.set(event.task, Date.parse(event.at));
+  return found;
+}
+/** 최근에 끝난 비슷한 작업 다섯 개의 가운데 값 */
+function usualOf(done: Committed, started: Map<string, number>): (task: Task) => number {
+  const took = new Map<string, number[]>();
+  for (const task of done.tasks) { const [from, to] = [started.get(task.id), done.merged.get(task.id)?.at]; if (from && to && to > from) took.set(kindOf(task), [...took.get(kindOf(task)) ?? [], to - from]); }
+  return (task) => { const times = (took.get(kindOf(task)) ?? []).slice(-5).sort((a, b) => a - b); return times.length > 0 ? times[Math.floor(times.length / 2)] : USUAL[kindOf(task)] * 1000; };
+}
+
 function taskView(game: Game, task: Task, done: Committed, last: ReturnType<typeof lastState>, alive: boolean): TaskView {
   const record = new Store(game.root).load(task.id);
   const state = last.get(task.id);
@@ -219,7 +237,9 @@ export function taskViews(game: Game): TaskView[] {
   const done = committed(game);
   const last = lastState(eventsOf(game));
   const alive = runningLoop(game.root) !== undefined;
-  const views = done.tasks.map((task) => taskView(game, task, done, last, alive));
+  const started = firstState(eventsOf(game));
+  const usual = usualOf(done, started);
+  const views = done.tasks.map((task) => { const view = taskView(game, task, done, last, alive); const from = started.get(task.id); return view.status === 'running' && from ? { ...view, until: from + usual(task) } : view; });
   // AI가 골라 뺀 작업은 되돌린 것으로 보이고, 빼고 다시 넣은 작업 자체는 목록에 따로 나오지 않는다.
   const byId = new Map(views.map((view) => [view.id, view]));
   for (const [id, { target, way }] of helpers(game)) {
@@ -277,7 +297,7 @@ export function tree(game: Game): TreeFeature[] {
     const own = views.filter(({ feature }) => feature === doc.id);
     return {
       ...doc, total: own.length, done: own.filter(({ status }) => status === 'done').length, running: own.filter(({ status }) => status === 'running').length, waiting: own.filter(({ status }) => status === 'queued').length,
-      needs: own.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length, fixes: own.filter(({ cause }) => cause).length,
+      needs: own.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length, fixes: own.filter(({ cause, status, helper }) => cause && status === 'done' && !helper).length,
     };
   });
 }

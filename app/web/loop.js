@@ -1,6 +1,6 @@
 // 지금 무엇이 만들어지고 있는지, 다음은 무엇인지, 무엇이 게임에 들어갔는지 보는 화면
 import { useState } from './vendor/preact.js';
-import { ago, api, Button, clock, flow, GRADES, html, inGame, inOrder, link, Mark, span, Stages } from './core.js';
+import { Left, ago, api, Button, clock, flow, GRADES, html, inGame, inOrder, link, Mark, Stages } from './core.js';
 import { useDiff, Zoomed } from './diff.js';
 import { Needs } from './task.js';
 
@@ -26,7 +26,7 @@ function headline(loop, tasks, talks, feedback) {
 
 const Now = ({ game, task, said, name, open, proto }) => html`<article class="now-card"><button type="button" class="picture" onClick=${() => open(task.id)} aria-label=${`${task.title} 자세히`}><img src=${said?.image ? flow(game, said.image) : proto ?? flow(game, '.workflow/cover.png')} alt="" onError=${(event) => { event.target.hidden = true; }} /></button>
   <div><p class="quiet">${name}</p><h2><button type="button" onClick=${() => open(task.id)}>${task.title}</button></h2>${said && html`<p class="mine">${said.text}</p>`}
-    <${Stages} stages=${task.stages} /><p><${Mark} status="running" text=${task.line} />${task.since && html` <span class="quiet">${span(Date.now() - task.since)}째</span>`}</p><p class="quiet doing">${task.activity ?? ''}</p></div></article>`;
+    <${Stages} stages=${task.stages} /><p><${Mark} status="running" text=${task.line} />${task.until && html`<${Left} until=${task.until} />`}</p><p class="quiet doing">${task.activity ?? ''}</p></div></article>`;
 
 /** 게임에 들어간 것. 달라진 곳을 크게 보여 주고, 올려 두면 고치기 전이 보인다. 화면으로 안 보이는 수정은 바뀐 값을 보여 준다. */
 function Made({ game, task, said, name, open }) {
