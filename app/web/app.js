@@ -11,6 +11,19 @@ import { Needs, TaskSheet } from './task.js';
 import { Time } from './time.js';
 import { Tree } from './tree.js';
 
+/** 새 소식이 와서 단추가 방금 밀렸으면, 그 자리를 누른 것은 다른 것을 누르려던 것이다. 잠깐 동안은 듣지 않는다. */
+let slid = [];
+new PerformanceObserver((list) => {
+  for (const { hadRecentInput, sources, startTime } of list.getEntries()) {
+    if (hadRecentInput) continue;
+    slid = sources.filter(({ node, previousRect: from, currentRect: to }) => node && Math.hypot(from.x - to.x, from.y - to.y) > 8).map(({ node }) => ({ node, at: startTime }));
+  }
+}).observe({ type: 'layout-shift' });
+addEventListener('click', (event) => {
+  if (!event.detail || !event.target.closest('button, a, summary')) return; // 자판으로 누른 것은 밀려도 그대로다.
+  if (slid.some(({ node, at }) => performance.now() - at < 400 && (node.contains(event.target) || event.target.contains(node)))) { event.preventDefault(); event.stopImmediatePropagation(); }
+}, true);
+
 const PAGES = { play: '플레이', loop: '만드는 중', ideas: '아이디어', features: '기능' };
 /** 아이디어 하나를 연 화면 */
 const INSIDE = { plan: 'ideas', proto: 'ideas', time: 'loop' };

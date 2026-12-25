@@ -67,6 +67,7 @@ export interface Feedback {
   retryAt?: number;
   readyAt?: number;
   task?: string;
+  droppedAt?: number;
   /** 직접 맞춘 값으로 문서를 고치는 중이면 다 되는 대로 승인한다. */
   auto?: boolean;
   usage: (Usage & { at: number })[];
@@ -278,7 +279,9 @@ export async function addExact(game: Game, moved: Exact[], text: string, exact: 
 }
 
 export function retryFeedback(game: Game, id: string): void {
-  const item = { ...feedback(game, id), session: undefined };
+  const old = feedback(game, id);
+  // 안 하기로 했던 것을 다시 맡기면 지금 게임을 보고 처음부터 생각한다.
+  const item: Feedback = { ...old, session: undefined, ...(old.status === 'dropped' ? { status: 'thinking', progress: '지금 게임에서 다시 보는 중', proposal: undefined, task: undefined, auto: undefined } : {}) };
   save(game, item);
   run(game, id, prompt(game, { ...item, text: [item.text, ...item.said].join('\n') }));
 }
@@ -350,7 +353,7 @@ export async function settleFeedback(game: Game, id: string, wanted: number[]): 
 
 export function dropFeedback(game: Game, id: string): void {
   jobs.get(key(game, id))?.();
-  save(game, { ...feedback(game, id), status: 'dropped', progress: undefined });
+  save(game, { ...feedback(game, id), status: 'dropped', droppedAt: Date.now(), progress: undefined });
 }
 
 /** 대화에 든 시간과 토큰을 키트의 기록에 남긴다. */

@@ -259,7 +259,7 @@ export function Play({ game, state, open, replays, replay, past, setPast, away, 
   const removed = state.tasks.filter(({ status, helper }) => status === 'reverted' && !helper).sort((a, b) => b.revertedAt - a.revertedAt).slice(0, 5);
   const [all, setAll] = useState(false);
   const old = all ? ended : ended.slice(0, 3);
-  const hidden = ended.length + removed.length - Math.min(3, ended.length);
+  const hidden = ended.length + removed.length + state.dropped.length - Math.min(3, ended.length);
   const [tune, setTune] = useState();
   const [applied, setApplied] = useState();
   const [board, setBoard] = useState(); // 숫자 판. { values, first }
@@ -322,6 +322,7 @@ export function Play({ game, state, open, replays, replay, past, setPast, away, 
       ${!past && mine.length + working.length === 0 && html`<div class="empty tip-slip"><p class="slip">이상하거나 아쉬우면 <b>F2</b>로 멈추고, 한마디 적${can.numbers ? '거나 직접 맞추세요' : '으세요'}.<br />방금 지나간 순간도 고를 수 있어요.</p></div>`}
       ${ended.length > 0 && html`<header><h2>게임에 들어간 것 ${ended.length}</h2></header><ul class="ended">${old.map((task) => { return html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status=${task.status} text=${task.title} /><small>${ago(task.revertedAt ?? task.doneAt)}</small></button></li>`; })}</ul>`}
       ${all && removed.length > 0 && html`<header><h2>되돌린 것</h2></header><ul class="ended">${removed.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status="reverted" text=${task.title} /><small>${ago(task.revertedAt)}</small></button></li>`)}</ul>`}
+      ${all && state.dropped.length > 0 && html`<header><h2>안 하기로 한 것</h2></header><ul class="ended gone">${state.dropped.map((item) => html`<li key=${item.id}><p>${saidOf(item)} <small>${ago(item.droppedAt)}</small></p><${Button} small run=${() => api(inGame(game, `feedback/${item.id}/retry`), {})}>다시 맡기기</${Button}></li>`)}</ul>`}
       ${hidden > 0 && html`<div class="row-buttons pad"><${Button} small run=${() => setAll(!all)}>${all ? '접기' : `지난 것 ${hidden}개 더 보기`}</${Button}></div>`}`}
     </aside></div>`;
 }
