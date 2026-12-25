@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "mainBranch": "main",
+  "docs": { "design": "docs/design", "specs": "docs/specs", "tasks": "docs/tasks" },
+  "paths": {
+    "editable": ["src/**", "index.html", "style.css"],
+    "protected": [],
+    "tests": ["tests/**"],
+    "heavy": ["src/save/**"]
+  },
+  "commands": {
+    "runTests": { "name": "새 테스트", "run": "node --test {files}" },
+    "checks": [
+      { "name": "규칙", "run": "node checks/rules.mjs" },
+      { "name": "테스트", "run": "node --test \"tests/**/*.test.mjs\"" }
+    ]
+  },
+  "screen": {
+    "start": "node tools/serve.mjs {port}",
+    "url": "http://127.0.0.1:{port}/",
+    "guide": "첫 화면을 열고 `wait:500` 뒤에 찍는다. 캔버스 게임이면 `press`, `hold`, `point`로 조작하고, 보기 힘든 장면은 `run:`으로 `window.__game`의 상태를 바꿔 만든다."
+  },
+  "roles": {
+    "implement": { "provider": "claude", "model": "opus", "effort": "medium" },
+    "writeTests": { "provider": "claude", "model": "opus", "effort": "medium" },
+    "checkTests": { "provider": "claude", "model": "sonnet", "effort": "medium" },
+    "review": { "provider": "claude", "model": "opus", "effort": "medium" },
+    "answer": { "provider": "claude", "model": "opus", "effort": "medium" }
+  },
+  "slots": 2,
+  "maxAttempts": 3,
+  "notify": { "type": "windows" }
+}

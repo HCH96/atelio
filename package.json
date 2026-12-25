@@ -1,0 +1,21 @@
+{
+  "name": "atelio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "기획부터 플레이하고 고치는 것까지 한 곳에서 하는 게임 작업실",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "app": "electron app/desktop",
+    "build:app": "node app/desktop/build.mjs",
+    "serve": "node app/server/main.ts",
+    "test": "node --test \"app/tests/*.test.ts\"",
+    "typecheck": "node kit/node_modules/typescript/bin/tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

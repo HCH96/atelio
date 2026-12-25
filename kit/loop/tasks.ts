@@ -143,7 +143,9 @@ function cyclic(tasks: Task[]): string[] {
 /** 커밋된 작업 문서를 번호 순서로 돌려준다. 하나라도 틀리면 틀린 곳을 모두 알린다. */
 export function readTasks(git: Git, config: Config): Task[] {
   const branch = `refs/heads/${config.mainBranch}`;
-  return parseTasks(git.filesAt(branch, config.docs.tasks), (file) => git.show(branch, file), '커밋된 문서가 없음', config);
+  const files = git.filesAt(branch, config.docs.tasks);
+  const texts = git.showAll(branch, [...files, ...git.filesAt(branch, config.docs.specs)]);
+  return parseTasks(files, (file) => texts.get(file) ?? git.show(branch, file), '커밋된 문서가 없음', config);
 }
 
 /** 커밋하기 전의 초안까지, 지금 폴더에 있는 작업 문서를 읽는다. */

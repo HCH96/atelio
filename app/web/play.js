@@ -1,0 +1,143 @@
+// 게임을 켜고, 이상한 곳을 멈춰 찍고, 한마디 적는 화면
+import { useEffect, useRef, useState } from './vendor/preact.js';
+import { ago, api, Button, flow, GRADES, html, inGame, Mark, Say, Stages } from './core.js';
+
+const RED = '#e0382a';
+
+/** 게임이나 프로토타입을 틀 안에서 켜고, 멈춰서 색연필로 표시하게 한다. send가 있으면 표시한 그림과 말을 넘긴다. */
+export function Stage({ url, version, send, sendLabel, hint, note }) {
+  const frame = useRef();
+  const canvas = useRef();
+  const wait = useRef({});
+  const drawing = useRef();
+  const [shot, setShot] = useState();
+  const [lines, setLines] = useState([]);
+  const [problem, setProblem] = useState('');
+  const talk = (atelio, more = {}) => frame.current?.contentWindow?.postMessage({ atelio, ...more }, '*');
+  const once = (name, ms) => new Promise((done) => { wait.current[name] = done; setTimeout(() => done(undefined), ms); });
+
+  const resume = () => { setShot(undefined); setLines([]); talk('thaw'); frame.current?.focus(); };
+  const stop = async () => {
+    if (shot) return;
+    setProblem('');
+    const answer = once('frozen', 1500);
+    talk('freeze');
+    const state = await answer;
+    if (!frame.current) return;
+    const { left, top, width, height } = frame.current.getBoundingClientRect();
+    try {
+      const image = await window.atelio.capture({ x: left, y: top, width, height });
+      setLines([]);
+      setShot({ image, w: state?.w ?? width, h: state?.h ?? height, errors: state?.errors ?? [], url: state?.url ?? url });
+      if (!state) setProblem('게임이 멈추지 않아서 지금 보이는 화면만 찍었어요');
+    } catch (error) { talk('thaw'); setProblem(`화면을 찍지 못했어요. ${error.message}`); }
+  };
+  const latest = useRef(stop);
+  latest.current = stop;
+
+  useEffect(() => {
+    const hear = ({ source, data }) => {
+      if (source !== frame.current?.contentWindow || !data?.atelio) return;
+      if (data.atelio === 'mark') latest.current();
+      if (data.atelio === 'loaded') frame.current.focus();
+      wait.current[data.atelio]?.(data);
+    };
+    const key = (event) => { if (event.key === 'F2') { event.preventDefault(); latest.current(); } else if (event.key === 'Escape' && canvas.current) resume(); };
+    window.addEventListener('message', hear);
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('message', hear); window.removeEventListener('keydown', key); };
+  }, []);
+  useEffect(() => { setShot(undefined); setLines([]); }, [url, version]);
+
+  const place = (event) => { const box = canvas.current.getBoundingClientRect(); return [((event.clientX - box.left) / box.width) * shot.w, ((event.clientY - box.top) / box.height) * shot.h]; };
+  const path = (points) => (points.length < 3 ? `M${points[0][0] - 28} ${points[0][1]}a28 28 0 1 0 56 0a28 28 0 1 0 -56 0` : `M${points.map((point) => point.map((value) => value.toFixed(1)).join(' ')).join('L')}`);
+  const down = (event) => { event.preventDefault(); canvas.current.setPointerCapture(event.pointerId); drawing.current = true; setLines([...lines, [place(event)]]); };
+  const move = (event) => { if (drawing.current) { const point = place(event); setLines((all) => [...all.slice(0, -1), [...all.at(-1), point]]); } };
+
+  async function submit(text) {
+    const picture = new Image();
+    picture.src = shot.image;
+    await picture.decode();
+    const paper = document.createElement('canvas');
+    const scale = Math.min(1, 1600 / picture.width);
+    paper.width = picture.width * scale;
+    paper.height = picture.height * scale;
+    const pen = paper.getContext('2d');
+    pen.drawImage(picture, 0, 0, paper.width, paper.height);
+    pen.scale(paper.width / shot.w, paper.height / shot.h);
+    Object.assign(pen, { strokeStyle: RED, lineWidth: 5, lineCap: 'round', lineJoin: 'round' });
+    for (const line of lines) pen.stroke(new Path2D(path(line)));
+    const points = lines.flat();
+    const middle = (index) => (points.length ? (Math.min(...points.map((point) => point[index])) + Math.max(...points.map((point) => point[index]))) / 2 : undefined);
+    let context;
+    if (points.length) {
+      const looked = once('looked', 800);
+      talk('look', { x: middle(0), y: middle(1) });
+      context = { x: middle(0), y: middle(1), w: shot.w, h: shot.h, elements: (await looked)?.elements ?? [], errors: shot.errors, url: shot.url };
+    }
+    await send({ text, image: paper.toDataURL('image/png'), ...(context ? { context } : {}) });
+    resume();
+  }
+
+  const points = lines.flat();
+  // 말풍선이 표시를 가리지 않게 넓은 쪽에 둔다.
+  const right = points.length > 0 && points.reduce((sum, [x]) => sum + x, 0) / points.length > (shot?.w ?? 0) / 2;
+  return html`<div class="stage"><div class="frame"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div>
+      <iframe ref=${frame} key=${`${url} ${version}`} src=${url} title="게임" allow="autoplay; gamepad; fullscreen"></iframe>
+      ${shot && html`<div class="shot-layer"><img src=${shot.image} alt="멈춘 화면" />
+        <svg ref=${canvas} viewBox=${`0 0 ${shot.w} ${shot.h}`} preserveAspectRatio="none" onPointerDown=${down} onPointerMove=${move} onPointerUp=${() => { drawing.current = false; }}>
+          ${lines.map((line) => html`<path d=${path(line)} fill="none" stroke=${RED} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`)}</svg>
+        <div class=${`slip note ${right ? 'left' : ''}`}><p>${lines.length === 0 ? '이상한 곳에 동그라미를 그리고 한마디 적어 주세요' : '무엇이 이상한가요?'}</p>
+          <${Say} focus placeholder=${hint} label=${sendLabel} rows=${3} send=${submit} />
+          <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines([])}>표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>계속하기</button></div></div></div>`}</div>
+    <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. Esc를 누르면 이어서 해요</span>` : html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
+}
+
+function Slip({ game, item, task, open, replay }) {
+  const path = inGame(game, `feedback/${item.id}`);
+  const [more, setMore] = useState(false);
+  const { proposal } = item;
+  const title = task?.title ?? (item.status === 'ready' && proposal.kind === 'fix' ? proposal.task.title : undefined);
+  return html`<li class="fix"><div class="fix-head">${item.image && html`<img src=${flow(game, item.image)} alt="" />`}<div><p class="mine">${item.text}</p>${title && title !== item.text && html`<h3>${title}</h3>`}</div></div>
+    ${item.status === 'thinking' && html`<p><span class="mark run"><i>▶</i> 원인을 찾는 중</span> <span class="quiet">${item.progress}</span></p>`}
+    ${item.status === 'failed' && html`<p class="mark stuck"><i>■</i> ${item.error}${item.retryAt ? ` (${new Date(item.retryAt).toLocaleTimeString('ko', { hour: '2-digit', minute: '2-digit' })}쯤)` : ''}</p>
+      <div class="row-buttons"><${Button} small run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}><${Button} small run=${() => api(`${path}/drop`, {})}>지우기</${Button}></div>`}
+    ${item.status === 'ready' && html`<p>${proposal.understood}</p>
+      ${proposal.kind === 'question' ? html`<p class="mark ask"><i>?</i> ${proposal.question}</p>` : proposal.kind === 'feature' ? html`<p>고칠 것보다는 새 기능에 가까워요.</p>` : html`
+        <table class="change">${proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td>${before}</td><td aria-hidden="true">→</td><td><b>${after}</b></td></tr>`)}</table>
+        <details><summary>${proposal.cause} · ${GRADES[proposal.task.grade]}${proposal.guess ? ' · 짐작한 값' : ''}</summary><p>${proposal.why}</p><p class="quiet">${GRADES[proposal.task.grade]}인 까닭: ${proposal.task.gradeReason}</p>${proposal.others.length > 0 && html`<p>보다가 찾은 다른 문제</p><ul>${proposal.others.map((line) => html`<li>${line}</li>`)}</ul>`}</details>`}
+      ${more || proposal.kind === 'question' ? html`<${Say} kind="" rows=${1} focus=${more} placeholder=${proposal.kind === 'question' ? '답하기' : '다르게 고치고 싶은 점'} label="보내기" send=${(text) => api(`${path}/say`, { text }).then(() => setMore(false))} />` : ''}
+      <div class="row-buttons">${proposal.kind === 'fix' && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: [item.id] })}>이대로 고치기</${Button}>`}
+        ${proposal.kind === 'feature' && html`<${Button} kind="main" small run=${async () => { const { id } = await api(inGame(game, 'talk'), { text: [item.text, ...item.said].join('\n') }); await api(`${path}/drop`, {}); location.hash = `#/${encodeURIComponent(game)}/plan/${id}`; }}>기획하러 가기</${Button}>`}
+        ${!more && proposal.kind !== 'question' && html`<${Button} small run=${() => setMore(true)}>다르게</${Button}>`}<${Button} small run=${() => api(`${path}/drop`, {})}>안 고치기</${Button}></div>`}
+    ${item.status === 'approved' && task && html`<${Stages} stages=${task.stages} names=${false} /><p><${Mark} status=${task.status} text=${task.line} /></p>
+      ${task.status === 'done' && task.shots.some(({ before }) => before) && html`<button type="button" class="pair small" onClick=${() => open(task.id)} aria-label="고치기 전과 뒤 크게 보기">${[['전', 'before'], ['후', 'after']].map(([name, key]) => html`<span><img src=${flow(game, task.shots.find(({ before }) => before)[key])} alt="" />${name}</span>`)}</button>`}
+      <div class="row-buttons">${task.status === 'done' && html`<${Button} small run=${replay}>다시 해 보기</${Button}>`}<${Button} small run=${() => open(task.id)}>${{ ask: '답하기', plan: '계획 보기', stuck: '왜 막혔는지 보기', done: '바뀐 것과 되돌리기' }[task.status] ?? '자세히'}</${Button}></div>`}
+  </li>`;
+}
+
+export function Play({ game, state, open, replays, replay }) {
+  const [url, setUrl] = useState(() => playing.get(game));
+  const [started, setStarted] = useState(Date.now());
+  useEffect(() => { setUrl(playing.get(game)); }, [game]);
+  useEffect(() => { setStarted(Date.now()); }, [replays]);
+  const start = async () => { const { url: found } = await api(inGame(game, 'play'), {}); playing.set(game, found); setUrl(found); setStarted(Date.now()); };
+  useEffect(() => { if (replays > 0 && !playing.get(game)) start(); }, [replays]);
+  const byId = new Map(state.tasks.map((task) => [task.id, task]));
+  const order = (item) => (item.status !== 'approved' ? 0 : ['done', 'reverted'].includes(byId.get(item.task)?.status) ? 2 : 1);
+  const list = [...state.feedback].sort((a, b) => order(a) - order(b) || b.at - a.at);
+  const ready = list.filter(({ status, proposal }) => status === 'ready' && proposal.kind === 'fix');
+  const fresh = state.tasks.filter(({ doneAt, status }) => url && status === 'done' && doneAt > started);
+  const [all, setAll] = useState(false);
+  const shown = all ? list : list.slice(0, 12);
+  return html`<div class="play"><section class="desk">
+      ${url ? html`<${Stage} url=${url} version=${replays} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="원인 찾기" send=${(body) => api(inGame(game, 'feedback'), body)}
+          note=${fresh.length > 0 ? html`<span class="fresh"><span class="mark done"><i>✓</i> ${fresh.length === 1 ? fresh[0].title : `${fresh.length}가지가 게임에 들어갔어요`}</span><${Button} small run=${replay}>새로 켜서 해 보기</${Button}></span>` : html`<${Button} run=${replay}>처음부터 다시</${Button}>`} />`
+        : html`<div class="stage"><div class="frame off"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div><div class="start"><h1>${state.name}</h1><${Button} kind="main big" run=${start}>게임 켜기</${Button}><p>하다가 이상하면 F2를 눌러 찍고 말해 주세요</p></div></div></div>`}
+    </section>
+    <aside class="paper"><header><h2>고칠 것</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>
+      ${list.length === 0 ? html`<div class="empty"><p>아직 없어요.</p><p>게임을 하다가 이상한 곳을 찍으면 원인과 고칠 방법이 여기에 나와요.</p></div>` : html`<ul class="fixes">${shown.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} task=${byId.get(item.task)} open=${open} replay=${replay} />`)}</ul>`}
+      ${list.length > shown.length && html`<div class="row-buttons pad"><${Button} small run=${() => setAll(true)}>앞에 한 것 ${list.length - shown.length}개 더 보기</${Button}></div>`}
+    </aside></div>`;
+}
+const playing = new Map();

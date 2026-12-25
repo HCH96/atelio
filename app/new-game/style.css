@@ -1,0 +1,4 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #101418; color: #f2f2ee; font-family: "Malgun Gothic", sans-serif; }
+#game { display: block; width: 100vw; height: 100vh; }
+#ui { position: fixed; inset: 0; pointer-events: none; }

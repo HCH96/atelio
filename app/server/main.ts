@@ -1,0 +1,246 @@
+// Atelio 서버. 앱 창에 화면을 주고, 화면에서 한 일을 키트의 파일로 남긴다. 이 컴퓨터에서만 열린다.
+// 사용법: node app/server/main.ts   켜지면 첫 줄에 "ATELIO <주소>"를 적는다.
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { extname, join, normalize, sep } from 'node:path';
+import { compareTask } from '../../kit/loop/compare.ts';
+import { ConfigError } from '../../kit/loop/config.ts';
+import { answerTask, approvePlan, StartError } from '../../kit/loop/loop.ts';
+import { revertTask } from '../../kit/loop/revert.ts';
+import { runningLoop } from '../../kit/loop/store.ts';
+import { plan as usage, stopAll } from './claude.ts';
+import { features } from './docs.ts';
+import { Problem, PROTOS, ROOT } from './files.ts';
+import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, type Feedback } from './fix.ts';
+import { configOf, createGame, findGame, importGame, listGames, play, protoUrl, stopGames, type Game } from './games.ts';
+import { ensureLoop, resumeNow, startLoop, stopLoop } from './loop.ts';
+import { mapJob, resumeMap, startMap } from './map.ts';
+import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, startProto } from './proto.ts';
+import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks } from './talk.ts';
+import { activity, committed, featureDetail, hasReadyWork, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
+
+const WEB = join(ROOT, 'app/web');
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+};
+type Body = Record<string, unknown>;
+const word = (body: Body, name: string): string => String(body[name] ?? '');
+const picture = (value: unknown): Buffer | undefined => (typeof value === 'string' && value.startsWith('data:image/') ? Buffer.from(value.slice(value.indexOf(',') + 1), 'base64') : undefined);
+
+// ---- 읽기 ----
+
+function gameState(game: Game) {
+  const tasks = taskViews(game);
+  return {
+    id: game.id, name: game.name, loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
+    feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, ...item }) => item),
+    talks: talks(game).filter(({ status }) => status !== 'dropped').map(({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made }) => ({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made })),
+    names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game),
+  };
+}
+
+const home = () => ({
+  games: listGames().map((game) => {
+    try {
+      const tasks = taskViews(game);
+      return { id: game.id, name: game.name, running: runningLoop(game.root) !== undefined, needs: tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length, left: tasks.filter(({ status }) => status === 'queued' || status === 'running').length };
+    } catch (error) {
+      return { id: game.id, name: game.name, running: false, needs: 0, left: 0, problem: (error as Error).message };
+    }
+  }),
+  protos: protos().map(({ session: _, usage: __, ...item }) => item), usage,
+});
+
+type Handler = (request: { body: Body; path: string[]; query: URLSearchParams }) => unknown;
+const inGame = (work: (game: Game, body: Body, path: string[]) => unknown): Handler => ({ path, body }) => work(findGame(path[0]), body, path.slice(1));
+
+const GET: Record<string, Handler> = {
+  home: () => home(),
+  /** 창을 닫아도 남아 있어야 하는 일이 있는지 */
+  busy: () => ({ busy: listGames().some((game) => runningLoop(game.root) !== undefined || feedbacks(game).some(({ status }) => status === 'thinking') || talks(game).some(({ status }) => status === 'thinking') || mapJob(game)?.status === 'thinking') || protos().some(({ status }) => status === 'thinking') }),
+  'game/*': inGame((game) => gameState(game)),
+  'game/*/task/*': inGame((game, _, [id]) => ({ ...(taskDetail(game, id) ?? { missing: true }), said: feedbacks(game).find(({ task }) => task === id) })),
+  'game/*/tree': inGame((game) => tree(game)),
+  'game/*/feature/*': inGame((game, _, [id]) => featureDetail(game, id) ?? { missing: true }),
+  'game/*/time': inGame((game) => timeView(game)),
+  'game/*/talk/*': inGame((game, _, [id]) => {
+    const { session: _s, ...item } = talk(game, id);
+    return { ...item, files: item.draft ? Object.keys(draftFiles(game, item)) : [], old: item.draft ? Object.fromEntries(item.draft.features.map((feature) => [feature.id, featureDetail(game, feature.id)?.specText ?? ''])) : {} };
+  }),
+};
+
+const again = (game: Game): Promise<void> => ensureLoop(game, () => hasReadyWork(game));
+const POST: Record<string, Handler> = {
+  games: ({ body }) => (word(body, 'folder') ? importGame(word(body, 'folder')) : createGame(word(body, 'name'))),
+  'game/*/play': inGame(async (game) => ({ url: await play(game) })),
+  'game/*/feedback': inGame((game, body) => addFeedback(game, word(body, 'text'), picture(body.image), body.context as Feedback['context'])),
+  'game/*/feedback/approve': inGame((game, body) => approveFeedback(game, (body.ids as string[]).map(String))),
+  'game/*/feedback/*/say': inGame((game, body, [id]) => sayFeedback(game, id, word(body, 'text'))),
+  'game/*/feedback/*/retry': inGame((game, _, [id]) => retryFeedback(game, id)),
+  'game/*/feedback/*/drop': inGame((game, _, [id]) => dropFeedback(game, id)),
+  'game/*/loop/start': inGame((game) => startLoop(game)),
+  'game/*/loop/stop': inGame((game) => stopLoop(game)),
+  'game/*/loop/now': inGame((game) => resumeNow(game)),
+  'game/*/task/*/answer': inGame(async (game, body, [id]) => {
+    if (!word(body, 'text').trim()) throw new Problem('답을 적어 주세요');
+    answerTask(game.root, id, word(body, 'text').trim());
+    await again(game);
+  }),
+  'game/*/task/*/approve': inGame(async (game, _, [id]) => {
+    approvePlan(game.root, id);
+    await again(game);
+  }),
+  'game/*/task/*/revert': inGame((game, body, [id]) => revertTask(game.root, configOf(game), id, word(body, 'reason'))),
+  'game/*/talk': inGame((game, body) => ({ id: startTalk(game, word(body, 'text')).id })),
+  'game/*/talk/*/say': inGame((game, body, [id]) => sayTalk(game, id, word(body, 'text'))),
+  'game/*/talk/*/retry': inGame((game, _, [id]) => retryTalk(game, id)),
+  'game/*/talk/*/drop': inGame((game, _, [id]) => dropTalk(game, id)),
+  'game/*/talk/*/approve': inGame((game, _, [id]) => approveTalk(game, id)),
+  'game/*/map': inGame((game) => startMap(game)),
+  proto: ({ body }) => ({ id: startProto(word(body, 'text'), word(body, 'game') || undefined).id }),
+  'proto/*/play': async ({ path: [id], body }) => ({ url: await protoUrl(proto(id).id, body.version ? Number(body.version) : undefined) }),
+  'proto/*/say': ({ path: [id], body }) => sayProto(id, word(body, 'text'), picture(body.image)),
+  'proto/*/retry': ({ path: [id] }) => retryProto(id),
+  'proto/*/restore': ({ path: [id], body }) => restoreProto(id, Number(body.version)),
+  'proto/*/drop': ({ path: [id] }) => dropProto(id),
+  'proto/*/delete': ({ path: [id] }) => deleteProto(id),
+  'proto/*/real': ({ path: [id], body }) => {
+    const { game, talk: made } = makeReal(id, word(body, 'name'));
+    return { game, talk: made.id };
+  },
+};
+
+/** 주소를 표에서 찾는다. *는 한 칸 */
+function find(table: Record<string, Handler>, parts: string[]): { handler: Handler; path: string[] } | undefined {
+  const matches = Object.entries(table).map(([pattern, handler]) => ({ pattern: pattern.split('/'), handler }))
+    .filter(({ pattern }) => pattern.length === parts.length && pattern.every((part, index) => part === '*' || part === parts[index]))
+    .sort((a, b) => a.pattern.filter((part) => part === '*').length - b.pattern.filter((part) => part === '*').length);
+  const [first] = matches;
+  return first ? { handler: first.handler, path: parts.filter((_, index) => first.pattern[index] === '*').map(decodeURIComponent) } : undefined;
+}
+
+function sendFile(response: ServerResponse, root: string, path: string): void {
+  const file = normalize(join(root, path));
+  if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) return void response.writeHead(404).end();
+  response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': file.endsWith('.woff2') ? 'max-age=86400' : 'no-store' });
+  createReadStream(file).pipe(response);
+}
+
+async function readBody(request: IncomingMessage): Promise<Body> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += (chunk as Buffer).length;
+    if (size > 40_000_000) throw new Problem('보낸 것이 너무 커요');
+    chunks.push(chunk as Buffer);
+  }
+  return size === 0 ? {} : JSON.parse(Buffer.concat(chunks).toString('utf8')) as Body;
+}
+
+const listeners = new Set<ServerResponse>();
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+  const json = (status: number, value: unknown): void => void response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(value ?? {}));
+  try {
+    // 다른 웹 페이지나 게임 코드가 이 서버를 부르지 못하게 막는다.
+    if (!/^(127\.0\.0\.1|localhost):\d+$/.test(request.headers.host ?? '')) return json(403, { error: '이 컴퓨터에서만 열 수 있음' });
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts[0] === 'api') {
+      if (parts[1] === 'changes') {
+        response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }).write('data: hello\n\n');
+        listeners.add(response);
+        request.on('close', () => listeners.delete(response));
+        return;
+      }
+      if (request.method === 'POST' && request.headers['x-atelio'] !== '1') return json(403, { error: '허용되지 않은 요청' });
+      const found = find(request.method === 'POST' ? POST : GET, parts.slice(1));
+      if (!found) return json(404, { error: '없는 주소' });
+      const body = request.method === 'POST' ? await readBody(request) : {};
+      const value = await found.handler({ body, path: found.path, query: url.searchParams });
+      if (request.method === 'POST') tick();
+      return json(200, value);
+    }
+    if (parts[0] === 'flow') return sendFile(response, join(findGame(decodeURIComponent(parts[1])).root, '.workflow'), parts.slice(2).map(decodeURIComponent).join('/'));
+    if (parts[0] === 'proto-file') return sendFile(response, PROTOS, parts.slice(1).map(decodeURIComponent).join('/'));
+    return sendFile(response, WEB, url.pathname === '/' ? 'index.html' : url.pathname);
+  } catch (error) {
+    const known = error instanceof Problem || error instanceof StartError || error instanceof ConfigError;
+    if (!known) console.error(error);
+    if (!response.headersSent) json(known ? 400 : 500, { error: (error as Error).message });
+  }
+});
+
+// ---- 바뀐 것 알리기 ----
+
+let seen = '';
+const comparing = new Set<string>();
+
+/** 합쳐진 작업의 전후 화면을 하나씩 찍는다. 창을 닫았다가 켜도 빠진 것부터 이어서 한다. */
+function shootNext(game: Game): void {
+  if (comparing.size > 0) return;
+  const next = taskViews(game).find(({ id, status, shots }) => status === 'done' && shots.length > 0 && !shots.some(({ before }) => before) && !comparing.has(`${game.id}/${id}`) && !failedShots.has(`${game.id}/${id}`));
+  if (!next) return;
+  const name = `${game.id}/${next.id}`;
+  comparing.add(name);
+  compareTask(game.root, configOf(game), next.id).then((made) => { if (made.length === 0) failedShots.add(name); }, (error: Error) => { failedShots.add(name); console.error(`${name} 전후 화면을 찍지 못함: ${error.message}`); })
+    .finally(() => { comparing.delete(name); tick(); });
+}
+const failedShots = new Set<string>();
+
+let last = 0;
+function tick(): void {
+  const parts: string[] = [];
+  for (const game of listGames()) {
+    try {
+      parts.push(game.id, game.name, stampOf(game));
+      shootNext(game);
+    } catch (error) {
+      parts.push((error as Error).message);
+    }
+  }
+  parts.push(...protos().map(({ id, status, progress, version, said }) => [id, status, progress, version, said.length].join()));
+  const now = parts.join('\n');
+  // 도는 동안에는 바뀐 기록이 없어도 지금 하는 일을 가끔 새로 보여 준다.
+  const busy = listGames().some(({ root }) => runningLoop(root) !== undefined);
+  if (now === seen && !(busy && Date.now() - last > 4000)) return;
+  seen = now;
+  last = Date.now();
+  for (const listener of listeners) listener.write('data: changed\n\n');
+}
+
+function resume(starting: boolean): void {
+  for (const game of listGames()) {
+    try {
+      resumeFeedback(game, starting);
+      resumeTalks(game, starting);
+      resumeMap(game, starting);
+      // 잠금 파일이 남았는데 프로세스가 없으면 도중에 꺼진 것이다.
+      if (starting && existsSync(join(game.root, '.workflow/loop.lock')) && !runningLoop(game.root) && hasReadyWork(game)) startLoop(game).catch((error: Error) => console.error(error.message));
+    } catch (error) {
+      console.error(`${game.id}: ${(error as Error).message}`);
+    }
+  }
+  resumeProtos(starting);
+}
+
+const quit = async (): Promise<void> => {
+  stopAll();
+  await Promise.race([stopGames(), new Promise((done) => { setTimeout(done, 3000); })]);
+  process.exit(0);
+};
+process.on('SIGINT', quit).on('SIGTERM', quit);
+// 앱이 강제로 꺼져도 서버가 남지 않게, 입력이 끊기는 것을 앱이 끝난 신호로 쓴다.
+if (process.env.ATELIO_CHILD) process.stdin.on('end', quit).on('error', quit).resume();
+
+const port = Number(process.env.ATELIO_PORT ?? 4700);
+server.on('error', (error: NodeJS.ErrnoException) => {
+  console.error(error.code === 'EADDRINUSE' ? `ATELIO-ERROR ${port}번 포트를 이미 쓰고 있음` : `ATELIO-ERROR ${error.message}`);
+  process.exit(1);
+});
+server.listen(port, '127.0.0.1', () => {
+  console.log(`ATELIO http://127.0.0.1:${port}/`);
+  resume(true);
+  setInterval(tick, 1000);
+  setInterval(() => resume(false), 15_000);
+});

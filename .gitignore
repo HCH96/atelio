@@ -4,3 +4,5 @@ node_modules/
 /.atelio/
 /prototypes/
 *.tmp
+/Atelio/
+/Atelio.lnk

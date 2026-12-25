@@ -1,0 +1,147 @@
+// Atelio 앱. 자기 창과 작업 표시줄 아이콘, 트레이, 알림을 맡고, 일은 app/server의 서버가 한다.
+// 서버는 터미널 창 없이 자식으로 켜고 앱과 함께 끝낸다. 루프는 키트가 따로 떼어 켜므로 앱을 닫아도 계속 돈다.
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron';
+
+/** exe가 어디 있든, 위로 올라가며 서버가 있는 폴더를 찾는다. */
+function findRoot() {
+  for (let folder = process.env.ATELIO_ROOT ?? dirname(process.execPath); ; folder = dirname(folder)) {
+    if (existsSync(join(folder, 'app/server/main.ts'))) return folder;
+    if (dirname(folder) === folder) break;
+  }
+  const here = join(import.meta.dirname, '../..');
+  return existsSync(join(here, 'app/server/main.ts')) ? here : undefined;
+}
+
+const root = findRoot();
+app.setAppUserModelId('Atelio.Workshop');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+if (root) app.setPath('userData', process.env.ATELIO_WINDOW ?? join(root, '.atelio/window'));
+
+/** 루프가 부르는 알림: Atelio.exe --toast <종류> <제목> <내용> <게임 폴더> */
+function toastOf(argv) {
+  const at = argv.indexOf('--toast');
+  if (at < 0) return undefined;
+  const [, title = '', body = '', folder = ''] = argv.slice(at + 1);
+  return { title, body, to: folder ? `#/${encodeURIComponent(basename(folder))}/loop` : '' };
+}
+
+let window;
+let tray;
+let server;
+let address;
+let quitting = false;
+const shown = new Set(); // 떠 있는 알림. 놓치면 눌러도 반응하지 않는다.
+const icon = () => nativeImage.createFromPath(join(import.meta.dirname, 'icon.png'));
+
+function fail(message) {
+  dialog.showErrorBox('Atelio를 켤 수 없어요', message);
+  app.exit(1);
+}
+
+function startServer(port = Number(process.env.ATELIO_PORT ?? 4700)) {
+  return new Promise((done, reject) => {
+    const child = spawn('node', [join(root, 'app/server/main.ts')], { cwd: root, windowsHide: true, env: { ...process.env, ATELIO_CHILD: '1', ATELIO_PORT: String(port) } });
+    server = child;
+    let text = '';
+    child.on('error', (error) => reject(new Error(error.code === 'ENOENT' ? 'Node.js 24 이상이 필요해요. nodejs.org에서 설치한 뒤 다시 켜 주세요.' : error.message)));
+    const read = (chunk) => {
+      text = (text + chunk).slice(-8000);
+      const ready = /ATELIO (http:\S+)/.exec(text);
+      if (ready) done(ready[1]);
+    };
+    child.stdout.setEncoding('utf8').on('data', read);
+    child.stderr.setEncoding('utf8').on('data', read);
+    child.on('exit', (code) => {
+      if (/이미 쓰고 있음/.test(text) && port < 4900) startServer(port + 100).then(done, reject);
+      else if (!address) reject(new Error(text.trim().split('\n').slice(-12).join('\n') || `서버가 바로 꺼졌어요 (${code})`));
+      else if (!quitting) {
+        // 서버가 죽어도 기록은 파일에 있다. 다시 켜고 화면을 새로 연다.
+        startServer(port).then((url) => { address = url; window?.loadURL(`${url}${window.webContents.getURL().replace(/^[^#]*/, '')}`); }, (error) => fail(error.message));
+      }
+    });
+  });
+}
+
+function open(to = '') {
+  if (window) {
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+    if (to) window.webContents.send('go', to);
+    return;
+  }
+  window = new BrowserWindow({
+    width: 1400, height: 880, minWidth: 820, minHeight: 560, title: 'Atelio', icon: icon(), backgroundColor: '#dfe6e0', show: false,
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#f7f9f5', symbolColor: '#22302b', height: 51 },
+    webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), backgroundThrottling: false, spellcheck: false },
+  });
+  window.once('ready-to-show', () => window.show());
+  window.loadURL(`${address}${to}`);
+  const { webContents } = window;
+  webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  webContents.on('will-navigate', (event) => { if (!event.url.startsWith(address)) event.preventDefault(); });
+  webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const zoom = input.control && { '=': 0.5, '+': 0.5, '-': -0.5, 0: -webContents.getZoomLevel() }[input.key];
+    if (zoom !== undefined && zoom !== false) {
+      webContents.setZoomLevel(Math.max(-3, Math.min(4, webContents.getZoomLevel() + zoom)));
+      event.preventDefault();
+    } else if (input.key === 'F11') window.setFullScreen(!window.isFullScreen());
+  });
+  window.on('close', (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    window.hide();
+    // 하는 일이 있으면 트레이에 남아 알림을 받고, 없으면 완전히 끝낸다.
+    fetch(`${address}api/busy`).then((answer) => answer.json()).then(({ busy }) => { if (!busy) app.quit(); }, () => app.quit());
+  });
+}
+
+function toast({ title, body, to }) {
+  if (window?.isFocused()) return; // 보고 있으면 화면에 이미 나온다.
+  const note = new Notification({ title, body, icon: icon() });
+  shown.add(note);
+  note.on('click', () => { shown.delete(note); open(to); });
+  note.on('close', () => shown.delete(note));
+  note.show();
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else if (!root) app.whenReady().then(() => fail('Atelio 폴더를 찾을 수 없어요. exe는 Atelio 폴더 안에 두어야 해요.'));
+else {
+  app.on('second-instance', (_, argv) => {
+    const note = toastOf(argv);
+    if (note) toast(note);
+    else if (address) open();
+  });
+  // 화면을 확대했으면 화면의 좌표와 창의 좌표가 다르다.
+  ipcMain.handle('capture', async (_, rect) => {
+    const zoom = window.webContents.getZoomFactor();
+    return (await window.webContents.capturePage(Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, Math.round(value * zoom)])))).toDataURL();
+  });
+  ipcMain.on('notify', (_, note) => toast(note));
+  ipcMain.handle('pick-folder', async () => (await dialog.showOpenDialog(window, { title: '웹 게임 폴더 고르기', properties: ['openDirectory'] })).filePaths[0]);
+  app.on('window-all-closed', () => {});
+  app.on('before-quit', () => { quitting = true; });
+  app.on('will-quit', () => server?.stdin.end());
+
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
+    address = await startServer();
+    tray = new Tray(icon().resize({ width: 16, height: 16 }));
+    tray.setToolTip('Atelio');
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: '열기', click: () => open() }, { label: '끝내기 (루프는 계속 돌아요)', click: () => app.quit() }]));
+    tray.on('click', () => open());
+    const note = toastOf(process.argv);
+    if (!note) return open();
+    // 앱이 꺼져 있을 때 루프가 알림만 띄우려고 켠 것이다. 누르지 않으면 조용히 끝낸다.
+    toast(note);
+    setTimeout(() => { if (!window) app.quit(); }, 60_000);
+  }).catch((error) => fail(error.message));
+}

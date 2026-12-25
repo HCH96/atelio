@@ -1,0 +1,160 @@
+// 서버와 주고받기, 주소, 여러 화면이 함께 쓰는 부품
+import { html, useCallback, useEffect, useRef, useState } from './vendor/preact.js';
+
+export { html };
+const watchers = new Set();
+export const refresh = () => { for (const watch of watchers) watch(); };
+
+export async function api(path, body) {
+  const answer = await fetch(`/api/${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', 'x-atelio': '1' }, body: JSON.stringify(body) });
+  const value = await answer.json();
+  if (!answer.ok) throw new Error(value.error ?? '알 수 없는 오류');
+  if (body !== undefined) refresh();
+  return value;
+}
+export const inGame = (game, path = '') => `game/${encodeURIComponent(game)}${path && `/${path}`}`;
+
+/** 서버가 바뀌었다고 하면 다시 읽는다. 주소가 바뀌면 앞의 값은 버린다. */
+export function useData(path) {
+  const [state, set] = useState({});
+  const latest = useRef(0);
+  const load = useCallback(() => {
+    if (!path) return;
+    const mine = (latest.current += 1);
+    api(path).then((data) => { if (mine === latest.current) set({ path, data }); }, (error) => { if (mine === latest.current) set((old) => ({ ...(old.path === path ? old : {}), path, error: error.message })); });
+  }, [path]);
+  useEffect(() => { load(); watchers.add(load); return () => { watchers.delete(load); latest.current += 1; }; }, [load]);
+  return state.path === path ? state : {};
+}
+
+let source;
+let onLink = () => {};
+export function listen(link) {
+  onLink = link;
+  source?.close();
+  source = new EventSource('/api/changes');
+  source.onmessage = refresh;
+  source.onopen = () => { onLink(true); refresh(); };
+  source.onerror = () => onLink(false);
+}
+
+export const go = (...parts) => { location.hash = `#/${parts.map(encodeURIComponent).join('/')}`; };
+export const link = (...parts) => `#/${parts.map(encodeURIComponent).join('/')}`;
+
+/** 누르면 끝날 때까지 다시 못 누르고, 실패하면 바로 아래에 이유가 나온다. */
+export function Button({ run, kind = '', small, disabled, children, title }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const click = async () => {
+    setBusy(true);
+    setError('');
+    try { await run(); } catch (problem) { if (alive.current) setError(problem.message); }
+    if (alive.current) setBusy(false);
+  };
+  return html`<span class="button-box"><button type="button" class=${`btn ${kind} ${small ? 'small' : ''}`} disabled=${busy || disabled} title=${title} onClick=${click}>${children}</button>${error && html`<span class="problem" role="alert">${error}</span>`}</span>`;
+}
+
+/** 엔터로 보내고, 줄을 바꾸려면 시프트와 엔터를 누른다. */
+export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep }) {
+  const [text, setText] = useState(() => (keep && sessionStorage.getItem(keep)) || '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const box = useRef();
+  useEffect(() => { if (focus) box.current?.focus(); }, []);
+  const type = (value) => { setText(value); if (keep) sessionStorage.setItem(keep, value); };
+  const submit = async () => {
+    if (busy || disabled || !text.trim()) return void box.current?.focus();
+    setBusy(true);
+    setError('');
+    try { await send(text); type(''); } catch (problem) { setError(problem.message); }
+    setBusy(false);
+  };
+  return html`<form class="say" onSubmit=${(event) => { event.preventDefault(); submit(); }}>
+    <textarea ref=${box} rows=${rows} value=${text} placeholder=${placeholder} aria-label=${placeholder} onInput=${(event) => type(event.target.value)}
+      onKeyDown=${(event) => { event.stopPropagation(); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } }}></textarea>
+    <button class=${`btn ${kind}`} disabled=${busy || disabled || !text.trim()}>${label}</button>
+    ${error && html`<p class="problem" role="alert">${error}</p>`}
+  </form>`;
+}
+
+export const STATUS = {
+  running: ['▶', '도는 중', 'run'], queued: ['·', '기다림', 'wait'], ask: ['?', '답 필요', 'ask'], plan: ['?', '승인 필요', 'ask'], stuck: ['■', '막힘', 'stuck'], done: ['✓', '끝남', 'done'], reverted: ['↩', '되돌림', 'wait'],
+};
+export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><i aria-hidden="true">${sign}</i> ${text ?? name}</span>`; };
+export const GRADES = { light: '가벼움', normal: '보통', heavy: '무거움' };
+
+/** 타임시트의 칸. 지금 어느 단계인지 이름과 함께 보여 준다. */
+export const Stages = ({ stages, names = true }) => html`<ol class=${`stages ${names ? '' : 'plain'}`} aria-label=${`단계: ${stages.map(({ name, state }) => `${name} ${{ done: '끝남', now: '하는 중', wait: '멈춤', todo: '아직' }[state]}`).join(', ')}`}>
+  ${stages.map(({ name, state }) => html`<li class=${state} title=${name}><i></i>${names && html`<span>${name}</span>`}</li>`)}</ol>`;
+
+const two = (number) => String(number).padStart(2, '0');
+export function ago(at) {
+  const minutes = Math.floor((Date.now() - at) / 60_000);
+  if (minutes < 1) return '방금';
+  if (minutes < 60) return `${minutes}분 전`;
+  if (minutes < 60 * 12) return `${Math.floor(minutes / 60)}시간 전`;
+  const date = new Date(at);
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+export const clock = (at) => { const date = new Date(at); return `${two(date.getHours())}:${two(date.getMinutes())}`; };
+export function span(ms) {
+  if (ms === undefined) return '기록 없음';
+  if (ms < 60_000) return `${Math.max(ms > 0 ? 1 : 0, Math.round(ms / 1000))}초`;
+  const minutes = Math.round(ms / 60_000);
+  return minutes < 60 ? `${minutes}분` : `${Math.floor(minutes / 60)}시간${minutes % 60 ? ` ${minutes % 60}분` : ''}`;
+}
+export const count = (number) => (number >= 1e6 ? `${(number / 1e6).toFixed(1)}M` : number >= 1e4 ? `${Math.round(number / 1000)}K` : number.toLocaleString('ko'));
+
+const inline = (text) => text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part) => (part.startsWith('**') ? html`<b>${part.slice(2, -2)}</b>` : part.startsWith('`') ? html`<code>${part.slice(1, -1)}</code>` : part));
+/** 명세와 기획에 쓰는 만큼만 읽는 마크다운 */
+export function Text({ source: text = '', skipTitle }) {
+  const blocks = [];
+  let code;
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    if (line.startsWith('```')) { if (code) { blocks.push(['pre', code]); code = undefined; } else code = []; continue; }
+    if (code) { code.push(line); continue; }
+    const [last] = blocks.slice(-1);
+    const head = /^(#+) (.*)/.exec(line);
+    const item = /^(\s*)(?:[-*]|\d+\.) (.*)/.exec(line);
+    if (head) { if (!(skipTitle && head[1] === '#')) blocks.push([head[1].length < 3 ? 'h3' : 'h4', head[2]]); }
+    else if (item) { if (last?.[0] === 'ul') last[1].push(item[2]); else blocks.push(['ul', [item[2]]]); }
+    else if (line.startsWith('|')) { if (/^[|\s:-]+$/.test(line)) continue; const cells = line.split('|').slice(1, -1).map((cell) => cell.trim()); if (last?.[0] === 'table') last[1].push(cells); else blocks.push(['table', [cells]]); }
+    else if (!line.trim() || line === '---') blocks.push(['gap']);
+    else if (last?.[0] === 'p') last[1] += ` ${line.trim()}`;
+    else if (last?.[0] === 'ul') last[1][last[1].length - 1] += ` ${line.trim()}`;
+    else blocks.push(['p', line]);
+  }
+  if (code) blocks.push(['pre', code]);
+  return html`<div class="text">${blocks.map(([kind, value]) => ({
+    h3: () => html`<h3>${inline(value)}</h3>`, h4: () => html`<h4>${inline(value)}</h4>`, p: () => html`<p>${inline(value)}</p>`, pre: () => html`<pre>${value.join('\n')}</pre>`, gap: () => null,
+    ul: () => html`<ul>${value.map((line) => { const rule = /^([RPC]\d+) (.*)/s.exec(line); return html`<li>${rule ? html`<span class="no">${rule[1]}</span>${inline(rule[2])}` : inline(line)}</li>`; })}</ul>`,
+    table: () => html`<table>${value.map((cells, index) => html`<tr>${cells.map((cell) => (index === 0 ? html`<th>${inline(cell)}</th>` : html`<td>${inline(cell)}</td>`))}</tr>`)}</table>`,
+  })[kind]())}</div>`;
+}
+
+export const flow = (game, path) => `/flow/${encodeURIComponent(game)}/${path.replace(/^\.workflow\//, '').split('/').map(encodeURIComponent).join('/')}`;
+
+/** 화면 위에 겹쳐 여는 종이. Esc나 바깥을 누르면 닫힌다. */
+export function Sheet({ close, wide, title, children }) {
+  const box = useRef();
+  useEffect(() => {
+    const before = document.activeElement;
+    box.current.showModal();
+    return () => before?.focus?.();
+  }, []);
+  return html`<dialog ref=${box} class=${wide ? 'wide' : 'side'} aria-label=${title} onClose=${close} onMouseDown=${(event) => { if (event.target === box.current) close(); }}>
+    <div class="sheet"><header><h2>${title}</h2><button type="button" class="btn small" onClick=${close}>닫기</button></header><div class="sheet-body">${children}</div></div></dialog>`;
+}
+
+/** 고치기 전과 뒤를 나란히 */
+export const Shots = ({ game, shots }) => shots.map(({ name, before, after }) => html`<figure class="pair" key=${name}>
+  ${before && html`<div><figcaption>고치기 전</figcaption><img src=${flow(game, before)} alt=${`${name} 고치기 전`} /></div>`}
+  <div><figcaption>${before ? '고친 뒤' : '루프가 찍은 화면'}</figcaption><img src=${flow(game, after)} alt=${`${name} 고친 뒤`} /></div></figure>`);
+
+export const Usage = ({ usage }) => {
+  const parts = [['5시간 한도', usage?.fiveHour], ['7일 한도', usage?.week]].filter(([, value]) => value);
+  if (parts.length === 0) return null;
+  return html`<span class="usage" title=${parts.map(([name, { used, resetsAt }]) => `${name} ${Math.round(used * 100)}% 씀, ${ago(resetsAt).includes('월') ? ago(resetsAt) : clock(resetsAt)}에 풀림`).join('\n')}>${parts.map(([name, { used }]) => html`<span>${name} ${Math.round(used * 100)}%</span>`)}</span>`;
+};

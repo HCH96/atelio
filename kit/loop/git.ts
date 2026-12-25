@@ -62,6 +62,25 @@ export class Git {
     return result.ok ? result.out : undefined;
   }
 
+  /** 여러 파일을 Git을 한 번만 불러 읽는다. 문서가 많으면 하나씩 읽는 것보다 훨씬 빠르다. 없는 파일은 빠진다. */
+  showAll(revision: string, files: string[]): Map<string, string> {
+    const found = new Map<string, string>();
+    if (files.length === 0) return found;
+    const result = spawnSync('git', ['cat-file', '--batch'], { cwd: this.root, input: files.map((file) => `${revision}:${file}\n`).join(''), maxBuffer: 512 * 1024 * 1024, windowsHide: true });
+    if (result.status !== 0) throw new Error(`git cat-file 실패: ${result.stderr}`);
+    const out = result.stdout;
+    let at = 0;
+    for (const file of files) {
+      const end = out.indexOf(0x0a, at);
+      const size = Number(/ blob (\d+)$/.exec(out.subarray(at, end).toString('utf8'))?.[1] ?? NaN);
+      at = end + 1;
+      if (Number.isNaN(size)) continue; // "이름 missing" 한 줄뿐이다.
+      found.set(file, out.subarray(at, at + size).toString('utf8'));
+      at += size + 1;
+    }
+    return found;
+  }
+
   uncommitted(folder: string): string[] {
     return split(must(this.root, ['status', '--porcelain', '-z', '--no-renames', '-uall', '--', folder])).map((entry) => entry.slice(3));
   }
