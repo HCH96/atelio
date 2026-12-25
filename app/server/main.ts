@@ -153,7 +153,7 @@ const POST: Record<string, Handler> = {
   'proto/*/drop': ({ path: [id] }) => dropProto(id),
   'proto/*/delete': ({ path: [id] }) => deleteProto(id),
   'proto/*/real': ({ path: [id], body }) => {
-    const { game, talk: made } = makeReal(id, word(body, 'name'));
+    const { game, talk: made } = makeReal(id, word(body, 'name'), { engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined });
     return { game, talk: made.id };
   },
 };

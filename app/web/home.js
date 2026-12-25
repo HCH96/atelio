@@ -13,7 +13,7 @@ const Project = ({ item, game, big, twin }) => (item.found ? html`<a title=${ite
   : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><i>■</i> 폴더를 찾을 수 없어요</span><small>${item.root}</small><${Button} small run=${() => api('projects/forget', { id: item.id })}>목록에서 빼기</${Button}></span></div>`);
 
 /** 무엇으로 만들지. 버전이 여럿이면 버전도 고른다. */
-function Engines({ engines, engine, version, pick }) {
+export function Engines({ engines, engine, version, pick }) {
   const one = engines.find(({ id }) => id === engine);
   const now = one.versions.find(({ id }) => id === version);
   return html`<div class="engines">${engines.length > 1 && html`<span class="flip" role="group" aria-label="무엇으로 만들까요">${engines.map(({ id, name, versions }) => html`<button type="button" class=${id === engine ? 'on' : ''} aria-pressed=${id === engine} onClick=${() => pick(id, versions[0]?.id)}>${name}</button>`)}</span>`}
