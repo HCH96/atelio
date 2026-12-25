@@ -83,7 +83,7 @@ export const STATUS = {
   running: ['▶', '도는 중', 'run'], queued: ['·', '기다림', 'wait'], ask: ['?', '답 필요', 'ask'], plan: ['?', '승인 필요', 'ask'], stuck: ['■', '막힘', 'stuck'], done: ['✓', '끝남', 'done'], reverted: ['↩', '되돌림', 'wait'],
 };
 export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><i aria-hidden="true">${sign}</i> ${text ?? name}</span>`; };
-export const GRADES = { light: '가벼움', normal: '보통', heavy: '무거움' };
+export const GRADES = Object.fromEntries([['light', '가벼움'], ['normal', '보통'], ['heavy', '무거움']].flatMap(([key, name]) => [[key, name], [name, name]]));
 
 /** 타임시트의 칸. 지금 어느 단계인지 이름과 함께 보여 준다. */
 export const Stages = ({ stages, names = true }) => html`<ol class=${`stages ${names ? '' : 'plain'}`} aria-label=${`단계: ${stages.map(({ name, state }) => `${name} ${{ done: '끝남', now: '하는 중', wait: '멈춤', todo: '아직' }[state]}`).join(', ')}`}>

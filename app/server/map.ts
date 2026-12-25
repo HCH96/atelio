@@ -5,11 +5,12 @@ import { checkDraft, cleanCategory, features, fileName, listOf, nextFeature, obj
 import { commitFiles, Problem, readJson, writeJson, writeText } from './files.ts';
 import { explain, recordTalk } from './fix.ts';
 import { configOf, type Game } from './games.ts';
+import { taskViews } from './view.ts';
 import { settings } from './settings.ts';
 
 export interface MapJob { status: 'thinking' | 'done' | 'failed'; progress?: string; error?: string; retryAt?: number; count?: number }
-interface Found { features: { name: string; category: string; about: string; rules: string[]; places: string }[] }
-const SCHEMA = object({ features: listOf(object({ name: textType, category: textType, about: textType, rules: listOf(textType), places: textType })) });
+interface Found { features: { existing: string; name: string; category: string; about: string; rules: string[]; places: string }[] }
+const SCHEMA = object({ features: listOf(object({ existing: textType, name: textType, category: textType, about: textType, rules: listOf(textType), places: textType })) });
 
 const fileOf = (game: Game): string => join(game.root, '.workflow/map.json');
 export const mapJob = (game: Game): MapJob | undefined => readJson<MapJob>(fileOf(game));
@@ -25,6 +26,7 @@ export function startMap(game: Game): void {
 async function work(game: Game): Promise<void> {
   writeJson(fileOf(game), { status: 'thinking', progress: '게임을 훑어보는 중' });
   const { model, effort } = settings().map;
+  const orphans = taskViews(game).map(({ id, title }) => `- ${id} ${title}`);
   const { done } = ask<Found>({
     model, effort, cwd: game.root, schema: SCHEMA, access: 'read', timeoutMinutes: 30,
     onProgress: (progress) => writeJson(fileOf(game), { status: 'thinking', progress }),
@@ -34,6 +36,7 @@ async function work(game: Game): Promise<void> {
 - 작은 기능은 모두 합쳐 12~24개. 플레이어가 이름을 부를 만한 단위로 나눈다. 코드 파일 단위로 나누지 않는다.
 - \`about\`: 무엇인지 한 문장
 - \`rules\`: 지금 코드의 규칙과 중요한 숫자. 맞는지 틀린지 판정할 수 있는 문장으로 3~7개. 코드에서 확인한 것만 적는다.
+${orphans.length > 0 ? `- 명세 없이 먼저 한 작업이 있다. 그 작업이 속하는 작은 기능의 \`existing\`에 앞의 F번호를 적는다.\n${orphans.join('\n')}\n` : ''}- \`existing\`: 위에 해당하지 않으면 빈 글자
 - \`places\`: 이 기능의 코드가 있는 파일과 찾을 이름. 한 줄
 - 파일이 길면 필요한 곳만 찾아 읽는다.`,
   });
@@ -43,9 +46,14 @@ async function work(game: Game): Promise<void> {
   const { docs } = configOf(game);
   const files: Record<string, string> = {};
   let number = Number(nextFeature(game).slice(1));
-  for (const { name, category, about, rules, places } of reply.data.features) {
-    const id = `F${String(number).padStart(2, '0')}`;
-    number += 1;
+  const taken = new Set<string>();
+  const free = new Set(taskViews(game).map(({ feature }) => feature));
+  for (const { existing, name, category, about, rules, places } of reply.data.features) {
+    const known = /F\d+/.exec(existing)?.[0] ?? '';
+    const old = free.has(known) && !taken.has(known);
+    const id = old ? known : `F${String(number).padStart(2, '0')}`;
+    if (old) taken.add(id);
+    else number += 1;
     files[`${docs.specs}/${cleanCategory(category)}/${fileName(id, name)}`] = `# ${id} ${name}\n\n${about}\n\n## 규칙\n\n${rules.map((rule, index) => `- R${index + 1} ${rule.replace(/^-?\s*R\d+\s*/, '')}`).join('\n')}\n\n## 코드 위치\n\n${places}\n`;
   }
   const { problem } = checkDraft(game, files);

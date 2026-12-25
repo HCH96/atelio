@@ -1,7 +1,6 @@
 // 화면에서 부르는 Claude. 루프의 AI 호출은 키트가 하고, 여기는 사람과 나누는 대화와 프로토타입만 맡는다.
 // 돈이 따로 드는 API가 아니라, 로그인된 Claude Code를 명령줄로 부른다.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { basename } from 'node:path';
 import { classifyError, parseClaude, resetTime, type Tokens } from '../../kit/loop/ai.ts';
 
 export interface Ask {
@@ -46,15 +45,25 @@ interface Line {
   rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number } | undefined> };
 }
 
-const name = (value: unknown): string => basename(String(value ?? ''));
+/** 파일 이름 대신 무엇인지 말한다. 문서는 기능 이름이 파일 이름에 들어 있다. */
+function what(path: unknown): string {
+  const file = String(path ?? '').replaceAll('\\', '/');
+  const doc = /F\d+(?:-\d+)?_(.+)\.md$/.exec(file)?.[1].replaceAll('_', ' ');
+  if (doc) return `"${doc}" 문서를`;
+  if (/\.md$/.test(file)) return '문서를';
+  if (/test/i.test(file)) return '테스트를';
+  if (/\.css$/.test(file)) return '화면 모양을';
+  if (/\.html$/.test(file)) return '게임 화면을';
+  return '게임 코드를';
+}
 
 /** 도구 이름 대신 하는 일을 적는다. */
 export function describeTool(tool: string, input: Record<string, unknown> = {}): string | undefined {
   switch (tool) {
-    case 'Read': return /\.(png|jpe?g)$/i.test(String(input.file_path)) ? '찍은 화면을 보는 중' : `${name(input.file_path)} 읽는 중`;
-    case 'Grep': return `코드에서 "${String(input.pattern ?? '').slice(0, 30)}" 찾는 중`;
+    case 'Read': return /\.(png|jpe?g)$/i.test(String(input.file_path)) ? '찍은 화면을 보는 중' : `${what(input.file_path)} 읽는 중`;
+    case 'Grep': return '관련 있는 코드를 찾는 중';
     case 'Glob': return '파일을 찾는 중';
-    case 'Edit': case 'Write': return `${name(input.file_path)} 고치는 중`;
+    case 'Edit': case 'Write': return `${what(input.file_path)} 고치는 중`;
     case 'Bash': {
       const command = String(input.command ?? '');
       if (/screen\.ts/.test(command)) return '게임을 띄워 화면을 보는 중';

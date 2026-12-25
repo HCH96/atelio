@@ -111,9 +111,12 @@ ${SPEC_RULES()}
 /** 새로 정한 번호와 파일 이름으로 문서를 만든다. */
 function documents(game: Game, item: Feedback): { id: string; files: Record<string, string> } {
   const { docs } = configOf(game);
-  const { feature, featureName, category, task, spec, cause } = item.proposal!;
+  const { feature, featureName, category, task, cause, understood, changes } = item.proposal!;
+  let { spec } = item.proposal!;
   const known = features(game).find(({ id }) => id === feature);
   const id = known?.id ?? nextFeature(game);
+  // 새 기능인데 명세를 쓰지 않았으면, 이번에 정한 것만이라도 적어 이름 없는 기능이 생기지 않게 한다.
+  if (!known && !spec.trim()) spec = `# ${id} ${featureName || task.title}\n\n${understood}\n\n## 규칙\n\n${changes.map(({ what, after }, index) => `- R${index + 1} ${what}: ${after}`).join('\n')}`;
   const place = known ? known.category : cleanCategory(category);
   const at = place ? `${place}/` : '';
   const files: Record<string, string> = {};

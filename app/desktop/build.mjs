@@ -1,6 +1,6 @@
 // Atelio.exe를 만든다. 사용법: npm run build:app   결과는 Atelio/Atelio.exe
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { packager } from '@electron/packager';
@@ -46,12 +46,24 @@ const [made] = await packager({
   asar: true, prune: false, ignore: [/build\.mjs$/, /icon\.svg$/], win32metadata: { FileDescription: 'Atelio', ProductName: 'Atelio', CompanyName: 'Atelio' }, quiet: true,
 });
 const target = join(root, 'Atelio');
-rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+const old = join(root, '.atelio/old-app');
+rmSync(old, { recursive: true, force: true });
+if (existsSync(target)) {
+  try {
+    mkdirSync(join(root, '.atelio'), { recursive: true });
+    renameSync(target, old);
+  } catch {
+    rmSync(out, { recursive: true, force: true });
+    console.error('Atelio가 켜져 있어 바꿀 수 없음. 창을 닫거나 트레이에서 끝낸 뒤 다시 실행하기');
+    process.exit(1);
+  }
+}
 try {
   renameSync(made, target);
 } catch {
   cpSync(made, target, { recursive: true });
 }
+rmSync(old, { recursive: true, force: true });
 rmSync(out, { recursive: true, force: true });
 // 폴더를 열지 않아도 되게 맨 위에 바로 가기를 둔다.
 const link = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:ATELIO_ROOT 'Atelio.lnk'));$s.TargetPath=(Join-Path $env:ATELIO_ROOT 'Atelio\\Atelio.exe');$s.WorkingDirectory=$env:ATELIO_ROOT;$s.Save()`;

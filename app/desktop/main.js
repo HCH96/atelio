@@ -18,6 +18,8 @@ function findRoot() {
 const root = findRoot();
 app.setAppUserModelId('Atelio.Workshop');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// 다른 창에 가려져도 계속 그린다. 멈추면 옛 장면이 찍힌다.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 if (root) app.setPath('userData', process.env.ATELIO_WINDOW ?? join(root, '.atelio/window'));
 
 /** 루프가 부르는 알림: Atelio.exe --toast <종류> <제목> <내용> <게임 폴더> */

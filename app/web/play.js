@@ -17,10 +17,15 @@ export function Stage({ url, version, send, sendLabel, hint, note }) {
   const once = (name, ms) => new Promise((done) => { wait.current[name] = done; setTimeout(() => done(undefined), ms); });
 
   const resume = () => { setShot(undefined); setLines([]); talk('thaw'); frame.current?.focus(); };
+  const stopping = useRef(false);
   const stop = async () => {
-    if (shot) return;
+    if (shot || stopping.current) return;
+    stopping.current = true;
+    try { await take(); } finally { stopping.current = false; }
+  };
+  const take = async () => {
     setProblem('');
-    const answer = once('frozen', 1500);
+    const answer = once('frozen', 3000);
     talk('freeze');
     const state = await answer;
     if (!frame.current) return;
@@ -90,7 +95,7 @@ export function Stage({ url, version, send, sendLabel, hint, note }) {
         <div class=${`slip note ${right ? 'left' : ''}`}><p>${lines.length === 0 ? '이상한 곳에 동그라미를 그리고 한마디 적어 주세요' : '무엇이 이상한가요?'}</p>
           <${Say} focus placeholder=${hint} label=${sendLabel} rows=${3} send=${submit} />
           <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines([])}>표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>계속하기</button></div></div></div>`}</div>
-    <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. Esc를 누르면 이어서 해요</span>` : html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
+    <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. Esc를 누르면 이어서 해요</span>` : html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
 }
 
 function Slip({ game, item, task, open, replay }) {
