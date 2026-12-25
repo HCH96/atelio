@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "mainBranch": "main",
+  "docs": {
+    "design": "docs/design",
+    "specs": "docs/specs",
+    "tasks": "docs/tasks"
+  },
+  "paths": {
+    "editable": ["src/**"],
+    "protected": [],
+    "tests": ["tests/**"],
+    "heavy": ["src/save/**"]
+  },
+  "commands": {
+    "runTests": { "name": "새 테스트", "run": "node --test {files}" },
+    "checks": [
+      { "name": "규칙", "run": "node checks/rules.mjs" },
+      { "name": "테스트", "run": "node --test" }
+    ]
+  },
+  "roles": {
+    "implement": { "provider": "claude", "model": "opus", "effort": "medium" },
+    "writeTests": { "provider": "claude", "model": "opus", "effort": "medium" },
+    "checkTests": { "provider": "claude", "model": "sonnet", "effort": "medium" },
+    "review": { "provider": "claude", "model": "opus", "effort": "medium" },
+    "answer": { "provider": "claude", "model": "opus", "effort": "medium" }
+  },
+  "slots": 2,
+  "maxAttempts": 3,
+  "notify": { "type": "none" }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "atelio-practice",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/serve.js",
+    "rules": "node tools/rules.js",
+    "test": "node --test"
+  }
+}

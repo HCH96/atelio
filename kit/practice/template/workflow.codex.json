@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "mainBranch": "main",
+  "docs": {
+    "design": "docs/design",
+    "specs": "docs/specs",
+    "tasks": "docs/tasks"
+  },
+  "paths": {
+    "editable": [
+      "src/**",
+      "index.html"
+    ],
+    "protected": [],
+    "tests": [
+      "tests/**"
+    ],
+    "heavy": [
+      "src/save/**"
+    ]
+  },
+  "commands": {
+    "runTests": {
+      "name": "새 테스트",
+      "run": "node --test {files}"
+    },
+    "checks": [
+      {
+        "name": "규칙",
+        "run": "npm run rules"
+      },
+      {
+        "name": "테스트",
+        "run": "npm test"
+      }
+    ]
+  },
+  "screen": {
+    "start": "npm run dev -- {port}",
+    "url": "http://127.0.0.1:{port}",
+    "guide": "첫 화면에서 줍기 버튼을 누르고 동전 수가 바뀌는지 본다."
+  },
+  "roles": {
+    "implement": {
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "fallback": [
+        {
+          "provider": "claude",
+          "model": "opus",
+          "effort": "medium"
+        }
+      ]
+    },
+    "writeTests": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    },
+    "checkTests": {
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "fallback": [
+        {
+          "provider": "claude",
+          "model": "sonnet",
+          "effort": "medium"
+        }
+      ]
+    },
+    "review": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium",
+      "fallback": [
+        {
+          "provider": "codex",
+          "model": "gpt-6.2-sol",
+          "effort": "medium"
+        }
+      ]
+    },
+    "answer": { "provider": "claude", "model": "opus", "effort": "medium" }
+  },
+  "slots": 2,
+  "maxAttempts": 3,
+  "notify": {
+    "type": "none"
+  }
+}

@@ -1,0 +1,307 @@
+// 구현과 리뷰 프롬프트를 조립하고, 응답의 형식을 정한다.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Config } from './config.ts';
+import type { Step } from './events.ts';
+import { ACTIONS, screenCommand, SHOTS_FOLDER } from './screen.ts';
+import type { CodePlace, Plan, Question, TaskRecord } from './store.ts';
+import { conditionIds, conditionsWith, GRADE_NAMES, screenConditions, testConditions, type Task } from './tasks.ts';
+
+export type NewQuestion = { content: string; recommendation: string };
+
+export interface Implementation {
+  questions: NewQuestion[];
+  decisions: string[];
+  places: CodePlace[];
+  screens: { condition: string; file: string; seen: string }[];
+}
+
+export type PlanAnswer = Plan & { questions: NewQuestion[] };
+
+export interface TestsAnswer {
+  questions: NewQuestion[];
+}
+
+/** 답하는 AI가 고르는 질문의 종류. technical만 AI가 답하고 나머지는 사람에게 넘긴다. */
+export const HANDED: Record<string, string> = {
+  play: '플레이 느낌이 달라짐', irreversible: '되돌리기 어려움', spec: '명세나 범위를 바꿔야 함', unsure: '확신이 없음',
+};
+
+export interface Answers {
+  answers: { kind: string; answer: string; reason: string; fixTests: boolean }[];
+}
+
+export interface PlanReview {
+  problems: { task: string; detail: string }[];
+  questions: NewQuestion[];
+}
+
+export interface Review {
+  conditions: { id: string; pass: boolean; evidence: string }[];
+  problems: { reason: number; detail: string }[];
+  /** 테스트 검사에서만: 테스트는 맞는데 구현 전에도 이미 통과하는 조건 */
+  already?: string[];
+}
+
+// Codex와 Claude 모두 항목이 전부 필수이고 추가 항목이 없는 형식으로 맞춘다.
+const object = (properties: Record<string, object>): object => ({
+  type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
+});
+const list = (items: object): object => ({ type: 'array', items });
+const text = { type: 'string' };
+
+const questions = list(object({ content: text, recommendation: text }));
+
+export const PLAN_SCHEMA = object({ questions, direction: list(text), risks: list(text), source: text, failure: text, alternatives: text, weakest: text });
+
+export const TESTS_SCHEMA = object({ questions });
+
+export const IMPLEMENT_SCHEMA = object({
+  questions,
+  decisions: list(text),
+  places: list(object({ condition: text, file: text, line: { type: 'integer' } })),
+  screens: list(object({ condition: text, file: text, seen: text })),
+});
+
+const judged = {
+  conditions: list(object({ id: text, pass: { type: 'boolean' }, evidence: text })),
+  problems: list(object({ reason: { type: 'integer' }, detail: text })),
+};
+export const REVIEW_SCHEMA = object(judged);
+export const CHECK_TESTS_SCHEMA = object({ ...judged, already: list(text) });
+
+export const ANSWER_SCHEMA = object({
+  answers: list(object({ kind: { type: 'string', enum: ['technical', ...Object.keys(HANDED)] }, answer: text, reason: text, fixTests: { type: 'boolean' } })),
+});
+
+export const PLAN_REVIEW_SCHEMA = object({ problems: list(object({ task: text, detail: text })), questions });
+
+const template = (name: string): string => (
+  readFileSync(join(import.meta.dirname, '../prompts', name), 'utf8').replaceAll('\r\n', '\n').trim()
+);
+
+function fill(name: string, values: Record<string, string>): string {
+  const all: Record<string, string> = { ...values, QUESTIONS: template('questions.md') };
+  return template(name).replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+    if (all[key] === undefined) throw new Error(`${name}: {{${key}}} 값이 없음`);
+    return all[key];
+  });
+}
+
+export interface Document {
+  path: string;
+  text: string;
+}
+
+function answersText(questions: Question[]): string {
+  const answered = questions.filter(({ answer }) => answer);
+  if (answered.length === 0) return '';
+  return `# 질문과 답\n사용자의 답이 명세와 다르면 답을 따른다. AI의 답은 명세를 바꾸지 못한다.\n\n${answered.map(({ content, answer, by }) => `- 질문: ${content}\n  - ${by === 'ai' ? 'AI의 답' : '답'}: ${answer}`).join('\n')}`;
+}
+
+/** 사람이 승인할 때 보는 계획 */
+export const planText = (plan: Plan): string => [
+  '## 구현 순서', ...plan.direction.map((item, index) => `${index + 1}. ${item}`), '',
+  '## 위험한 변경과 대비', ...plan.risks.map((item) => `- ${item}`), '',
+  '## 설계 확인',
+  `- 데이터 원본과 바꿀 수 있는 쪽: ${plan.source}`,
+  `- 중간에 꺼지거나 실패하면: ${plan.failure}`,
+  `- 다른 방법과 고른 이유: ${plan.alternatives}`,
+  `- 가장 먼저 깨질 곳: ${plan.weakest}`,
+].join('\n');
+
+/** 사용자가 승인한 계획. 도중에 무거움으로 올라갔으면 문서의 계획은 쓰지 않는다. */
+function approvedPlan(task: Task, record: TaskRecord): string {
+  if (record.plan && record.approved) return planText(record.plan);
+  return record.raised ? '' : task.plan;
+}
+
+const specsText = (specs: Document[]): string => specs.map(({ path, text: body }) => `## ${path}\n${body.trim()}`).join('\n\n') || '없음';
+
+function taskValues(task: Task, specs: Document[], record: TaskRecord): Record<string, string> {
+  return {
+    ID: task.id,
+    TITLE: task.title,
+    SCOPE: task.scope,
+    CONDITIONS: task.conditions,
+    SPECS: specsText(specs),
+    TEST_CHANGES: task.testChanges || '없음',
+    ANSWERS: answersText(record.questions),
+    PLAN: approvedPlan(task, record) ? `# 사람이 승인한 구현 계획\n${approvedPlan(task, record)}` : '',
+  };
+}
+
+const bullets = (items: string[]): string => items.map((item) => `- ${item}`).join('\n') || '없음';
+
+const runLine = (command: string): string => `- 아래 명령으로 확인할 수 있다. 이미 작업 폴더에 있으니 \`cd\` 없이 실행한다. PowerShell에서 \`npm\`이 막히면 \`npm.cmd\`로 바꾼다.\n- \`${command}\``;
+
+export function planPrompt(task: Task, specs: Document[], record: TaskRecord): string {
+  const previous = record.plan ? `\n\n## 이전 계획\n${planText(record.plan)}` : '';
+  return fill('plan.md', {
+    ...taskValues(task, specs, record),
+    GRADE_REASON: record.raised ?? (task.gradeReason || '적혀 있지 않음'),
+    EXPECTED_FILES: bullets(task.files),
+    FEEDBACK: record.feedback.length > 0 ? `# 이전 계획에 대한 사용자의 의견\n${bullets(record.feedback)}${previous}` : '',
+  });
+}
+
+export function testsPrompt(task: Task, specs: Document[], record: TaskRecord, config: Config): string {
+  return fill('write-tests.md', {
+    ...taskValues(task, specs, record),
+    TEST_CONDITIONS: testConditions(task),
+    TESTS: config.paths.tests.join(', '),
+    RUN_TESTS: runLine(config.commands.runTests!.run.replaceAll('{files}', '<테스트 파일>')),
+    RETRY: record.testFailure || record.testFiles.length > 0
+      ? `# 이전 시도\n이전에 쓴 테스트가 그대로 있다. ${record.testFailure ? `아래 문제만 고친다.\n\n${record.testFailure}` : '이어서 쓴다.'}` : '',
+  });
+}
+
+/** 테스트를 쓴 쪽의 말은 넣지 않고, 테스트 코드와 실제로 돌린 결과만 준다. */
+export function checkTestsPrompt(task: Task, specs: Document[], record: TaskRecord, diff: string): string {
+  return fill('check-tests.md', { ...taskValues(task, specs, record), TEST_CONDITIONS: testConditions(task), RUN_RESULT: record.testRun, DIFF: diff });
+}
+
+function screenText(task: Task, config: Config): string {
+  if (!config.screen || !screenConditions(task)) return '';
+  return [
+    '- `[화면]` 조건은 화면을 직접 띄워 보며 고친다. 화면은 루프가 띄워 두었고, 아래 명령이 새 브라우저로 첫 화면을 열어 조작한 뒤 찍는다.',
+    `- \`${screenCommand} <화면 이름> ${ACTIONS}\``,
+    '- 조작은 적은 순서대로 한다. `store`는 첫 화면을 열기 전에 localStorage에 넣는 값이라 맨 앞에 적는다. 새로고침은 `reload`로 한다. `press:F5`로는 되지 않는다.',
+    '- 값에 큰따옴표가 있으면 `"store:save=>{\\"level\\":10}"`처럼 쓴다. 키와 저장 형식은 프로젝트의 저장 코드에서 확인한다.',
+    '- 누를 버튼이 없는 캔버스 게임이면 `point:640,360`, `hold:KeyD=>500`, `open:?주소값`, `run:게임이 내놓은 객체를 바꾸는 코드`로 확인할 장면을 만든다. `run`은 화면을 찍을 때만 쓰고 게임 코드에는 남기지 않는다.',
+    `- 찍은 파일은 \`${SHOTS_FOLDER}/\`에 생긴다. 이미지를 직접 열어 보고, 이상하면 고친 뒤 다시 찍는다. 선택자에 빈칸이 있으면 조작 전체를 큰따옴표로 감싼다.`,
+    `- 확인 방법: ${config.screen.guide}`,
+  ].join('\n');
+}
+
+export function implementPrompt(task: Task, specs: Document[], record: TaskRecord, config: Config, codeKept: boolean): string {
+  const retry: string[] = [];
+  if (record.history.length > 0) {
+    retry.push(
+      '# 이전 시도',
+      codeKept ? '이전 시도의 코드가 그대로 있다. 이어서 실패한 부분만 고친다.' : '이전 시도의 코드는 없다. 처음부터 구현하되 같은 실수를 반복하지 않는다.',
+      bullets(record.history),
+    );
+  } else if (codeKept) retry.push('# 하던 코드', '질문하기 전까지 쓴 코드가 그대로 있다. 이어서 한다.');
+  if (record.failure) retry.push(`## 이번에 고칠 실패 내용\n${record.failure}`);
+  return fill('implement.md', {
+    ...taskValues(task, specs, record),
+    EXPECTED_FILES: bullets(task.files),
+    EDITABLE: config.paths.editable.join(', '),
+    PROTECTED: [...config.paths.protected, ...config.paths.tests].join(', ') || '없음',
+    CHECKS: bullets(config.commands.checks.map(({ run }) => `\`${run}\``)),
+    SCREEN: screenText(task, config),
+    RETRY: retry.join('\n\n'),
+  });
+}
+
+const STEP_OF: Partial<Record<Step, string>> = { plan: '구현 계획', 'write-tests': '테스트 작성', implement: '구현' };
+
+export function answerPrompt(task: Task, specs: Document[], record: TaskRecord, step: Step, asked: NewQuestion[]): string {
+  return fill('answer.md', {
+    ...taskValues(task, specs, record),
+    STEP: STEP_OF[step] ?? step,
+    ASKED: asked.map(({ content, recommendation }, index) => `## 질문 ${index + 1}\n${content}\n\n질문한 쪽의 추천: ${recommendation}`).join('\n\n'),
+  });
+}
+
+/** 커밋하기 전의 명세, 작업, 계획을 한꺼번에 본다. */
+export function planReviewPrompt(tasks: Task[], specs: Document[]): string {
+  const taskText = (task: Task): string => [
+    `## ${task.id} ${task.title} (${GRADE_NAMES[task.grade]})`, `선행 작업: ${task.depends.join(', ') || '없음'}`, `건드릴 파일: ${task.files.join(', ')}`,
+    `### 범위\n${task.scope}`, `### 완료 조건\n${task.conditions}`,
+    ...(task.plan ? [`### 구현 계획\n${task.plan}`] : []), ...(task.testChanges ? [`### 바뀌는 기존 테스트\n${task.testChanges}`] : []),
+  ].join('\n\n');
+  return fill('review-plan.md', { SPECS: specsText(specs), TASKS: tasks.map(taskText).join('\n\n') });
+}
+
+/** 리뷰어는 화면을 볼 수 없으므로 화면 조건을 판정하지 않는다. */
+export const reviewConditions = (task: Task): string => conditionsWith(task.conditions, ['테스트', '유지', '코드']);
+
+const EXCERPT_LINES = 15;
+
+/** 가리킨 위치의 실제 코드를 줄 번호와 함께 보여 준다. */
+function excerpt({ condition, file, line }: CodePlace, read: (file: string) => string | undefined): string {
+  const path = file.replaceAll('\\', '/').replace(/^\.\//, '');
+  const lines = read(path)?.replaceAll('\r\n', '\n').split('\n') ?? [];
+  if (line < 1 || line > lines.length) return `## ${condition} (가리킨 위치에 코드가 없음)`;
+  const start = Math.max(0, line - 1 - EXCERPT_LINES);
+  return `## ${condition} ${path}:${line}\n${lines.slice(start, line + EXCERPT_LINES).map((item, index) => `${start + index + 1}: ${item}`).join('\n')}`;
+}
+
+/**
+ * 리뷰어에게는 작업 문서와 실제 코드만 준다.
+ * 구현한 쪽의 대화, 판단 설명, 이전 시도의 실패 내용은 넣지 않는다. 그 설명에 끌려 판정하지 않게 하기 위해서다.
+ */
+export function reviewPrompt(
+  task: Task, specs: Document[], record: TaskRecord, change: { files: string[]; diff: string }, read: (file: string) => string | undefined,
+): string {
+  return fill('review.md', {
+    ...taskValues(task, specs, record),
+    CONDITIONS: reviewConditions(task) || '없음. 범위와 명세만 본다',
+    PLACES: record.places.map((place) => excerpt(place, read)).join('\n\n') || '없음',
+    FILES: bullets(change.files),
+    DIFF: change.diff,
+  });
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+
+const hasQuestions = (value: Partial<TestsAnswer> | null): boolean => (
+  Array.isArray(value?.questions) && value.questions.every((item) => isText(item?.content) && isText(item.recommendation))
+);
+
+export const isTestsAnswer = (data: unknown): data is TestsAnswer => hasQuestions(data as Partial<TestsAnswer> | null);
+
+export function isAnswers(data: unknown, count: number): data is Answers {
+  const answers = (data as Partial<Answers> | null)?.answers;
+  return Array.isArray(answers) && answers.length === count && answers.every((item) => (
+    (item?.kind === 'technical' || Object.hasOwn(HANDED, item?.kind ?? '')) && isText(item.answer) && isText(item.reason) && typeof item.fixTests === 'boolean'
+  ));
+}
+
+export function isPlanReview(data: unknown): data is PlanReview {
+  const value = data as Partial<PlanReview> | null;
+  return hasQuestions(value) && Array.isArray(value?.problems) && value.problems.every((item) => isText(item?.task) && isText(item.detail));
+}
+
+export function isPlan(data: unknown): data is PlanAnswer {
+  const value = data as Partial<PlanAnswer> | null;
+  return hasQuestions(value) && isTextList(value?.direction) && isTextList(value.risks)
+    && [value.source, value.failure, value.alternatives, value.weakest].every(isText);
+}
+
+export function isImplementation(data: unknown): data is Implementation {
+  const value = data as Partial<Implementation> | null;
+  return hasQuestions(value)
+    && Array.isArray(value?.screens) && value.screens.every((item) => isText(item?.condition) && isText(item.file) && isText(item.seen))
+    && Array.isArray(value.decisions) && value.decisions.every(isText)
+    && Array.isArray(value.places) && value.places.every((item) => isText(item?.condition) && isText(item.file) && Number.isInteger(item.line));
+}
+
+export const isTestReview = (data: unknown, conditions: string): data is Review & { already: string[] } => (
+  isTextList((data as Partial<Review> | null)?.already) && isReview(data, conditions)
+);
+
+/** 모든 완료 조건을 판정했는지까지 본다. */
+export function isReview(data: unknown, conditions: string): data is Review {
+  const value = data as Partial<Review> | null;
+  if (!Array.isArray(value?.conditions) || !value.conditions.every((item) => isText(item?.id) && isText(item.evidence))) return false;
+  if (!Array.isArray(value.problems) || !value.problems.every((item) => isText(item?.detail))) return false;
+  const judged = new Set(value.conditions.map(({ id }) => id));
+  return conditionIds(conditions).every((id) => judged.has(id));
+}
+
+const TEST_REASONS = ['', '조건과 다른 테스트', '구현 방식을 묶는 테스트', '잘못돼서 통과하는 테스트', '테스트 자체의 잘못', '유지 조건이 지금 실패함', '조건에 없는 요구', '기존 테스트와 겹치는 새 테스트', '승인받지 않은 기존 테스트 변경'];
+const REASONS = ['', '근거 없는 조건', '명세와 다름', '검사만 통과시키는 코드', '물어야 할 것을 혼자 결정', '작업 범위 밖 변경'];
+
+/** 실패한 이유의 목록. 비었으면 통과다. 근거가 빈 조건은 실패로 본다. */
+export function reviewFailures(review: Review, kind: 'code' | 'tests' = 'code'): string[] {
+  const names = kind === 'code' ? REASONS : TEST_REASONS;
+  return [
+    ...review.conditions.filter(({ pass, evidence }) => pass !== true || !evidence.trim()).map(({ id, evidence }) => `${id}: ${evidence.trim() || '근거 없음'}`),
+    ...review.problems.map(({ reason, detail }) => `${names[reason] ?? '기타'}: ${detail.trim()}`),
+  ];
+}
