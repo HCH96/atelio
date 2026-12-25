@@ -36,7 +36,6 @@
   --on-pencil: #ffffff;
 
   /* 게임 둘레. 어두운 게임도 밝은 게임도 여기서 끝난다는 것이 보인다. */
-  --bezel: #26262a;
   --bezel-edge: #6b6b76;
   --screen: #000000;
 

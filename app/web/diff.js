@@ -36,7 +36,7 @@ async function compare(before, after) {
   const part = Math.min(1, Math.max((right - left) / columns, (bottom - top) / rows) + .12);
   if (part > .8) return { same: false };
   const place = (from, to, all) => Math.max(0, Math.min(1 - part, (from + to) / 2 / all - part / 2));
-  return { same: false, box: { x: place(left, right, columns), y: place(top, bottom, rows), part } };
+  return { same: false, box: { x: place(left, right, columns), y: place(top, bottom, rows), part }, hit: { x: (left + right) / 2 / columns, y: (top + bottom) / 2 / rows, w: (right - left) / columns, h: (bottom - top) / rows } };
 }
 
 export function useDiff(before, after) {
@@ -52,5 +52,14 @@ export function useDiff(before, after) {
   return found instanceof Promise ? undefined : found;
 }
 
-/** 그림에서 달라진 곳만 크게 */
-export const Zoomed = ({ src, box, alt }) => html`<span class="zoomed"><img src=${src} alt=${alt} draggable=${false} style=${box ? { width: `${100 / box.part}%`, height: `${100 / box.part}%`, maxWidth: 'none', left: `${(-box.x / box.part) * 100}%`, top: `${(-box.y / box.part) * 100}%` } : {}} /></span>`;
+/** 달라진 곳에 두르는 색연필. 손으로 그린 것처럼 끝이 조금 어긋난다. */
+function Circle({ hit, box = { x: 0, y: 0, part: 1 } }) {
+  const [x, y] = [((hit.x - box.x) / box.part) * 100, ((hit.y - box.y) / box.part) * 100];
+  const [w, h] = [Math.min(47, (hit.w / box.part) * 58 + 3), Math.min(46, (hit.h / box.part) * 58 + 4)];
+  const at = (turn, far = 1) => `${(x + Math.cos(turn) * w * far).toFixed(1)} ${(y + Math.sin(turn) * h * far).toFixed(1)}`;
+  const points = Array.from({ length: 80 }, (_, index) => at(-2 + index * .086, .95 + index * .001));
+  return html`<svg class="ring" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d=${`M${points.join('L')}`} /></svg>`;
+}
+
+/** 그림에서 달라진 곳만 크게. hit이 있으면 그곳에 동그라미를 두른다. */
+export const Zoomed = ({ src, box, hit, alt }) => html`<span class="zoomed"><img src=${src} alt=${alt} draggable=${false} style=${box ? { width: `${100 / box.part}%`, height: `${100 / box.part}%`, maxWidth: 'none', left: `${(-box.x / box.part) * 100}%`, top: `${(-box.y / box.part) * 100}%` } : {}} />${hit && html`<${Circle} hit=${hit} box=${box} />`}</span>`;

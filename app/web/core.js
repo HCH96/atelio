@@ -16,14 +16,13 @@ export async function api(path, body) {
 }
 export const inGame = (game, path = '') => `game/${encodeURIComponent(game)}${path && `/${path}`}`;
 
-// 16칸 위에 그린 그림. 글자 모양은 글꼴마다 달라서 쓰지 않는다. solid는 채운 것
+// 16칸 위에 그린 그림. 글자 모양은 글꼴마다 달라서 쓰지 않는다. solid는 채운 것. ▶는 하는 중이라는 뜻의 도는 고리
 const ICONS = {
-  '▶': ['', 'M4.5 2.6v10.8a.6.6 0 0 0 .9.5l8.7-5.4a.6.6 0 0 0 0-1L5.4 2.1a.6.6 0 0 0-.9.5z'], '✓': ['M2.8 8.6l3.4 3.4 7-7.6'], '?': ['M5.2 5.6a2.9 2.9 0 1 1 4.2 2.7c-.9.5-1.4 1-1.4 2', 'M8 11.9a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3z'], '■': ['', 'M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z'],
-  '·': ['M8 4.6V8l2.2 1.6M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0z'], '↩': ['M5.6 3L2.6 6l3 3M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6'], '←': ['M9.8 3.2L5 8l4.8 4.8'], '→': ['M3 8h10M9.2 4.2L13 8l-3.8 3.8'],
-  play: ['M5.2 5.2h5.6a3.6 3.6 0 0 1 3.5 4.4l-.3 1.2a1.5 1.5 0 0 1-2.6.6L10 9.8H6l-1.4 1.6a1.5 1.5 0 0 1-2.6-.6l-.3-1.2a3.6 3.6 0 0 1 3.5-4.4z'], loop: ['M2.2 4.2h11.6v2.6H2.2zM2.2 9.2h7.2v2.6H2.2z'], ideas: ['M5.8 10.6a4.2 4.2 0 1 1 4.4 0v1.2H5.8zM6.4 14h3.2'], features: ['M2.6 2.6h4.2v4.2H2.6zM9.2 2.6h4.2v4.2H9.2zM2.6 9.2h4.2v4.2H2.6zM9.2 9.2h4.2v4.2H9.2z'],
-  settings: ['M2.2 4.8h6M12 4.8h1.8M2.2 11.2H4M7.8 11.2h6M10 3a1.8 1.8 0 1 1 0 3.6A1.8 1.8 0 0 1 10 3zM5.9 9.4a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z'], plus: ['M8 3v10M3 8h10'], folder: ['M1.9 12.4V3.9h4l1.5 1.8h6.7v6.7z'],
+  '▶': ['M8 2.2A5.8 5.8 0 1 1 2.2 8'], '✓': ['M2.8 8.6l3.4 3.4 7-7.6'], '?': ['M5.2 5.6a2.9 2.9 0 1 1 4.2 2.7c-.9.5-1.4 1-1.4 2', 'M8 11.9a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3z'], '■': ['', 'M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z'],
+  '·': ['M8 4.6V8l2.2 1.6M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0z'], '↩': ['M5.6 3L2.6 6l3 3M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6'], '←': ['M9.8 3.2L5 8l4.8 4.8'], '›': ['M6.2 3.2L11 8l-4.8 4.8'], '→': ['M3 8h10M9.2 4.2L13 8l-3.8 3.8'],
+  ideas: ['M5.8 10.6a4.2 4.2 0 1 1 4.4 0v1.2H5.8zM6.4 14h3.2'], plus: ['M8 3v10M3 8h10'], folder: ['M1.9 12.4V3.9h4l1.5 1.8h6.7v6.7z'],
 };
-export const Icon = ({ of }) => { const [line, solid] = ICONS[of] ?? ICONS['·']; return html`<svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${line && html`<path d=${line} />`}${solid && html`<path class="solid" d=${solid} />`}</svg>`; };
+export const Icon = ({ of }) => { const [line, solid] = ICONS[of] ?? ICONS['·']; return html`<svg class=${`ico ${of === '▶' ? 'turn' : ''}`} viewBox="0 0 16 16" aria-hidden="true">${line && html`<path d=${line} />`}${solid && html`<path class="solid" d=${solid} />`}</svg>`; };
 /** 불러오는 동안. 오래 걸려도 멈춘 것처럼 보이지 않게 칸이 차례로 켜진다. */
 export const Wait = ({ error, text = '읽는 중' }) => html`<div class="empty">${error ? html`<p>${error}</p>` : html`<span class="loading" aria-hidden="true"><i></i><i></i><i></i></span><p>${text}</p>`}</div>`;
 
@@ -180,7 +179,7 @@ function Pair({ game, name, before, after }) {
   if (!before) return html`<figure class="pair"><div><figcaption>고친 뒤 찍은 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
   if (found?.same && !whole) return html`<p class="quiet">그림으로는 차이가 거의 없어요. 위의 <b>해 보기</b>로 직접 느껴 보세요. <button type="button" class="text-button" onClick=${() => setWhole(true)}>그래도 보기</button></p>`;
   const box = whole ? undefined : found?.box;
-  return html`<figure class="pair">${[['고치기 전', before], ['고친 뒤', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} alt=${`${name} ${title}`} /></div>`)}</figure>
+  return html`<figure class="pair">${[['고치기 전', before], ['고친 뒤', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} hit=${path === after ? found?.hit : undefined} alt=${`${name} ${title}`} /></div>`)}</figure>
     ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '달라진 곳만 크게 보기' : '전체 화면으로 보기'}</button>`}`;
 }
 export const Shots = ({ game, shots, conditions = [] }) => shots.map((shot, index) => { const said = conditions.find(({ id }) => shot.name.startsWith(`${id}-`))?.text.replaceAll('`', '').replace(/\s*\(R\d[^)]*\)/g, '');

@@ -7,8 +7,8 @@ const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?
 const where = (root) => { const parts = root.split(/[\\/]/); return parts.length > 4 ? `… \\ ${parts.slice(-3, -1).join(' \\ ')}` : root; };
 const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정을 읽지 못함</span>` : game.needs > 0 ? html`<span class="mark ask"><${Icon} of="?" /> 답할 것 ${game.needs}개</span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 만드는 중</span>` : game.left > 0 ? html`<small>할 일 ${game.left}개</small>` : '');
 
-const Project = ({ item, game, big, twin }) => (item.found ? html`<a title=${item.root} class=${`project ${big ? 'big' : ''}`} href=${link(item.id, 'play')}>
-    <span class="cover">${item.cover ? html`<img src=${flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
+const Project = ({ item, game, big, twin, proto }) => (item.found ? html`<a title=${item.root} class=${`project ${big ? 'big' : ''}`} href=${link(item.id, 'play')}>
+    <span class="cover">${proto || item.cover ? html`<img src=${proto ?? flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
     <span class="about"><b>${item.name}</b><${State} game=${game} />${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}${twin && !big && html`<small>${item.root.split(/[\\/]/).at(-1)} 폴더</small>`}${big && html`<small title=${item.root}>${where(item.root)}</small><span class="btn main big">이어서 하기</span>`}</span></a>`
   : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><${Icon} of="■" /> 폴더를 찾을 수 없어요</span><small>${item.root}</small><${Button} small run=${() => api('projects/forget', { id: item.id })}>목록에서 빼기</${Button}></span></div>`);
 
@@ -37,7 +37,7 @@ function First() {
   };
   return html`<div class="first"><header><h1>하나 눌러서 바로 시작하세요</h1><p>움직여 보다가 이상하거나 아쉬운 곳을 찍고 한마디 하면, AI가 고쳐서 다시 보여 줘요.</p></header>
     <${Engines} engines=${data.engines} engine=${engine.id} version=${picked?.version ?? engine.versions[0]?.id} pick=${(id, version) => { setPicked({ engine: id, version }); setProblem(''); }} />
-    <ul>${engine.templates.map((one) => html`<li key=${one.id}><button type="button" onClick=${() => make(one)} disabled=${Boolean(making) || Boolean(engine.missing && engine.versions.length === 0)} class=${making === one.id ? 'on' : ''}><span class="picture"><img src=${`/template/${engine.id}/${one.id}`} alt="" />${making === one.id && html`<em>▶ 만드는 중</em>`}</span><b>${one.name}</b><small>${one.about}</small></button></li>`)}</ul>
+    <ul>${engine.templates.map((one) => html`<li key=${one.id}><button type="button" onClick=${() => make(one)} disabled=${Boolean(making) || Boolean(engine.missing && engine.versions.length === 0)} class=${making === one.id ? 'on' : ''}><span class="picture"><img src=${`/template/${engine.id}/${one.id}`} alt="" />${making === one.id && html`<em>만드는 중</em>`}</span><b>${one.name}</b><small>${one.about}</small></button></li>`)}</ul>
     ${problem && html`<p class="problem" role="alert">${problem}</p>`}
     <footer><a class="btn" href=${link('-', 'open')}>만들던 게임 열기</a><a class="btn" href=${link('-', 'ideas')}>떠오른 게임을 말로 만들어 보기</a><a class="btn" href=${link('-', 'new')}>이름과 위치 정해서 만들기</a></footer></div>`;
 }
@@ -47,11 +47,13 @@ export function Home({ home }) {
   // 켜고 엔터를 누르면 하던 게임이 바로 열린다.
   useEffect(() => { const key = (event) => { if (event.key === 'Enter' && first?.found && document.activeElement === document.body) go(first.id, 'play'); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, [first?.id]);
   const games = new Map(home.games.map((game) => [game.id, game]));
+  // 프로토타입에서 막 온 게임은 아직 빈 화면이라, 해 본 그림을 보여 준다.
+  const proto = (id) => { const one = games.get(id)?.done === 0 && home.protos.find(({ cover, game, talk }) => cover && !game && talk?.game === id); return one ? `/proto-file/${one.id}/.workflow/screens/cover.png?${one.cover}` : undefined; };
   if (!first) return html`<${First} />`;
   return html`<div class="home"><nav class="paper" aria-label="시작">
       <a class="btn" href=${link('-', 'new')}><${Icon} of="plus" />새 프로젝트</a><a class="btn" href=${link('-', 'open')}><${Icon} of="folder" />기존 게임 열기</a>
       <a class="btn" href=${link('-', 'ideas')}><${Icon} of="ideas" />아이디어만 먼저 해 보기</a><p class="quiet">떠오른 것을 HTML 하나로 바로 만들어 해 보고, 재미있으면 그때 프로젝트로 만들어요.</p></nav>
-    <section><h1>최근 프로젝트</h1><div class="projects"><${Project} item=${first} game=${games.get(first.id)} big />${rest.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} twin=${home.projects.some((one) => one !== item && one.name === item.name)} />`)}</div></section></div>`;
+    <section><h1>최근 프로젝트</h1><div class="projects"><${Project} item=${first} game=${games.get(first.id)} proto=${proto(first.id)} big />${rest.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} proto=${proto(item.id)} twin=${home.projects.some((one) => one !== item && one.name === item.name)} />`)}</div></section></div>`;
 }
 
 // ---- 자세히: 새 프로젝트와 프로젝트 설정이 함께 쓴다 ----
@@ -69,7 +71,7 @@ function Options({ value, change }) {
 }
 const clean = (options) => ({ ...options, heavy: options.heavy.map((line) => line.trim()).filter(Boolean) });
 
-const Folder = ({ value, change, label, title }) => html`<label class="folder"><b>${label}</b><span><input type="text" value=${value} spellcheck="false" onInput=${(event) => change(event.target.value)} /><${Button} run=${async () => { const picked = await window.atelio.pickFolder(title); if (picked) change(picked); }}>폴더 고르기</${Button}></span></label>`;
+const Folder = ({ value, change, label, title, kind }) => html`<label class="folder"><b>${label}</b><span><input type="text" value=${value} spellcheck="false" onInput=${(event) => change(event.target.value)} /><${Button} kind=${kind} run=${async () => { const picked = await window.atelio.pickFolder(title); if (picked) change(picked); }}>폴더 고르기</${Button}></span></label>`;
 
 export function NewProject() {
   const { data, error } = useData('start');
@@ -105,7 +107,7 @@ export function OpenProject() {
   }, [folder]);
   const open = async () => { const made = await api('projects/open', { folder, options: options ? clean(options) : {} }); go(made.id, 'play'); };
   const groups = plan && !plan.ready ? [...Map.groupBy(plan.add, ({ why }) => why)] : [];
-  return html`<div class="page"><p><a href="#/"><${Icon} of="←" /> 프로젝트</a></p><h1>만들던 게임을 그 자리에서 열어요</h1><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 고르기" value=${folder} change=${setFolder} />
+  return html`<div class="page"><p><a href="#/"><${Icon} of="←" /> 프로젝트</a></p><h1>만들던 게임을 그 자리에서 열어요</h1><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 고르기" kind=${folder ? '' : 'main'} value=${folder} change=${setFolder} />
       ${problem && html`<p class="mark stuck long" role="alert"><${Icon} of="■" /> ${problem}</p>`}
       ${!folder && html`<p class="quiet">고르면 이 게임에 새로 넣을 파일을 먼저 보여 줘요. 허락하기 전에는 아무것도 바뀌지 않아요.</p>`}
       ${plan?.ready && html`<p><b>${plan.name}</b>은 이미 준비되어 있어요. 더할 것이 없어요.</p>`}
@@ -126,7 +128,7 @@ export function Setup({ game, setup, always }) {
   if (setup.done && bad.length === 0 && !always) return null;
   const SIGN = { wait: ['·', 'wait'], now: ['▶', 'run'], ok: ['✓', 'done'], bad: ['■', 'stuck'] };
   return html`<section class="setup" aria-live="polite"><h3>${!setup.done ? '제대로 됐는지 확인하는 중이에요' : bad.length > 0 ? `손볼 것이 ${bad.length}개 있어요` : '모두 제대로 됐어요'}</h3>
-    <ul>${setup.checks.map(({ name, state, problem }) => html`<li><span class=${`mark ${SIGN[state][1]}`}><i>${SIGN[state][0]}</i> ${name}</span>${problem && html`<p class="long">${problem.split('\n')[0]}</p>${problem.includes('\n') && html`<details><summary>자세한 내용</summary><pre>${problem.split('\n').slice(1).join('\n')}</pre></details>`}`}</li>`)}</ul>
+    <ul>${setup.checks.map(({ name, state, problem }) => html`<li><span class=${`mark ${SIGN[state][1]}`}><${Icon} of=${SIGN[state][0]} /> ${name}</span>${problem && html`<p class="long">${problem.split('\n')[0]}</p>${problem.includes('\n') && html`<details><summary>자세한 내용</summary><pre>${problem.split('\n').slice(1).join('\n')}</pre></details>`}`}</li>`)}</ul>
     ${setup.done && html`<${Button} small run=${() => api(inGame(game, 'verify'), {})}>다시 확인하기</${Button}>`}</section>`;
 }
 
