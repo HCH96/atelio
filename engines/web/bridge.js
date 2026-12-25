@@ -17,6 +17,28 @@
   let tape;
   const [, seedText, firstText] = /^atelio (\d+) ([\d.]+)$/.exec(window.name) ?? [];
   if (seedText) { tape = { at: Number(firstText) }; window.name = ''; }
+  // ---- 달라진 장면 바로 보기. 자동 검사가 화면을 찍을 때 한 조작을 그대로 한다 ----
+  let scene;
+  if (window.name.startsWith('atelio-scene ')) {
+    scene = JSON.parse(window.name.slice(13));
+    window.name = '';
+    // 억지로 만든 장면이라, 이 판에서 저장한 것이 진짜 저장을 덮지 않게 따로 둔다.
+    for (const name of ['localStorage', 'sessionStorage']) {
+      const kept = new Map();
+      const methods = {
+        getItem: (key) => kept.get(String(key)) ?? null, setItem: (key, value) => { kept.set(String(key), String(value)); }, removeItem: (key) => { kept.delete(String(key)); },
+        clear: () => kept.clear(), key: (index) => [...kept.keys()][index] ?? null,
+      };
+      const fake = new Proxy(methods, {
+        get: (_, key) => (key === 'length' ? kept.size : Object.hasOwn(methods, key) ? methods[key] : kept.get(String(key))),
+        set: (_, key, value) => { kept.set(String(key), String(value)); return true; }, deleteProperty: (_, key) => { kept.delete(String(key)); return true; },
+        has: (_, key) => kept.has(String(key)) || Object.hasOwn(methods, key), ownKeys: () => [...kept.keys()],
+        getOwnPropertyDescriptor: (_, key) => (kept.has(String(key)) ? { value: kept.get(String(key)), enumerable: true, configurable: true, writable: true } : undefined),
+      });
+      Object.defineProperty(window, name, { value: fake, configurable: true });
+    }
+    while (scene[0]?.startsWith('store:')) { const [, key, value] = /^store:([\s\S]+?)=>([\s\S]*)$/.exec(scene.shift()) ?? []; if (key !== undefined) localStorage.setItem(key, value); }
+  }
   const round = (value) => Math.round(value * 100) / 100;
   // 적는 시각과 게임이 보는 시각이 똑같아야 다시 흘렸을 때 똑같은 판이 된다.
   const gameNow = () => (tape ? tape.at : round((frozen ? frozenAt : now()) - lost));
@@ -271,6 +293,35 @@
     pump();
   }
 
+  const CODES = { Space: [' ', 32], Enter: ['Enter', 13], Escape: ['Escape', 27], Tab: ['Tab', 9], Backspace: ['Backspace', 8], ArrowLeft: ['ArrowLeft', 37], ArrowUp: ['ArrowUp', 38], ArrowRight: ['ArrowRight', 39], ArrowDown: ['ArrowDown', 40], ShiftLeft: ['Shift', 16], ControlLeft: ['Control', 17], AltLeft: ['Alt', 18] };
+  function keyOf(name) {
+    const code = { ' ': 'Space', Shift: 'ShiftLeft', Control: 'ControlLeft', Alt: 'AltLeft' }[name] ?? (/^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : name);
+    const [key, number] = CODES[code] ?? (/^(?:Key|Digit)(.)$/.test(code) ? [code.at(-1).toLowerCase(), code.charCodeAt(code.length - 1)] : [name, 0]);
+    return { key, code, keyCode: number, which: number };
+  }
+  /** 멈춰 있는 동안은 세지 않는다. */
+  async function pass(ms) { for (let left = ms, last = now(); left > 0;) { await frame(); const at = now(); if (!frozen) left -= at - last; last = at; } }
+  async function stage(steps) {
+    let missed = false;
+    for (const step of steps) {
+      const [, name, value] = /^(\w+):([\s\S]+)$/.exec(step) ?? [];
+      try {
+        if (name === 'wait') await pass(Math.min(Number(value) || 0, 10_000));
+        else if (name === 'run') await (0, eval)(value);
+        else if (name === 'press') { send('keydown', keyOf(value)); await pass(40); send('keyup', keyOf(value)); }
+        else if (name === 'hold') { const [key, time] = value.split('=>'); send('keydown', keyOf(key)); await pass(Math.min(Number(time) || 0, 10_000)); send('keyup', keyOf(key)); }
+        else if (name === 'click') document.querySelector(value).click();
+        else if (name === 'point') {
+          const [x, y] = value.split(',').map(Number);
+          const spot = { clientX: x * innerWidth / 1280, clientY: y * innerHeight / 720, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+          for (const kind of ['pointermove', 'mousemove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) send(kind, { ...spot, ...(kind.endsWith('down') ? { buttons: 1 } : {}) });
+        } else missed = true;
+      } catch { missed = true; }
+    }
+    log = undefined; // 억지로 만든 판은 똑같이 다시 흘릴 수 없다.
+    tell('staged', { missed });
+  }
+
   const describe = (element) => {
     const text = element.innerText?.trim().replace(/\s+/g, ' ').slice(0, 40);
     return `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''}${typeof element.className === 'string' && element.className ? `.${element.className.trim().split(/\s+/).slice(0, 3).join('.')}` : ''}${text ? ` "${text}"` : ''}`;
@@ -290,5 +341,5 @@
     if (data.atelio === 'thaw') { ready = false; thaw(); window.focus(); }
     if (data.atelio === 'look') tell('looked', { elements: document.elementsFromPoint(data.x, data.y).filter((item) => item !== document.documentElement && item !== document.body).slice(0, 4).reverse().map(describe) });
   });
-  window.addEventListener('load', () => tell('loaded', { title: document.title }));
+  window.addEventListener('load', () => { tell('loaded', { title: document.title }); if (scene) stage(scene); });
 })();

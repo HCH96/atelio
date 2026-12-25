@@ -21,7 +21,7 @@ import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumePr
 import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks, toTry, tryDone } from './talk.ts';
 import { board, openBoard, scanBoard, settleBoard } from './board.ts';
 import { setTuning, stopTuning, tuningOf } from './tune.ts';
-import { headStamp, activity, committed, featureDetail, hasReadyWork, helpers, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
+import { headStamp, activity, committed, featureDetail, hasReadyWork, helpers, loopView, sceneOf, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
 
 const WEB = join(ROOT, 'app/web');
 const TYPES: Record<string, string> = {
@@ -72,6 +72,7 @@ const GET: Record<string, Handler> = {
   'game/*/time': inGame((game) => timeView(game)),
   'game/*/board': inGame((game) => board(game)),
   'game/*/tune': inGame((game) => tuningOf(game) ?? {}),
+  'game/*/task/*/scene': inGame((game, _, [id]) => ({ steps: sceneOf(game, id) ?? [] })),
   'game/*/talk/*': inGame((game, _, [id]) => {
     const { session: _s, ...item } = talk(game, id);
     const known = features(game);

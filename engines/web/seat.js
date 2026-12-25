@@ -3,7 +3,7 @@
 import { useEffect, useRef } from '/vendor/preact.js';
 import { html } from '/core.js';
 
-export function Seat({ seat, url, version, trip, hear }) {
+export function Seat({ seat, url, version, trip, scene, hear }) {
   const frame = useRef();
   const wait = useRef({});
   const listener = useRef(hear);
@@ -36,5 +36,5 @@ export function Seat({ seat, url, version, trip, hear }) {
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
   }, []);
-  return html`<iframe ref=${frame} key=${`${url} ${version}`} name=${trip ? `atelio ${trip.tape.seed} ${trip.tape.begin}` : ''} src=${url} title="게임" allow="autoplay; gamepad; fullscreen"></iframe>`;
+  return html`<iframe ref=${frame} key=${`${url} ${version}`} name=${scene ? `atelio-scene ${JSON.stringify(scene)}` : trip ? `atelio ${trip.tape.seed} ${trip.tape.begin}` : ''} src=${url} title="게임" allow="autoplay; gamepad; fullscreen"></iframe>`;
 }

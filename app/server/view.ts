@@ -31,6 +31,8 @@ export interface TaskView {
   from?: number;
   since?: number; doneAt?: number; revertedAt?: number; helper?: boolean; attempts: number;
   shots: { name: string; before?: string; after: string }[];
+  /** 달라진 장면을 바로 만들어 보여 줄 수 있는지 */
+  scene?: boolean;
 }
 
 export const STAGE_NAMES: Partial<Record<Step, string>> = {
@@ -157,6 +159,18 @@ function shotsOf(game: Game, id: string): TaskView['shots'] {
   return pairs.length > 0 ? pairs : files.filter((file) => /^C\d+-.+\.png$/.test(file)).map((file) => ({ name: file.slice(0, -4), after: path(file) }));
 }
 
+/** 자동 검사가 화면을 찍으며 한 조작. 새로 여는 것은 게임 자리에서 할 수 없고, 기다리기만 한 것은 따로 보여 줄 까닭이 없다. */
+export function sceneOf(game: Game, id: string): string[] | undefined {
+  if (engineIdOf(game) !== 'web') return undefined;
+  const folder = join(game.root, '.workflow/screens', id);
+  if (!existsSync(folder)) return undefined;
+  for (const file of readdirSync(folder).filter((name) => /^C\d+-.+\.json$/.test(name) && !/before/.test(name)).sort()) {
+    const steps = readJson<string[]>(join(folder, file));
+    if (Array.isArray(steps) && steps.some((step) => /^(?:run|store):/.test(step)) && !steps.some((step) => /^(?:open|fill):|^reload$|createElement/.test(step))) return steps;
+  }
+  return undefined;
+}
+
 export const openQuestions = (record: TaskRecord): TaskRecord['questions'] => record.questions.filter(({ answer }) => !answer);
 const isStuck = (record: TaskRecord): boolean => openQuestions(record).some(({ aiError, content }) => aiError || /모두 실패/.test(content));
 
@@ -197,7 +211,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
     id: task.id, title: task.title, category: task.category, feature: task.feature, grade: record.raised ? 'heavy' : task.grade, gradeReason: record.raised ?? task.gradeReason,
     ...(record.raised ? { raised: record.raised } : {}), ...(task.cause ? { cause: CAUSE_NAMES[task.cause] } : {}),
     status, line: isQuitting(game, task.id) ? '그만두는 중. 하던 단계가 끝나면 없어져요' : line, waits: waiting, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), ...(done.reverted.has(task.id) ? { revertedAt: done.reverted.get(task.id)! } : {}), attempts: record.totalAttempts,
-    shots: shotsOf(game, task.id),
+    shots: shotsOf(game, task.id), ...(status === 'done' && sceneOf(game, task.id) ? { scene: true } : {}),
   };
 }
 
