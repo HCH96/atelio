@@ -46,7 +46,10 @@ const waitingFor = (state) => ({
 });
 function Inbox({ game, state, close, open }) {
   const { tasks, fixes, talks } = waitingFor(state);
-  return html`<${Sheet} title="내가 답할 것" close=${close}>${tasks.length + fixes.length + talks.length === 0 && html`<p>다 답했어요.</p>`}
+  const left = tasks.length + fixes.length + talks.length;
+  // 다 답했으면 하던 화면으로 바로 돌아간다.
+  useEffect(() => { if (left > 0) return undefined; const wait = setTimeout(close, 900); return () => clearTimeout(wait); }, [left]);
+  return html`<${Sheet} title="내가 답할 것" close=${close}>${left === 0 && html`<p class="mark done"><i>✓</i> 다 답했어요</p>`}
     ${talks.map((item) => html`<section key=${item.id}><h3>${item.title}</h3><p><${Mark} status=${item.status === 'failed' ? 'stuck' : 'ask'} text=${{ asking: '기획에서 정할 것이 있어요', ready: '기획을 승인해 주세요', failed: '기획하다가 멈췄어요' }[item.status]} /></p><p><a class="btn main" href=${link(game, 'plan', item.id)} onClick=${close}>보러 가기</a></p></section>`)}
     ${tasks.map((task) => html`<section key=${task.id}><h3>${task.title}</h3><p><${Mark} status=${task.status} text=${task.line} /></p><${Needs} game=${game} task=${task} /></section>`)}
     ${fixes.length > 0 && html`<ul class="fixes">${fixes.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} open=${open} />`)}</ul>`}</${Sheet}>`;

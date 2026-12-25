@@ -231,7 +231,7 @@ export function taskDetail(game: Game, id: string) {
     }),
     files: task.files, depends: task.depends, specs: task.specs, testChanges: task.testChanges, approvedPlan: record.plan && record.approved ? planText(record.plan) : record.raised ? '' : task.plan,
     ...(record.waiting === 'plan' && record.plan ? { planToApprove: record.plan } : {}),
-    questions: openQuestions(record).map(({ content, recommendation, handed, aiError }) => ({ content, recommendation, handed, aiError })),
+    questions: openQuestions(record).map(({ content, recommendation, handed, aiError, plain, plainChoice }) => ({ content, recommendation, handed, aiError, plain, plainChoice })),
     answered: record.questions.filter(({ answer }) => answer).map(({ content, answer, by }) => ({ content, answer, by: by ?? 'me' })),
     history: record.history, notes: merged?.notes ?? [],
     ...(view.status === 'running' ? { activity: activity(game, id) } : {}),

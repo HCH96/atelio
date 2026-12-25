@@ -28,7 +28,7 @@ export const HANDED: Record<string, string> = {
 };
 
 export interface Answers {
-  answers: { kind: string; answer: string; reason: string; fixTests: boolean }[];
+  answers: { kind: string; answer: string; reason: string; fixTests: boolean; plain?: string; plainChoice?: string }[];
 }
 
 export interface PlanReview {
@@ -71,7 +71,7 @@ export const REVIEW_SCHEMA = object(judged);
 export const CHECK_TESTS_SCHEMA = object({ ...judged, already: list(text) });
 
 export const ANSWER_SCHEMA = object({
-  answers: list(object({ kind: { type: 'string', enum: ['technical', ...Object.keys(HANDED)] }, answer: text, reason: text, fixTests: { type: 'boolean' } })),
+  answers: list(object({ kind: { type: 'string', enum: ['technical', ...Object.keys(HANDED)] }, answer: text, reason: text, plain: text, plainChoice: text, fixTests: { type: 'boolean' } })),
 });
 
 export const PLAN_REVIEW_SCHEMA = object({ problems: list(object({ task: text, detail: text })), questions });

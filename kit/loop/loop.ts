@@ -841,9 +841,9 @@ class Loop {
     if (session && session === asker) throw new StopLoop(`질문한 세션이 스스로 답했음: ${session}`);
     const noTests = step === 'implement' && !conditionsWith(task.conditions, ['테스트']);
     const questions = asked.map((question, index): Question => {
-      const { kind, answer, reason, fixTests } = data.answers[index];
+      const { kind, answer, reason, fixTests, plain, plainChoice } = data.answers[index];
       const handed = HANDED[kind] ?? (!answer.trim() ? HANDED.unsure : fixTests && noTests ? '기존 테스트를 고쳐야 하는데 작업에 [테스트] 조건이 없음' : undefined);
-      if (handed) return { ...question, handed: `${handed}${reason.trim() ? `. ${reason.trim()}` : ''}` };
+      if (handed) return { ...question, handed: `${handed}${reason.trim() ? `. ${reason.trim()}` : ''}`, ...(plain?.trim() ? { plain: plain.trim() } : {}), ...(plainChoice?.trim() ? { plainChoice: plainChoice.trim() } : {}) };
       this.answeredByAi += 1;
       this.emit({ type: 'answer', feature: task.feature, task: task.id, step, question: question.content, answer, reason });
       return { ...question, answer, by: 'ai' };
@@ -891,7 +891,7 @@ class Loop {
 
   private blockForQuestions(job: Job, questions: Question[]): Promise<Outcome> {
     job.record.questions.push(...questions);
-    return this.block(job, questions.filter(({ answer }) => !answer).map(({ content }) => content).join('\n'), 'questions');
+    return this.block(job, questions.filter(({ answer }) => !answer).map(({ content, plain }) => plain ?? content).join('\n'), 'questions');
   }
 
   /** 이 작업만 멈춘다. 코드는 패치로 남기고 버린다. folder가 없으면 이미 남긴 것이다. */

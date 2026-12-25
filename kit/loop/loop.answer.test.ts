@@ -152,3 +152,15 @@ test('코드를 보관하기로 적은 직후에 꺼져도, 코드를 치운 뒤
   assert.deepEqual(steps(requests), ['writeTests', 'checkTests', 'implement', 'review']);
   assert.deepEqual(summary.merged, ['F01-01']);
 });
+
+test('사람에게 넘기는 질문은 쉬운 말로 알리고, 원래 질문도 남긴다', async (t) => {
+  const root = project(t, { 'F01-01': {} });
+  const { notices } = await loop(root, (request) => {
+    if (request.role === 'answer') return answered('play', '', { plain: '동전이 느리게 떨어져도 될까요?', plainChoice: '지금 빠르기를 그대로 둬요' });
+    return request.role === 'implement' ? ask() : undefined;
+  });
+  assert.ok(notices.some(({ kind, body }) => kind === 'needs-human' && body === '동전이 느리게 떨어져도 될까요?'));
+  const [question] = JSON.parse(read(root, '.workflow/tasks/F01-01.json')).questions;
+  assert.equal(question.content, '이름을 어디에 둘까?');
+  assert.equal(question.plainChoice, '지금 빠르기를 그대로 둬요');
+});

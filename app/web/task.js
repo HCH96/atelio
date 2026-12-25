@@ -13,9 +13,9 @@ export function Needs({ game, task }) {
     <${Say} kind="" placeholder="계획에서 바꿀 점" label="다시 계획하기" rows=${1} send=${answer} keep=${`answer ${task.id}`} />`;
   const [first] = data.questions;
   const failed = data.questions.some(({ aiError }) => aiError);
-  return html`${data.questions.map(({ content, recommendation, handed }) => html`<div class="question"><p class="long">${content}</p>
-      ${handed && html`<p class="quiet">다른 AI가 정하지 않고 넘긴 까닭: ${handed}</p>`}
-      ${recommendation && html`<p>추천: <b>${recommendation}</b></p>`}</div>`)}
+  return html`${data.questions.map(({ content, recommendation, handed, plain, plainChoice, aiError }) => (aiError ? html`<div class="question"><p>Claude가 연달아 오류를 내서 멈췄어요. 잠깐의 문제면 다시 하면 돼요.</p><details><summary>오류 내용</summary><p class="long">${content}</p></details></div>`
+      : html`<div class="question"><p class="long lead">${plain ?? content}</p>${(plainChoice ?? recommendation) && html`<p>추천: <b>${plainChoice ?? recommendation}</b></p>`}
+        ${(plain || handed) && html`<details><summary>만들던 AI가 한 말</summary>${plain && html`<p class="long">${content}</p><p class="long">${recommendation}</p>`}${handed && html`<p class="quiet">다른 AI가 정하지 않고 넘긴 까닭: ${handed}</p>`}</details>`}</div>`))}
     <div class="row-buttons">${failed ? html`<${Button} kind="main" run=${() => answer('다시 해 봐')}>다시 해 보기</${Button}>`
       : first?.recommendation && html`<${Button} kind="main" run=${() => answer(data.questions.length > 1 ? '모두 추천대로 해' : `추천대로 해: ${first.recommendation}`)}>추천대로 하기</${Button}>`}</div>
     <${Say} kind="" placeholder=${task.status === 'stuck' ? '어떻게 할지 알려 주기' : '다르게 답하기'} label="보내기" rows=${1} send=${answer} keep=${`answer ${task.id}`} />`;

@@ -12,6 +12,9 @@ export interface Question {
   by?: 'ai';
   /** AI가 답하지 않고 사람에게 넘긴 이유 */
   handed?: string;
+  /** 사람에게 넘길 때 코드를 모르는 말로 다시 쓴 질문과 추천 */
+  plain?: string;
+  plainChoice?: string;
   /** 작업이 아니라 AI 실행이 실패해서 멈춘 것 */
   aiError?: boolean;
 }
