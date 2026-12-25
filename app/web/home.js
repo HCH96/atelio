@@ -12,16 +12,35 @@ const Project = ({ item, game, big }) => (item.found ? html`<a title=${item.root
     <span class="about"><b>${item.name}</b><${State} game=${game} />${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}${big && html`<small title=${item.root}>${where(item.root)}</small><span class="btn main big">이어서 하기</span>`}</span></a>`
   : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><i>■</i> 폴더를 찾을 수 없어요</span><small>${item.root}</small><${Button} small run=${() => api('projects/forget', { id: item.id })}>목록에서 빼기</${Button}></span></div>`);
 
+/** 게임이 하나도 없을 때. 그림을 누르면 기본값으로 바로 만들고 플레이한다. */
+function First() {
+  const { data, error } = useData('start');
+  const [making, setMaking] = useState('');
+  const [problem, setProblem] = useState('');
+  if (!data) return html`<div class="empty">${error ?? '여는 중'}</div>`;
+  const [engine] = data.engines;
+  const make = async ({ id, name }) => {
+    if (making) return;
+    setMaking(id);
+    setProblem('');
+    try { const made = await api('projects/new', { name: id === 'empty' ? '새 게임' : name, location: data.location, engine: engine.id, template: id, options: data.options }); go(made.id, 'play'); } catch (failure) { setProblem(failure.message); setMaking(''); }
+  };
+  return html`<div class="first"><header><h1>하나 눌러서 바로 시작하세요</h1><p>움직여 보다가 이상하거나 아쉬운 곳을 찍고 한마디 하면, AI가 고쳐서 다시 보여 줘요.</p></header>
+    <ul>${engine.templates.map((one) => html`<li key=${one.id}><button type="button" onClick=${() => make(one)} disabled=${Boolean(making)} class=${making === one.id ? 'on' : ''}><span class="picture"><img src=${`/template/${engine.id}/${one.id}`} alt="" />${making === one.id && html`<em>▶ 만드는 중</em>`}</span><b>${one.name}</b><small>${one.about}</small></button></li>`)}</ul>
+    ${problem && html`<p class="problem" role="alert">${problem}</p>`}
+    <footer><a class="btn" href=${link('-', 'open')}>만들던 게임 열기</a><a class="btn" href=${link('-', 'ideas')}>떠오른 게임을 말로 만들어 보기</a><a class="btn" href=${link('-', 'new')}>이름과 위치 정해서 만들기</a></footer></div>`;
+}
+
 export function Home({ home }) {
   const [first, ...rest] = home.projects;
   // 켜고 엔터를 누르면 하던 게임이 바로 열린다.
   useEffect(() => { const key = (event) => { if (event.key === 'Enter' && first?.found && document.activeElement === document.body) go(first.id, 'play'); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, [first?.id]);
   const games = new Map(home.games.map((game) => [game.id, game]));
+  if (!first) return html`<${First} />`;
   return html`<div class="home"><nav class="paper" aria-label="시작">
-      ${first && html`<a class="btn" href=${link('-', 'new')}>새 프로젝트</a>`}<a class="btn" href=${link('-', 'open')}>기존 게임 열기</a>
+      <a class="btn" href=${link('-', 'new')}>새 프로젝트</a><a class="btn" href=${link('-', 'open')}>기존 게임 열기</a>
       <a class="btn" href=${link('-', 'ideas')}>아이디어만 먼저 해 보기</a><p class="quiet">떠오른 것을 HTML 하나로 바로 만들어 해 보고, 재미있으면 그때 프로젝트로 만들어요.</p></nav>
-    <section>${first ? html`<h1>최근 프로젝트</h1><div class="projects"><${Project} item=${first} game=${games.get(first.id)} big />${rest.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} />`)}</div>`
-      : html`<div class="welcome"><h1>첫 게임을 만들어 봐요</h1><p>움직여 볼 수 있는 게임에서 시작해, 하다가 이상한 곳을 찍고 말하면 AI가 고쳐요.</p><p><a class="btn main big" href=${link('-', 'new')}>새 프로젝트</a></p></div>`}</section></div>`;
+    <section><h1>최근 프로젝트</h1><div class="projects"><${Project} item=${first} game=${games.get(first.id)} big />${rest.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} />`)}</div></section></div>`;
 }
 
 // ---- 자세히: 새 프로젝트와 프로젝트 설정이 함께 쓴다 ----
