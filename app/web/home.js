@@ -1,6 +1,6 @@
 // 앱을 켜면 처음 보는 화면: 최근 프로젝트, 새 프로젝트, 기존 게임 열기, 프로젝트 설정
 import { useEffect, useState } from './vendor/preact.js';
-import { ago, api, Button, go, html, Icon, inGame, link, useData, Wait } from './core.js';
+import { ago, api, Button, flow, go, html, Icon, inGame, link, useData, Wait } from './core.js';
 
 const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?${cover}`;
 /** 위치는 끝의 두 칸만 보여 주고, 올려 두면 전체가 나온다. */
@@ -47,8 +47,13 @@ export function Home({ home }) {
   // 켜고 엔터를 누르면 하던 게임이 바로 열린다.
   useEffect(() => { const key = (event) => { if (event.key === 'Enter' && first?.found && document.activeElement === document.body) go(first.id, 'play'); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, [first?.id]);
   const games = new Map(home.games.map((game) => [game.id, game]));
-  // 프로토타입에서 막 온 게임은 아직 빈 화면이라, 해 본 그림을 보여 준다.
-  const proto = (id) => { const one = games.get(id)?.done === 0 && home.protos.find(({ cover, game, talk }) => cover && !game && talk?.game === id); return one ? `/proto-file/${one.id}/.workflow/screens/cover.png?${one.cover}` : undefined; };
+  // 프로토타입에서 온 게임은 첫 작업이 들어간 뒤 한 번 켜기 전까지 표지가 빈 화면이라, 해 본 그림을 보여 준다.
+  const proto = (id) => {
+    const { firstDone } = games.get(id) ?? {};
+    if (firstDone && home.projects.find((item) => item.id === id)?.cover > firstDone) return undefined;
+    const one = home.protos.find(({ cover, game, talk }) => cover && !game && talk?.game === id);
+    return one && `/proto-file/${one.id}/.workflow/screens/cover.png?${one.cover}`;
+  };
   if (!first) return html`<${First} />`;
   return html`<div class="home"><nav class="paper" aria-label="시작">
       <a class="btn" href=${link('-', 'new')}><${Icon} of="plus" />새 프로젝트</a><a class="btn" href=${link('-', 'open')}><${Icon} of="folder" />기존 게임 열기</a>
@@ -139,7 +144,7 @@ export function Settings({ game }) {
   useEffect(() => { if (data && !form) setForm({ name: data.name, options: data.options }); }, [data]);
   if (!form) return html`<${Wait} error=${error} text='읽는 중' />`;
   const change = (part) => { setForm({ ...form, ...part }); setSaved(false); };
-  return html`<div class="page"><h1>프로젝트 설정</h1><div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onInput=${(event) => change({ name: event.target.value })} /></label>
+  return html`<div class="page settings"><h1>프로젝트 설정</h1><img class="which" src=${flow(game, '.workflow/cover.png')} alt="" onError=${(event) => { event.target.hidden = true; }} /><div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onInput=${(event) => change({ name: event.target.value })} /></label>
       <${Options} value=${form.options} change=${(options) => change({ options })} />
       <div class="row-buttons"><${Button} kind="main" run=${async () => { await api(inGame(game, 'settings'), { ...form, options: clean(form.options) }); setSaved(true); }}>저장하기</${Button}>${saved && html`<span class="mark done"><${Icon} of="✓" /> 저장했어요${data.running ? '. 지금 도는 루프는 다음에 켤 때부터 바뀌어요' : ''}</span>`}</div></div>
     <div class="paper make"><${Setup} game=${game} setup=${data.setup ?? { done: true, checks: [] }} always /><p class="quiet long">${data.root}</p></div></div>`;

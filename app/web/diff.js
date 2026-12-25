@@ -30,13 +30,27 @@ async function compare(before, after) {
   }
   const hit = cells.flatMap((count, index) => (count >= size * size * .12 ? [[index % columns, Math.floor(index / columns)]] : []));
   if (hit.length < 2) return { same: true };
+  // 달라진 곳이 여러 군데면 가장 큰 덩어리에만 동그라미를 친다. 흩어져 있거나 화면을 거의 덮으면 치지 않는다.
+  const left_ = new Set(hit.map(([x, y]) => x + y * columns));
+  const groups = [];
+  for (const start of left_) {
+    const group = [start];
+    left_.delete(start);
+    for (const cell of group) for (let dy = -2; dy <= 2; dy += 1) for (let dx = -2; dx <= 2; dx += 1) { const next = cell + dx + dy * columns; if (left_.delete(next)) group.push(next); }
+    groups.push(group);
+  }
+  const main = groups.sort((a, b) => b.length - a.length)[0];
+  const edge = (values) => [Math.min(...values), Math.max(...values) + 1];
+  const [x0, x1] = edge(main.map((cell) => cell % columns));
+  const [y0, y1] = edge(main.map((cell) => Math.floor(cell / columns)));
+  const clear = main.length >= hit.length * .6 && (x1 - x0) / columns < .45 && (y1 - y0) / rows < .6;
   const [left, right] = [Math.min(...hit.map(([x]) => x)), Math.max(...hit.map(([x]) => x)) + 1];
   const [top, bottom] = [Math.min(...hit.map(([, y]) => y)), Math.max(...hit.map(([, y]) => y)) + 1];
   // 보기 좋게 둘레를 두고, 화면과 같은 비율로 맞춘다.
   const part = Math.min(1, Math.max((right - left) / columns, (bottom - top) / rows) + .12);
   if (part > .8) return { same: false };
   const place = (from, to, all) => Math.max(0, Math.min(1 - part, (from + to) / 2 / all - part / 2));
-  return { same: false, box: { x: place(left, right, columns), y: place(top, bottom, rows), part }, hit: { x: (left + right) / 2 / columns, y: (top + bottom) / 2 / rows, w: (right - left) / columns, h: (bottom - top) / rows } };
+  return { same: false, box: { x: place(left, right, columns), y: place(top, bottom, rows), part }, ...(clear ? { hit: { x: (x0 + x1) / 2 / columns, y: (y0 + y1) / 2 / rows, w: (x1 - x0) / columns, h: (y1 - y0) / rows } } : {}) };
 }
 
 export function useDiff(before, after) {

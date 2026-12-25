@@ -48,9 +48,9 @@ const home = () => ({
   games: listGames().map((game) => {
     try {
       const tasks = taskViews(game);
-      return { id: game.id, name: game.name, running: runningLoop(game.root) !== undefined, done: tasks.filter(({ status }) => status === 'done').length, needs: tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length, left: tasks.filter(({ status }) => status === 'queued' || status === 'running').length };
+      return { id: game.id, name: game.name, running: runningLoop(game.root) !== undefined, firstDone: Math.min(...tasks.flatMap(({ status, doneAt }) => (status === 'done' && doneAt ? [doneAt] : []))), needs: tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length, left: tasks.filter(({ status }) => status === 'queued' || status === 'running').length };
     } catch (error) {
-      return { id: game.id, name: game.name, running: false, done: 0, needs: 0, left: 0, problem: (error as Error).message };
+      return { id: game.id, name: game.name, running: false, firstDone: Infinity, needs: 0, left: 0, problem: (error as Error).message };
     }
   }),
   projects: recent(), protos: protos().map(({ session: _, usage: __, ...item }) => item), usage,
