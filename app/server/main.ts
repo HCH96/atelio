@@ -18,7 +18,7 @@ import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
 import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
-import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks } from './talk.ts';
+import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks, toTry, tryDone } from './talk.ts';
 import { board, openBoard, scanBoard, settleBoard } from './board.ts';
 import { setTuning, stopTuning, tuningOf } from './tune.ts';
 import { activity, committed, featureDetail, hasReadyWork, helpers, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
@@ -40,7 +40,7 @@ function gameState(game: Game) {
     feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, ...item }) => item),
     dropped: feedbacks(game).filter(({ status, droppedAt, way }) => status === 'dropped' && droppedAt && !way).sort((a, b) => b.droppedAt! - a.droppedAt!).slice(0, 8).map(({ id, text, droppedAt }) => ({ id, text, droppedAt })),
     talks: talks(game).filter(({ status }) => status !== 'dropped').map(({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made }) => ({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made })),
-    names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
+    toTry: toTry(game, tasks), names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
   };
 }
 
@@ -137,6 +137,7 @@ const POST: Record<string, Handler> = {
   'game/*/talk/*/say': inGame((game, body, [id]) => sayTalk(game, id, word(body, 'text'))),
   'game/*/talk/*/retry': inGame((game, _, [id]) => retryTalk(game, id)),
   'game/*/talk/*/drop': inGame((game, _, [id]) => dropTalk(game, id)),
+  'game/*/talk/*/tried': inGame((game, body, [id]) => tryDone(game, id, body.index === undefined ? undefined : Number(body.index), body.state === 'said' ? 'said' : 'good')),
   'game/*/talk/*/approve': inGame((game, _, [id]) => approveTalk(game, id)),
   'game/*/board/scan': inGame((game) => scanBoard(game)),
   'game/*/board/open': inGame((game, body) => openBoard(game, (body.held ?? []) as Parameters<typeof openBoard>[1])),

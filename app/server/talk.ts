@@ -54,6 +54,8 @@ export interface Talk {
   waits: { from: number; to: number; reason: string }[];
   waitingSince?: number;
   tasks?: string[];
+  /** 다 만든 뒤 해 본 것. playCheck의 차례마다 좋았는지, 아쉽다고 말했는지 */
+  tried?: ('good' | 'said' | null)[];
 }
 
 const DRAFT = object({
@@ -280,6 +282,20 @@ export function retryTalk(game: Game, id: string): void {
   if (item.session && item.pending) return run(game, id, item.pending);
   const words = item.said.map((line) => (line.who === 'me' ? line.text : `(AI: ${line.text}${line.questions.map(({ question }) => ` / ${question}`).join('')})`)).join('\n\n');
   run(game, id, firstPrompt(game, { ...item, session: undefined }, words));
+}
+
+/** 다 만들어졌는데 아직 해 보지 않은 것. 새 기능이 바란 대로인지 확인하는 목록이다. */
+export function toTry(game: Game, tasks: { id: string; status: string }[]): { id: string; name: string; items: { text: string; state: 'good' | 'said' | null }[] }[] {
+  const states = new Map(tasks.map(({ id, status }) => [id, status]));
+  return talks(game).filter(({ status, tasks: made = [], draft, tried = [] }) => status === 'approved' && draft && made.length > 0 && draft.playCheck.some((_, index) => !tried[index]) && made.every((id) => states.get(id) === 'done'))
+    .map(({ id, feature, draft, tried = [] }) => ({ id, name: (draft!.features.find((one) => one.id === feature) ?? draft!.features[0]).name, items: draft!.playCheck.map((text, index) => ({ text, state: tried[index] ?? null })) }));
+}
+/** index가 없으면 남은 것을 모두 본 것으로 한다. */
+export function tryDone(game: Game, id: string, index: number | undefined, state: 'good' | 'said'): void {
+  const item = talk(game, id);
+  const count = item.draft?.playCheck.length ?? 0;
+  if (index !== undefined && !(Number.isInteger(index) && index >= 0 && index < count)) throw new Problem('목록에 없는 것이에요');
+  save(game, { ...item, tried: Array.from({ length: count }, (_, at) => (index === undefined ? item.tried?.[at] ?? 'good' : at === index ? state : item.tried?.[at] ?? null)) });
 }
 
 export function dropTalk(game: Game, id: string): void {
