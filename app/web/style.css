@@ -387,7 +387,7 @@ dialog.side { margin: 0 0 0 auto; width: min(760px, 100vw); height: 100dvh; max-
 .project.big small { color: var(--text); }
 .project.lost { padding: var(--g4); border-radius: var(--r2); background: var(--s1); }
 
-.first { min-height: 100%; padding: var(--g6) var(--g7); display: grid; align-content: center; gap: var(--g5); }
+.first { padding: var(--g7) var(--g5); display: grid; align-content: start; gap: var(--g5); }
 .first header p { margin-top: var(--g2); color: var(--text2); font-size: var(--t3); }
 .first ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; }
 .first li button { display: grid; gap: 2px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
@@ -549,6 +549,9 @@ details > .options { padding-top: var(--g4); }
 .plan-page aside > .said { flex: 1; padding-inline: 0; }
 .plan-page aside > footer { padding: var(--g3) 0; }
 .plan-page aside .slip { font-size: var(--t1); }
+.working .scene { width: 100%; max-width: 680px; aspect-ratio: 16 / 9; margin-top: var(--g4); border-radius: var(--r2); object-fit: cover; object-position: top; box-shadow: 0 0 0 1px var(--s4); }
+.said details { width: 100%; }
+.said details[open] > .said { margin-top: var(--g3); }
 .working { padding: 0; display: grid; justify-items: start; gap: var(--g4); }
 .working .stages { width: 100%; max-width: 680px; margin: var(--g3) 0; }
 .plan-page .stages span { white-space: normal; }
@@ -578,7 +581,7 @@ details > .options { padding-top: var(--g4); }
 .fold { border-radius: var(--r2); background: var(--s1); }
 .fold > summary { display: flex; align-items: center; gap: var(--g3); padding: 14px 20px; border-radius: var(--r2); font-weight: 650; list-style: none; transition: background var(--fast); }
 .fold > summary:hover { background: var(--s2); }
-.fold > summary .count { min-width: 30px; padding: 1px 9px 2px; border-radius: 99px; background: var(--s4); font-size: var(--t1); font-variant-numeric: tabular-nums; text-align: center; }
+.count { min-width: 30px; padding: 1px 9px 2px; border-radius: 99px; background: var(--s4); font-size: var(--t1); font-variant-numeric: tabular-nums; text-align: center; }
 .fold > summary small { margin-left: auto; font-weight: 500; }
 .fold > summary::before { margin: 0; }
 .fold > :not(summary) { margin: 0 20px; }
