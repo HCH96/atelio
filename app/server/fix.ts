@@ -37,6 +37,10 @@ export interface Feedback {
   image?: string;
   /** 찍은 자리와 그때의 게임 상태 */
   context?: { x: number; y: number; w: number; h: number; elements: string[]; errors: string[]; url: string };
+  /** 찍은 화면이 멈추기 몇 초 전인지. 없으면 멈춘 순간이다. */
+  ago?: number;
+  /** 멈추기 전 4초를 차례로 늘어놓은 그림 */
+  film?: string;
   status: 'thinking' | 'ready' | 'approved' | 'failed' | 'dropped';
   progress?: string;
   proposal?: Proposal;
@@ -82,7 +86,8 @@ function prompt(game: Game, item: Feedback): string {
 
 # 플레이하다가 한 말
 ${item.text}
-${item.image ? `\n찍은 화면: \`${item.image}\` 를 먼저 연다. 빨간 색연필 표시가 말하는 곳이다.${context ? ` 표시의 위치는 화면 크기 ${context.w}x${context.h}에서 (${Math.round(context.x)}, ${Math.round(context.y)}) 근처다.` : ''}` : ''}
+${item.image ? `\n찍은 화면: \`${item.image}\` 를 먼저 연다. 빨간 색연필 표시가 말하는 곳이다.${context ? ` 표시의 위치는 화면 크기 ${context.w}x${context.h}에서 (${Math.round(context.x)}, ${Math.round(context.y)}) 근처다.` : ''}${item.ago ? ` 게임을 멈추기 ${item.ago.toFixed(1)}초 전의 순간을 골라 찍었다.` : ''}` : ''}
+${item.film ? `멈추기 전 4초의 흐름: \`${item.film}\` 에 차례로 있다. 움직임, 타이밍, 잠깐 나타난 것에 대한 말이면 꼭 연다. 값이나 글자에 대한 말이면 열지 않아도 된다.` : ''}
 ${context?.elements.length ? `찍은 자리의 화면 요소: ${context.elements.join(' > ')}` : ''}
 ${context?.errors.length ? `그때까지 난 오류:\n${context.errors.map((line) => `- ${line}`).join('\n')}` : ''}
 
@@ -192,12 +197,13 @@ const run = (game: Game, id: string, message: string): void => {
   });
 };
 
-export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context']): Feedback {
+export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context'], more: { ago?: number; film?: Buffer } = {}): Feedback {
   if (!text.trim()) throw new Problem('무엇이 이상한지 한마디 적어 주세요');
   const id = `n${Date.now().toString(36)}`;
   if (image) writeText(join(folder(game), `${id}.png`), image);
+  if (more.film) writeText(join(folder(game), `${id}-film.jpg`), more.film);
   const item: Feedback = {
-    id, at: Date.now(), text: text.trim(), ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [],
+    id, at: Date.now(), text: text.trim(), ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [],
   };
   save(game, item);
   run(game, id, prompt(game, item));

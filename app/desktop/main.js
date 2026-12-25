@@ -67,6 +67,27 @@ function startServer(port = Number(process.env.ATELIO_PORT ?? 4700)) {
   });
 }
 
+// ---- 방금 전 4초 ----
+
+let frames = [];
+let watching;
+function watch(rect) {
+  clearInterval(watching);
+  if (!rect) return;
+  frames = [];
+  let busy = false;
+  watching = setInterval(async () => {
+    if (busy || !window?.isVisible() || !window.isFocused()) return;
+    busy = true;
+    try {
+      const at = Date.now();
+      const zoom = window.webContents.getZoomFactor();
+      const image = await window.webContents.capturePage(Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, Math.round(value * zoom)])));
+      if (!image.isEmpty()) frames = [...frames.slice(-15), { at, picture: image.toJPEG(82) }];
+    } catch { /* 창이 닫히는 중이면 담지 않는다. */ } finally { busy = false; }
+  }, 250);
+}
+
 /** 알림을 보낸 게임의 '만드는 중' 화면. 폴더 이름과 게임 번호는 다를 수 있어 서버에 묻는다. */
 async function placeOf(folder) {
   const { projects } = await fetch(`${address}api/home`).then((answer) => answer.json());
@@ -135,6 +156,8 @@ else {
     const zoom = window.webContents.getZoomFactor();
     return (await window.webContents.capturePage(Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, Math.round(value * zoom)])))).toDataURL();
   });
+  ipcMain.on('watch', (_, rect) => watch(rect));
+  ipcMain.handle('rewind', () => frames.map(({ at, picture }) => ({ at, image: `data:image/jpeg;base64,${picture.toString('base64')}` })));
   ipcMain.on('notify', (_, note) => toast(note));
   ipcMain.handle('pick-folder', async (_, title) => (await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'createDirectory'] })).filePaths[0]);
   app.on('window-all-closed', () => {});

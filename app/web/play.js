@@ -17,6 +17,23 @@ async function keepCover(game, image) {
   await api(inGame(game, 'cover'), { image: paper.toDataURL('image/png') });
 }
 
+/** 방금 전 4초를 그림 한 장에 차례로 늘어놓는다. 움직임을 AI가 볼 수 있게 한다. */
+async function strip(film) {
+  const picked = film.filter((_, index) => (film.length - 1 - index) % 2 === 0);
+  const pictures = await Promise.all(picked.map(async ({ image }) => { const picture = new Image(); picture.src = image; await picture.decode(); return picture; }));
+  const width = 480;
+  const height = Math.round((width * pictures[0].height) / pictures[0].width);
+  const paper = document.createElement('canvas');
+  paper.width = width * Math.min(4, pictures.length);
+  paper.height = (height + 24) * Math.ceil(pictures.length / 4);
+  const pen = paper.getContext('2d');
+  Object.assign(pen, { fillStyle: '#fff', font: '16px sans-serif' });
+  pen.fillRect(0, 0, paper.width, paper.height);
+  pen.fillStyle = '#000';
+  pictures.forEach((picture, index) => { const x = (index % 4) * width; const y = Math.floor(index / 4) * (height + 24); pen.fillText(`${index + 1}: ${picked[index].ago.toFixed(1)}s before`, x + 6, y + 18); pen.drawImage(picture, x, y + 24, width, height); });
+  return paper.toDataURL('image/jpeg', 0.8);
+}
+
 /** 게임이나 프로토타입을 틀 안에서 켜고, 멈춰서 색연필로 표시하게 한다. send가 있으면 표시한 그림과 말을 넘긴다. */
 export function Stage({ url, version, send, sendLabel, hint, note, cover, values, loaded, look }) {
   const frame = useRef();
@@ -29,7 +46,10 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
   const talk = (atelio, more = {}) => frame.current?.contentWindow?.postMessage({ atelio, ...more }, '*');
   const once = (name, ms) => new Promise((done) => { wait.current[name] = done; setTimeout(() => done(undefined), ms); });
 
-  const resume = () => { setShot(undefined); setLines([]); talk('thaw'); frame.current?.focus(); };
+  const resume = () => { watch(); setShot(undefined); setLines([]); talk('thaw'); frame.current?.focus(); };
+  /** 게임이 보이는 자리를 앱 창에 알려, 방금 전 4초를 담아 두게 한다. */
+  const watch = () => { if (look || !frame.current) return; const { left, top, width, height } = frame.current.getBoundingClientRect(); window.atelio.watch?.({ x: left, y: top, width, height }); };
+  useEffect(() => { watch(); window.addEventListener('resize', watch); return () => { window.removeEventListener('resize', watch); window.atelio.watch?.(null); }; }, [url, version, look]);
   const stopping = useRef(false);
   const stop = async () => {
     if (shot || stopping.current || look) return;
@@ -38,8 +58,11 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
   };
   const take = async () => {
     setProblem('');
+    const pressed = Date.now();
     const answer = once('frozen', 3000);
     talk('freeze');
+    window.atelio.watch?.(null);
+    const film = (await window.atelio.rewind?.().catch(() => []) ?? []).filter(({ at }) => at < pressed && at > pressed - 4600).map(({ at, image }) => ({ image, ago: (pressed - at) / 1000 }));
     const state = await answer;
     if (!frame.current) return;
     const { left, top, width, height } = frame.current.getBoundingClientRect();
@@ -47,7 +70,7 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
       const image = await window.atelio.capture({ x: left, y: top, width, height });
       setLines([]);
       cover?.(image).catch(() => {});
-      setShot({ image, w: state?.w ?? width, h: state?.h ?? height, errors: state?.errors ?? [], url: state?.url ?? url });
+      setShot({ image, now: image, film, w: state?.w ?? width, h: state?.h ?? height, errors: state?.errors ?? [], url: state?.url ?? url });
       if (!state) setProblem('게임이 멈추지 않아서 지금 보이는 화면만 찍었어요');
     } catch (error) { talk('thaw'); setProblem(`화면을 찍지 못했어요. ${error.message}`); }
   };
@@ -102,9 +125,9 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
     if (points.length) {
       const looked = once('looked', 800);
       talk('look', { x: middle(0), y: middle(1) });
-      context = { x: middle(0), y: middle(1), w: shot.w, h: shot.h, elements: (await looked)?.elements ?? [], errors: shot.errors, url: shot.url };
+      context = { x: middle(0), y: middle(1), w: shot.w, h: shot.h, elements: shot.ago ? [] : (await looked)?.elements ?? [], errors: shot.errors, url: shot.url };
     }
-    await send({ text, image: paper.toDataURL('image/png'), ...(context ? { context } : {}) });
+    await send({ text, image: paper.toDataURL('image/png'), ...(context ? { context } : {}), ...(shot.ago ? { ago: shot.ago } : {}), ...(shot.film.length > 3 ? { film: await strip(shot.film) } : {}) });
     resume();
   }
 
@@ -112,11 +135,12 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
       <iframe ref=${frame} key=${`${url} ${version}`} src=${url} title="게임" allow="autoplay; gamepad; fullscreen"></iframe>
       ${shot && html`<div class="shot-layer"><b class="paused">■ 멈춤. 색연필로 그리세요</b><img src=${shot.image} alt="멈춘 화면" />
         <svg ref=${canvas} viewBox=${`0 0 ${shot.w} ${shot.h}`} preserveAspectRatio="none" onPointerDown=${down} onPointerMove=${move} onPointerUp=${() => { drawing.current = false; }}>
-          ${lines.map((line) => html`<path d=${path(line)} fill="none" stroke=${RED} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`)}</svg></div>`}</div>
+          ${lines.map((line) => html`<path d=${path(line)} fill="none" stroke=${RED} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`)}</svg></div>`}
+      </div>
     ${shot && html`<div class="note"><div class="slip"><h2>${lines.length === 0 ? '무엇이 이상한가요?' : '여기가 어떤가요?'}</h2><p>${lines.length === 0 ? '화면에 색연필로 동그라미를 그리면 더 정확해요. 말만 적어도 돼요.' : '한마디면 돼요. 원인은 AI가 찾아요.'}</p>
       <${Say} focus placeholder=${hint} label=${sendLabel} rows=${4} send=${submit} />
       <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines(lines.slice(0, -1))}>마지막 표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>그만두고 이어 하기</button></div></div></div>`}
-    <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. 이상한 곳에 동그라미를 그려 보세요. Esc를 누르면 이어서 해요</span>` : !look && html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
+    <div class="under">${shot ? (shot.film.length > 1 ? html`<label class="rewind"><span>방금 전으로 되감기</span><input type="range" min="0" max=${shot.film.length} value=${shot.at ?? shot.film.length} onInput=${(event) => { const at = Number(event.target.value); const one = shot.film[at]; setShot({ ...shot, at, image: one?.image ?? shot.now, ago: one?.ago }); }} /><output>${shot.ago ? `${shot.ago.toFixed(1)}초 전` : '멈춘 순간'}</output></label>` : html`<span class="quiet">Esc를 누르면 이어서 해요</span>`) : !look && html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
 }
 
 /** 바뀌지 않는다고 적은 줄은 뺀다. */
