@@ -44,6 +44,25 @@ export async function ensureLoop(game: Game, hasWork: () => boolean): Promise<vo
   }, 8000).unref();
 }
 
+const quitting = new Set<string>();
+export const isQuittingAny = (game: Game): number => [...quitting].filter((key) => key.startsWith(`${game.id}/`)).length;
+export const isQuitting = (game: Game, id: string): boolean => quitting.has(`${game.id}/${id}`);
+
+/** 만드는 중인 작업 하나를 그만둔다. 루프를 하던 단계까지만 하고 멈추게 한 뒤 지우고, 다른 작업은 이어서 한다. */
+export function quitRunning(game: Game, id: string, drop: () => void): void {
+  const key = `${game.id}/${id}`;
+  if (quitting.has(key)) return;
+  quitting.add(key);
+  if (runningLoop(game.root)) stopLoop(game);
+  const wait = (): void => {
+    if (runningLoop(game.root)) return void setTimeout(wait, 500).unref();
+    try { drop(); } catch (error) { console.error(`${id}를 그만두지 못함: ${(error as Error).message}`); }
+    quitting.delete(key);
+    startLoop(game).catch(() => {});
+  };
+  wait();
+}
+
 export function stopLoop(game: Game): void {
   if (!runningLoop(game.root)) throw new Problem('도는 루프가 없어요');
   writeFileSync(join(game.root, STOP_FILE), '');

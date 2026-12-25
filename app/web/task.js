@@ -29,7 +29,7 @@ const Plan = ({ plan, raised }) => html`${raised && html`<p>되돌리기 어려�
     return html`<dt>${name}</dt><dd>${Array.isArray(value) ? html`<ul>${value.map((line) => html`<li>${typeof line === 'string' ? line : Object.values(line).join(': ')}</li>`)}</ul>` : value}</dd>`;
   })}</dl>`;
 
-export function TaskSheet({ game, id, close, replay, visit, compare }) {
+export function TaskSheet({ game, id, close, replay, tryOut }) {
   const { data: task, error } = useData(inGame(game, `task/${id}`));
   const [asking, setAsking] = useState(false);
   const [big, setBig] = useState(false);
@@ -45,15 +45,13 @@ export function TaskSheet({ game, id, close, replay, visit, compare }) {
     <p><${Mark} status=${task.status} text=${task.line} />${task.activity && html`<span class="quiet"> · ${task.activity}</span>`}</p>
     ${!['done', 'reverted'].includes(task.status) && html`<${Stages} stages=${task.stages} />`}
     ${task.status === 'done' && html`<section class="row-buttons">
-      ${visit && said?.tape && html`<${Button} kind="main" run=${async () => { await visit(said); close(); }}>말했던 장면에서 해 보기</${Button}>`}
-      ${replay && html`<${Button} kind=${said?.tape ? '' : 'main'} run=${() => { close(); replay(); }}>${said?.tape ? '처음부터 해 보기' : '다시 해 보기'}</${Button}>`}
-      ${compare && html`<${Button} run=${() => compare(task)}>고치기 전과 비교해 보기</${Button}>`}
-      ${asking ? html`<${Say} kind="" rows=${1} focus empty placeholder="되돌리는 까닭 (안 적어도 돼요)" label="이 작업만 되돌리기" send=${async (reason) => { const { overlaps } = await api(`${inGame(game, `task/${id}`)}/revert`, { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />` : overlap === undefined && !handed && html`<${Button} run=${() => setAsking(true)}>되돌리기</${Button}>`}</section>`}
+      ${tryOut && html`<${Button} kind="main" run=${() => tryOut(task)}>해 보기</${Button}>`}
+      ${asking ? html`<${Say} kind="" rows=${2} focus empty placeholder="되돌리는 까닭 (안 적어도 돼요)" label="이 작업만 되돌리기" send=${async (reason) => { const { overlaps } = await api(`${inGame(game, `task/${id}`)}/revert`, { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />` : overlap === undefined && !handed && html`<${Button} run=${() => setAsking(true)}>되돌리기</${Button}>`}</section>${tryOut && !asking && html`<p class="quiet">${said?.tape ? '말했던 장면부터 나와요. ' : ''}그 자리에서 고치기 전과 번갈아 해 볼 수 있어요.</p>`}`}
     ${overlap !== undefined && html`<section><p>이 뒤에 고친 것이 같은 곳을 또 바꿔서, 그냥 되돌리면 그것까지 사라져요. AI가 이 작업만 골라 뺄 수 있어요. 1~5분 걸려요.</p><div class="row-buttons"><${Button} kind="main" run=${async () => { await api(`${inGame(game, `task/${id}`)}/handle`, { way: 'out', reason: overlap }); setOverlap(undefined); setHanded('이 작업만 빼는 중이에요. 다 되면 알려 줄게요'); }}>AI가 이것만 빼기</${Button}><${Button} run=${() => setOverlap(undefined)}>그대로 두기</${Button}></div></section>`}
     ${task.status === 'reverted' && !handed && html`<section class="row-buttons">${replay && html`<${Button} kind="main" run=${() => { close(); replay(); }}>새로 켜서 해 보기</${Button}>`}<${Button} run=${async () => { const { working } = await api(`${inGame(game, `task/${id}`)}/handle`, { way: 'in', reason: '' }); if (working) setHanded('다시 넣는 중이에요. 다 되면 알려 줄게요'); }}>다시 넣기</${Button}></section>`}
     ${handed && html`<p class="mark run"><i>▶</i> ${handed}</p>`}
     ${needs && html`<section><${Needs} game=${game} task=${task} close=${close} /></section>`}
-    ${task.status === 'queued' && html`<p><${Button} small run=${async () => { await api(`${inGame(game, `task/${id}`)}/cancel`, {}); close(); }}>이 작업 그만두기</${Button}></p>`}
+    ${['queued', 'running'].includes(task.status) && html`<p><${Button} small run=${async () => { await api(`${inGame(game, `task/${id}`)}/cancel`, {}); close(); }}>이 작업 그만두기</${Button}></p>`}
     ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} /></section>`}
     ${task.answered.length > 0 && html`<section><h3>도중에 정한 것</h3><ul>${task.answered.map(({ content, answer, by }) => html`<li>${content}<br /><b>${by === 'me' ? '나' : '다른 AI'}</b>: ${answer}</li>`)}</ul></section>`}
     <details><summary>자세한 기록</summary>

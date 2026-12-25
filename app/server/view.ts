@@ -12,7 +12,7 @@ import { describeTool } from './claude.ts';
 import { features, type FeatureDoc } from './docs.ts';
 import { git, readJson, readText } from './files.ts';
 import { configOf, type Game } from './games.ts';
-import { isStarting } from './loop.ts';
+import { isQuitting, isQuittingAny, isStarting } from './loop.ts';
 
 /** running 도는 중, queued 차례 기다림, ask 답 필요, plan 승인 필요, stuck 막힘, done 끝남, reverted 되돌림 */
 export type Status = 'running' | 'queued' | 'ask' | 'plan' | 'stuck' | 'done' | 'reverted';
@@ -168,7 +168,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   const before = waiting.map((id) => `「${done.tasks.find((item) => item.id === id)?.title ?? id}」`);
   const line = {
     running: DOING[state?.step ?? 'implement'] ?? '일하는 중',
-    queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive ? (record.prepared ? '멈춰 있어요. 이어서 만들기를 누르면 계속해요' : '이어서 만들기를 누르면 시작해요')
+    queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive && isStarting(game) ? '곧 시작해요' : !alive ? (record.prepared ? '멈춰 있어요. 이어서 만들기를 누르면 계속해요' : '이어서 만들기를 누르면 시작해요')
       : state?.state === 'merge-wait' ? '다 됐고, 합칠 차례를 기다려요' : state?.reason?.includes('기다림') ? '같은 파일을 고치는 작업이 끝나길 기다려요' : '차례를 기다려요',
     ask: '정해 주실 것이 있어요', plan: '계획을 보고 승인해 주세요', stuck: record.questions.some(({ aiError, answer }) => aiError && !answer) ? 'AI가 오류로 멈췄어요' : '여러 번 해 봤지만 되지 않았어요',
     done: '게임에 들어갔어요', reverted: '되돌렸어요',
@@ -176,7 +176,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   return {
     id: task.id, title: task.title, category: task.category, feature: task.feature, grade: record.raised ? 'heavy' : task.grade, gradeReason: record.raised ?? task.gradeReason,
     ...(record.raised ? { raised: record.raised } : {}), ...(task.cause ? { cause: CAUSE_NAMES[task.cause] } : {}),
-    status, line, waits: waiting, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), ...(done.reverted.has(task.id) ? { revertedAt: done.reverted.get(task.id)! } : {}), attempts: record.totalAttempts,
+    status, line: isQuitting(game, task.id) ? '그만두는 중. 하던 단계가 끝나면 없어져요' : line, waits: waiting, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), ...(done.reverted.has(task.id) ? { revertedAt: done.reverted.get(task.id)! } : {}), attempts: record.totalAttempts,
     shots: shotsOf(game, task.id),
   };
 }
@@ -312,7 +312,7 @@ export function stampOf(game: Game): string {
     const path = join(flow, name);
     return existsSync(path) ? readdirSync(path).map((file) => `${file}${stat(join(path, file))}`).join() : '';
   };
-  return [headStamp(game), stat(join(flow, 'events.jsonl')), folder('tasks'), folder('feedback'), folder('talks'), stat(join(flow, 'loop.lock')), stat(join(flow, 'limit.json')), stat(join(flow, 'stop')), stat(join(flow, 'setup.json')), stat(join(flow, 'board.json')), stat(join(flow, 'atelio.json')), String(isStarting(game)), folder('screens')].join('|');
+  return [headStamp(game), stat(join(flow, 'events.jsonl')), folder('tasks'), folder('feedback'), folder('talks'), stat(join(flow, 'loop.lock')), stat(join(flow, 'limit.json')), stat(join(flow, 'stop')), stat(join(flow, 'setup.json')), stat(join(flow, 'board.json')), stat(join(flow, 'atelio.json')), String(isStarting(game)), String(isQuittingAny(game)), folder('screens')].join('|');
 }
 export const readFlow = <T>(game: Game, file: string): T | undefined => readJson<T>(join(game.root, '.workflow', file));
 export const readBinary = (file: string): Buffer | undefined => (existsSync(file) ? readFileSync(file) : undefined);

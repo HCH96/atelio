@@ -37,7 +37,9 @@ function Draft({ game, talk, tasks, say }) {
   const [edits, setEdits] = useState({});
   const [more, setMore] = useState(false);
   const ready = talk.status === 'ready';
-  const [main, ...others] = draft.features;
+  // 새로 만드는 것을 제목으로 삼는다. 함께 고치는 기존 기능이 먼저 적혀 있을 때가 있다.
+  const main = draft.features.find(({ id }) => !old?.[id]) ?? draft.features[0];
+  const others = draft.features.filter((one) => one !== main);
   const changes = Object.entries(edits).filter(([, text]) => text?.trim());
   const set = (line) => (text) => setEdits((all) => ({ ...all, [line]: text }));
   const send = () => say(`이것만 바꿔 줘.\n${changes.map(([line, text]) => `- "${line}"\n→ ${text.trim()}`).join('\n')}`);

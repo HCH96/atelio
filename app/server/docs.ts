@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from
 import { join } from 'node:path';
 import type { Config } from '../../kit/loop/config.ts';
 import { GRADES, readDraftTasks, TaskError, type Mark, type Task } from '../../kit/loop/tasks.ts';
-import { KIT, readText, writeText } from './files.ts';
+import { KIT, readJson, readText, writeText } from './files.ts';
 import { configOf, type Game } from './games.ts';
 
 export interface TaskDraft {
@@ -135,10 +135,34 @@ export const CAUSE_RULES = (): string => {
   return text.slice(text.indexOf('| cause |'), text.indexOf('\n\n', text.indexOf('| cause |')));
 };
 
+/** 한꺼번에 적은 명세를 기능마다 나눈다. 번호가 없거나 모르는 번호로 시작하면 id의 것이다. */
+export function splitSpecs(text: string, id: string, known: string[]): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const part of text.replaceAll('\r\n', '\n').split(/^(?=# )/m)) {
+    if (!part.trim()) continue;
+    const own = /^# (F\d+)\b/.exec(part)?.[1];
+    const target = own && known.includes(own) ? own : id;
+    const body = own === target ? part.trim() : part.trim().replace(/^# (?:F\d+\s*)?/, `# ${target} `);
+    found.set(target, found.has(target) ? `${found.get(target)}\n\n${part.trim().replace(/^# /, '## ')}` : body);
+  }
+  return found;
+}
+
+/** 사람이 게임을 하면서 막대로 맞춘 값. 다른 일을 하다가 말없이 바꾸면 안 된다. */
+function handSet(game: Game): string[] {
+  const folder = join(game.root, '.workflow/feedback');
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder).filter((name) => /^\w+\.json$/.test(name)).sort().flatMap((name) => {
+    const item = readJson<{ status: string; text: string; exact?: string; said?: string[] }>(join(folder, name));
+    return item?.status !== 'approved' ? [] : [...(item.exact ? [item.text] : []), ...(item.said ?? []).filter((line) => line.startsWith('직접 맞춘 값: ')).map((line) => line.slice(8))];
+  }).slice(-12);
+}
+
 /** AI에게 먼저 알려 주는 게임의 지도. 어느 파일부터 볼지 찾는 시간을 줄인다. */
 export function gameBrief(game: Game): string {
   const config = configOf(game);
   const list = features(game).map(({ id, name, category, spec, about }) => `- ${id} ${name} (${category || '분류 없음'})${spec ? ` ${spec}` : ''}: ${about}`).join('\n');
+  const tuned = handSet(game);
   return `# 게임: ${game.name}
 구조와 규칙은 \`AGENTS.md\`에 있다.
 - 루프가 고쳐도 되는 경로: ${config.paths.editable.join(', ')}
@@ -148,7 +172,7 @@ export function gameBrief(game: Game): string {
 - 화면을 띄워 확인하는 방법: ${config.screen?.guide ?? '없음'}
 
 ## 지금 있는 기능
-${list || '아직 문서로 적힌 기능이 없다.'}`;
+${list || '아직 문서로 적힌 기능이 없다.'}${tuned.length > 0 ? `\n\n## 사람이 게임을 하면서 직접 맞춘 값\n아래로 갈수록 나중에 맞춘 것이다. 지금 코드와 같은 값은 사람이 고른 것이니, 말하지 않았는데 바꾸지 않는다. 꼭 바꿔야 하면 먼저 묻거나 바뀌는 것에 분명히 적는다.\n${tuned.map((line) => `- ${line}`).join('\n')}` : ''}`;
 }
 
 const text = { type: 'string' };

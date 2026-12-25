@@ -13,7 +13,7 @@ import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
 import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
 import { configOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
-import { ensureLoop, resumeNow, startLoop, stopLoop } from './loop.ts';
+import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
 import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
@@ -121,10 +121,12 @@ const POST: Record<string, Handler> = {
     }
   }),
   'game/*/task/*/cancel': inGame((game, _, [id]) => {
-    if (taskViews(game).find((task) => task.id === id)?.status === 'running') throw new Problem('지금 만드는 중이에요. 먼저 멈추기를 눌러 주세요');
-    cancelTask(game.root, configOf(game), id);
-    const said = feedbacks(game).find(({ task }) => task === id);
-    if (said) dropFeedback(game, said.id);
+    const drop = (): void => {
+      cancelTask(game.root, configOf(game), id);
+      const said = feedbacks(game).find(({ task }) => task === id);
+      if (said) dropFeedback(game, said.id);
+    };
+    if (taskViews(game).find((task) => task.id === id)?.status === 'running') quitRunning(game, id, drop); else drop();
   }),
   'game/*/task/*/handle': inGame((game, body, [id]) => { const made = handleTask(game, id, taskDetail(game, id)?.title ?? id, body.way === 'in' ? 'in' : 'out', word(body, 'reason')); return { working: made !== undefined }; }),
   'game/*/talk': inGame((game, body) => ({ id: startTalk(game, word(body, 'text')).id })),
@@ -133,8 +135,8 @@ const POST: Record<string, Handler> = {
   'game/*/talk/*/drop': inGame((game, _, [id]) => dropTalk(game, id)),
   'game/*/talk/*/approve': inGame((game, _, [id]) => approveTalk(game, id)),
   'game/*/board/scan': inGame((game) => scanBoard(game)),
-  'game/*/board/open': inGame((game, body) => openBoard(game, Array.isArray(body.values) ? body.values.map(Number) : [])),
-  'game/*/board/settle': inGame((game, body) => settleBoard(game, (body.values as number[]).map(Number))),
+  'game/*/board/open': inGame((game, body) => openBoard(game, (body.held ?? []) as Parameters<typeof openBoard>[1])),
+  'game/*/board/settle': inGame((game, body) => settleBoard(game, (body.held ?? []) as Parameters<typeof settleBoard>[1])),
   'game/*/map': inGame((game) => startMap(game)),
   proto: ({ body }) => ({ id: startProto(word(body, 'text'), word(body, 'game') || undefined).id }),
   'proto/*/play': async ({ path: [id], body }) => ({ url: await protoUrl(proto(id).id, body.version ? Number(body.version) : undefined) }),

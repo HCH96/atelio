@@ -185,6 +185,18 @@
   Element.prototype.setPointerCapture = function (pointer) { try { capture.call(this, pointer); } catch (error) { if (!tape) throw error; } };
 
   // ---- 다시 흘리기 ----
+  // 빨리 흘리는 동안에는 화면에 붙은 캔버스에 그리지 않는다. 화면 밖에 미리 그려 두는 그림은 그대로 그린다.
+  let blind = true;
+  const skip = (canvas) => tape?.blind && blind && canvas?.isConnected;
+  for (const [Kind, names] of [[window.CanvasRenderingContext2D, ['fillRect', 'strokeRect', 'clearRect', 'fill', 'stroke', 'fillText', 'strokeText', 'drawImage', 'putImageData']], ...['WebGLRenderingContext', 'WebGL2RenderingContext'].map((name) => [window[name], ['clear', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']])]) for (const name of names) {
+    const draw = Kind?.prototype[name];
+    if (draw) Kind.prototype[name] = function (...args) { if (!skip(this.canvas)) return draw.apply(this, args); };
+  }
+  // 그린 그림을 게임이 다시 읽는다면 그리기를 건너뛸 수 없다.
+  for (const [Kind, name] of [[window.CanvasRenderingContext2D, 'getImageData'], [window.WebGLRenderingContext, 'readPixels'], [window.WebGL2RenderingContext, 'readPixels']]) {
+    const read = Kind?.prototype[name];
+    if (read) Kind.prototype[name] = function (...args) { if (this.canvas.isConnected) blind = false; return read.apply(this, args); };
+  }
   const rest = (ms) => new Promise((done) => real.setTimeout(done, ms));
   const frame = () => new Promise((done) => raf(done));
   /** 게임이 걸어 둔 타이머를 가짜 시각까지 차례대로 */
@@ -214,6 +226,7 @@
     for (const entry of old) {
       const at = typeof entry === 'number' ? entry : entry[0];
       if (at > end || tape.take) break;
+      tape.blind = tape.fast && at < from - 1500; // 잔상처럼 쌓이는 그림이 있어 조금 앞에서부터 그린다.
       if (tape.fast && at >= from) {
         if (values) {
           if (tape.after.some((value, index) => value !== values[index] && !read.has(String(index)))) return void tell('stale');
@@ -224,7 +237,7 @@
         tell('showing');
       }
       if (!tape.fast) while (now() - shown < at - from && !tape.take) await frame();
-      else if (now() - begun > 14) { tell('going', { done: at / end }); await frame(); begun = now(); }
+      else if (now() - begun > 40) { tell('going', { done: at / end }); await frame(); begun = now(); }
       timersUntil(at);
       if (typeof entry === 'number') {
         // 그림이나 소리를 읽느라 아직 첫 프레임을 걸지 않았으면 기다린다.

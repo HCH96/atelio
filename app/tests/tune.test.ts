@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { splitSpecs } from '../server/docs.ts';
 import { followed, patchKnob, usable, type Knob } from '../server/tune.ts';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,4 +51,17 @@ test('숫자 판에 적어 둔 숫자는 값이 바뀐 뒤에도 다시 찾는�
   assert.deepEqual(now('const A = { speed: 32.5 };', { code: 'speed: 32' }), [32.5]);
   assert.deepEqual(now('const A = { speed: base };', { code: 'speed: 32' }), []);
   assert.deepEqual(now('a({ speed: 40 }); b({ speed: 50 });', { code: 'speed: 32' }), []);
+});
+
+test('이름이 없는 숫자는 따라가지 않는다. 다른 숫자에 이어질 수 있다', () => {
+  const knob: Knob = { name: '한도', unit: '', file: 'a.js', code: 'min(70, ', now: 70, next: 70, min: 0, max: 200, step: 5 };
+  assert.deepEqual(followed('const speed = base + min(0.5, score);', knob), []);
+});
+
+test('한꺼번에 적은 명세는 기능마다 제 문서로 나뉜다', () => {
+  const both = '# F01 움직이기\n\n걷는다.\n\n## 규칙\n\n- R1 330\n\n# F02 빛\n\n줍는다.';
+  assert.deepEqual([...splitSpecs(both, 'F02', ['F01', 'F02'])], [['F01', '# F01 움직이기\n\n걷는다.\n\n## 규칙\n\n- R1 330'], ['F02', '# F02 빛\n\n줍는다.']]);
+  assert.deepEqual([...splitSpecs('# 폭발\n\n터진다.', 'F03', ['F01'])], [['F03', '# F03 폭발\n\n터진다.']]);
+  assert.deepEqual([...splitSpecs('# F09 폭발\n\n터진다.', 'F03', ['F01'])], [['F03', '# F03 폭발\n\n터진다.']]);
+  assert.deepEqual([...splitSpecs('', 'F03', ['F01'])], []);
 });

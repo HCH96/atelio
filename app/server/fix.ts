@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { eventWriter, type Step } from '../../kit/loop/events.ts';
 import { mergeCommit, revertTask } from '../../kit/loop/revert.ts';
 import { ask, type Reply, type Usage } from './claude.ts';
-import { CAUSE_RULES, checkDraft, cleanCategory, features, fileName, gameBrief, listOf, nextFeature, nextTask, object, SPEC_RULES, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
+import { CAUSE_RULES, checkDraft, cleanCategory, features, fileName, gameBrief, listOf, nextFeature, nextTask, object, SPEC_RULES, splitSpecs, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
 import { commitFiles, Problem, readJson, readText, writeJson, writeText } from './files.ts';
 import { configOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
@@ -127,7 +127,7 @@ ${SPEC_RULES()}
 - \`task.title\`: 결과를 말하는 짧은 제목. 예: 대시 뒤에 바로 움직일 수 있게 하기
 - \`task.scope\`: 구현하는 AI가 볼 범위. 원인이 있는 파일과 줄, 바꿀 값, 하지 않을 일을 적는다
 - \`task.plan\`: 무거움일 때만. \`task.testChanges\`: 기대값이 바뀌는 기존 테스트가 있을 때만
-- \`spec\`: 명세에 적힌 규칙이나 숫자가 바뀌거나, 명세가 없는 새 기능이면 그 명세 문서 전체를 고친 내용. 바뀌지 않으면 빈 글자
+- \`spec\`: 명세에 적힌 규칙이나 숫자가 바뀌거나, 명세가 없는 새 기능이면 그 명세 문서 전체를 고친 내용. 기능 여러 개의 명세가 바뀌면 \`# F01 이름\`으로 시작하는 문서를 차례로 이어 적는다. 바뀌지 않으면 빈 글자
 - \`others\`: 말하지 않은 다른 문제를 봤으면 한 줄씩. 고치지는 않는다. 없으면 빈 목록
 - \`knobs\`: 바꿀 것이 코드의 숫자 하나로 정해지고, 그 숫자를 움직이면 플레이 느낌이 바로 달라질 때만. 사람이 게임을 하면서 막대로 직접 맞춰 본다. 3개까지, 없으면 빈 목록
   - \`name\`은 쉬운 말로 짧게, \`unit\`은 초나 칸처럼 숫자 뒤에 괄호 없이 붙일 짧은 말(없으면 빈 글자). \`file\`은 그 숫자가 있는 파일
@@ -140,7 +140,8 @@ function documents(game: Game, item: Feedback): { id: string; files: Record<stri
   const { docs } = configOf(game);
   const { feature, featureName, category, task, cause, understood, changes } = item.proposal!;
   let { spec } = item.proposal!;
-  const known = features(game).find(({ id }) => id === feature);
+  const all = features(game);
+  const known = all.find(({ id }) => id === feature);
   const id = known?.id ?? nextFeature(game);
   // 새 기능인데 명세를 쓰지 않았으면, 이번에 정한 것만이라도 적어 이름 없는 기능이 생기지 않게 한다.
   if (!known && !spec.trim()) spec = `# ${id} ${featureName || task.title}\n\n${understood}\n\n## 규칙\n\n${changes.map(({ what, after }, index) => `- R${index + 1} ${what}: ${after}`).join('\n')}`;
@@ -148,9 +149,14 @@ function documents(game: Game, item: Feedback): { id: string; files: Record<stri
   const at = place ? `${place}/` : '';
   const files: Record<string, string> = {};
   const specFile = known?.spec ?? (spec.trim() ? `${docs.specs}/${at}${fileName(id, known?.name ?? (featureName || task.title))}` : undefined);
-  if (specFile && spec.trim()) files[specFile] = `${known ? spec.trim() : spec.trim().replace(/^# (F\d+\s*)?/, `# ${id} `)}\n`;
+  // 작업 하나가 여러 기능의 명세를 고칠 수 있다. 저마다 제 파일에 적는다.
+  const specs = new Set(specFile ? [specFile] : []);
+  for (const [owner, text] of splitSpecs(spec, id, all.map((one) => one.id))) {
+    const file = owner === id ? specFile : all.find((one) => one.id === owner)?.spec;
+    if (file) { files[file] = `${text}\n`; specs.add(file); }
+  }
   const number = nextTask(game, id);
-  files[`${docs.tasks}/${at}${fileName(number, task.title)}`] = taskText({ ...task, id: number, depends: [], cause }, specFile ? [specFile] : []);
+  files[`${docs.tasks}/${at}${fileName(number, task.title)}`] = taskText({ ...task, id: number, depends: [], cause }, [...specs]);
   return { id: number, files };
 }
 

@@ -38,11 +38,11 @@ export function usable(game: Game, knobs: Knob[], most = 3): Knob[] {
   }).slice(0, most);
 }
 
-/** 숫자만 바뀐 코드 조각을 다시 찾아 지금 값으로 고쳐 준다. */
+/** 숫자만 바뀐 코드 조각을 다시 찾아 지금 값으로 고쳐 준다. 숫자 앞에 이름이 있을 때만 따라간다. `min(70,`처럼 이름이 없으면 다른 숫자에 이어질 수 있다. */
 export function followed<T extends Knob>(text: string, knob: T): T[] {
   if (once(text, knob.code)) return [knob];
   const found = numberAt(knob.code, knob.now);
-  if (!found) return [];
+  if (!found || !/[\w$\])'"]\s*[:=]\s*$/.test(knob.code.slice(0, found.index))) return [];
   const plain = (part: string): string => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const seen = [...text.matchAll(new RegExp(`${plain(knob.code.slice(0, found.index))}(-?(?:\\d+\\.?\\d*|\\.\\d+))(?![\\w.])${plain(knob.code.slice(found.index + found[0].length))}`, 'g'))];
   if (seen.length !== 1) return [];
