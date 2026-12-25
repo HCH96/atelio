@@ -20,6 +20,7 @@
 #include "IHttpRouter.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
+#include "Misc/App.h"
 #include "Misc/Base64.h"
 #include "Misc/CommandLine.h"
 #include "Misc/OutputDevice.h"
@@ -72,6 +73,8 @@ public:
 		FParse::Value(FCommandLine::Get(), TEXT("AtelioKey="), Key);
 		if (Port == 0 || Key.IsEmpty()) return;
 		GLog->AddOutputDevice(&Errors);
+		bSteady = FParse::Param(FCommandLine::Get(), TEXT("AtelioSteady"));
+		if (bSteady) { FApp::SetFixedDeltaTime(1.0 / 60.0); FApp::SetUseFixedTimeStep(true); }
 		Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FAtelioBridge::Tick));
 	}
 	virtual void ShutdownModule() override
@@ -140,6 +143,36 @@ private:
 		bWasPaused = Settings->GetPauserPlayerState() != nullptr; // 게임이 스스로 멈춘 것이면 풀 때도 그대로 둔다.
 		if (!bWasPaused) Settings->SetPauserPlayerState(Controller->PlayerState);
 		Controller->FlushPressedKeys();
+		bFrozen = true;
+	}
+	/**
+	 * 게임을 이만큼만 흘린 뒤 다시 멈춘다. 누르고 있던 키는 그대로 둔다. 화면을 확인할 때 늘 같은 순간을 찍게 한다.
+	 * 부탁이 오가는 시간에는 게임이 흐르지 않는다.
+	 */
+	void Step(double Seconds, const FHttpResultCallback& Done)
+	{
+		StepLeft = Seconds;
+		StepDone = Done;
+		if (bFrozen && World() && !bWasPaused) World()->GetWorldSettings()->SetPauserPlayerState(nullptr);
+		bFrozen = false;
+	}
+	void Stepping()
+	{
+		if (!StepDone) return;
+		StepLeft -= FApp::GetDeltaTime();
+		if (StepLeft > 0.0) return;
+		Stop();
+		const FHttpResultCallback Done = StepDone;
+		StepDone = nullptr;
+		Done(FHttpServerResponse::Create(Text(State()), TEXT("application/json")));
+	}
+	void Stop()
+	{
+		APlayerController* Controller = Player();
+		if (!Controller) return;
+		AWorldSettings* Settings = World()->GetWorldSettings();
+		bWasPaused = Settings->GetPauserPlayerState() != nullptr;
+		if (!bWasPaused) Settings->SetPauserPlayerState(Controller->PlayerState);
 		bFrozen = true;
 	}
 	void Thaw()
@@ -342,6 +375,12 @@ private:
 		if (!Router.IsValid()) return;
 		Simple(TEXT("/state"), [](const FHttpServerRequest&) {});
 		Simple(TEXT("/freeze"), [this](const FHttpServerRequest&) { Freeze(); });
+		Router->BindRoute(FHttpPath(TEXT("/step")), EHttpServerRequestVerbs::VERB_GET, AtelioVersions::Handle([this](const FHttpServerRequest& Request, const FHttpResultCallback& Done)
+		{
+			if (Ask(Request, TEXT("key")) != Key) Done(FHttpServerResponse::Error(EHttpServerResponseCodes::Denied));
+			else Step(Number(Request, TEXT("ms")) / 1000.0, Done);
+			return true;
+		}));
 		Simple(TEXT("/thaw"), [this](const FHttpServerRequest&) { Thaw(); Show(true); Focus(); });
 		Simple(TEXT("/hide"), [this](const FHttpServerRequest&) { Show(false); });
 		Simple(TEXT("/show"), [this](const FHttpServerRequest&) { Show(true); });
@@ -418,10 +457,17 @@ private:
 			Listen();
 			GAreScreenMessagesEnabled = false; // 셰이더 준비 같은 엔진의 말이 게임 화면을 덮지 않게 한다.
 		}
+		// 확인할 때는 켜지자마자 멈춰 둔다. 그래야 켜지는 데 걸린 시간과 상관없이 늘 처음부터 센다.
+		if (bSteady && !bBegun && Player() && World()->HasBegunPlay()) { bBegun = true; Stop(); }
+		Stepping();
 		Film();
 		return true;
 	}
 
+	bool bSteady = false;
+	bool bBegun = false;
+	double StepLeft = 0.0;
+	FHttpResultCallback StepDone;
 	TMap<const UClass*, bool> MyClasses;
 	TMap<FString, double> Tuned;
 	int32 Port = 0;

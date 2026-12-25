@@ -105,6 +105,9 @@ export interface Engine {
 /** 이 프로세스가 잡아 둔 포트. 서버가 아직 포트를 잡기 전에 다른 슬롯이 같은 번호를 받지 않게 한다. */
 const usedPorts = new Set<number>();
 export const leavePort = (port: number): void => { usedPorts.delete(port); };
+/** 브라우저와 Node의 fetch가 위험하다며 접속하지 않는 번호. 잡히면 켜져 있어도 부를 수 없다. */
+const BLOCKED = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+
 export async function takePort(): Promise<number> {
   const free = (): Promise<number> => new Promise((done, fail) => {
     const server = createServer();
@@ -115,7 +118,7 @@ export async function takePort(): Promise<number> {
     });
   });
   let number = await free();
-  while (usedPorts.has(number)) number = await free();
+  while (usedPorts.has(number) || BLOCKED.has(number)) number = await free();
   usedPorts.add(number);
   return number;
 }

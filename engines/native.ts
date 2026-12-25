@@ -51,46 +51,54 @@ export async function launch({ exe, args, cwd, log, port, minutes, waiting, why 
   throw new Error(early ? `게임이 켜지다가 꺼졌어요.\n${why()}` : `게임이 ${minutes}분 안에 켜지지 않았어요.\n${why()}`);
 }
 
-export const ACTIONS = '[press:키] [hold:키=>밀리초] [down:키] [up:키] [point:x,y] [run:콘솔 명령] [wait:밀리초]';
+export const ACTIONS = '[press:키] [hold:키=>밀리초] [down:키] [up:키] [point:x,y] [run:콘솔 명령] [wait:밀리초] [shot:이름]';
 export const GUIDE = [
-  '찍을 때마다 지금 코드로 빌드하고 게임을 처음부터 켠 뒤, 조작을 적은 순서대로 하고 찍는다. 창은 보이지 않는다. 화면 크기는 1280×720이다.',
-  '`hold`는 누르고 있다가 뗀다. 두 키를 함께 누르려면 `down:D` `press:SpaceBar` `wait:300` `up:D`처럼 쓴다. `point:640,360`은 그 자리를 왼쪽 단추로 누른다.',
-  '한 번 찍는 데 30초에서 2분 걸린다. 끝날 때까지 기다린다. 빌드가 안 되면 오류가 그대로 나온다. 한 번에 여러 장이 필요하면 조작을 나눠 여러 번 부른다.',
+  '찍을 때마다 지금 코드로 빌드하고 게임을 처음부터 켠 뒤, 조작을 적은 순서대로 하고 마지막에 찍는다. 창은 보이지 않는다. 화면 크기는 1280×720이다.',
+  '게임은 켜지자마자 멈춰 있고, `wait`와 `hold`에 적은 시간만큼만 흐른다. 같은 조작이면 늘 같은 순간이 찍힌다. 켠 직후에는 아무것도 흐르지 않았으므로 `wait:500`부터 시작한다.',
+  '`hold`는 누르고 있다가 뗀다. 두 키를 함께 누르려면 `down:D` `press:SpaceBar` `wait:300` `up:D`처럼 쓴다. 누른 채로 찍으려면 `up`을 적지 않는다. `point:640,360`은 그 자리를 왼쪽 단추로 누른다.',
+  '한 번 켜는 데 20초에서 1분 걸린다. 움직임의 꼭대기처럼 순간을 찾아야 하면 여러 번 켜지 말고 `down:SpaceBar` `wait:100` `shot:a` `wait:100` `shot:b` `wait:100` `shot:c`처럼 한 번에 여러 장 찍는다. 도중에 찍은 것은 `<화면 이름>-a.png`가 된다.',
+  '고치기 전 화면은 찍지 않는다. 합친 뒤에 루프가 같은 조작으로 앞뒤를 다시 찍는다. 빌드가 안 되면 오류가 그대로 나온다.',
 ];
 
-/** 켜 둔 게임을 조작하고 찍는다. */
+/** 켜지자마자 멈춰 둔 게임을 조작하고 찍는다. 게임은 step에 적은 만큼만 흐른다. */
 export async function shoot(url: string, folder: string, name: string, actions: string[], steady: boolean): Promise<Shot> {
   const problems: string[] = [];
+  const also: string[] = [];
   const press = (key: string, down: number): Promise<unknown> => ask(url, 'key', { name: key, down });
+  const flow = (ms: number): Promise<unknown> => ask(url, 'step', { ms }, 120_000);
+  const save = async (as: string): Promise<string> => {
+    mkdirSync(join(folder, SHOTS_FOLDER), { recursive: true });
+    writeFileSync(join(folder, SHOTS_FOLDER, `${as}.png`), Buffer.from(await (await call(url, 'shot')).arrayBuffer()));
+    return `${as}.png`;
+  };
   for (const action of actions) {
     const [, kind, value] = /^(\w+):([\s\S]+)$/.exec(action) ?? [];
     try {
-      if (kind === 'press') { await press(value, 1); await rest(60); await press(value, 0); }
+      if (kind === 'press') { await press(value, 1); await flow(50); await press(value, 0); }
       else if (kind === 'hold') {
         const [, key, time] = /^(.+?)=>(\d+)$/.exec(value) ?? [];
         if (!key) throw new Error(`조작 형식이 틀림: ${action}`);
-        await press(key, 1); await rest(Math.min(Number(time), 10_000)); await press(key, 0);
+        await press(key, 1); await flow(Math.min(Number(time), 10_000)); await press(key, 0);
       } else if (kind === 'down') await press(value, 1);
       else if (kind === 'up') await press(value, 0);
       else if (kind === 'point') {
         const [x, y] = value.split(',').map(Number);
         if (![x, y].every(Number.isFinite)) throw new Error(`조작 형식이 틀림: ${action}`);
-        for (const step of ['move', 'down', 'up']) { await ask(url, 'point', { x: x / 1280, y: y / 720, kind: step }); await rest(40); }
+        for (const part of ['move', 'down', 'up']) { await ask(url, 'point', { x: x / 1280, y: y / 720, kind: part }); await flow(40); }
       } else if (kind === 'run') await ask(url, 'exec', { line: value });
-      else if (kind === 'wait') await rest(Math.min(Number(value) || 0, 10_000));
-      else throw new Error(`모르는 조작: ${action}`);
+      else if (kind === 'wait') await flow(Math.min(Number(value) || 0, 30_000));
+      else if (kind === 'shot') {
+        if (!/^[\p{L}\p{N}_-]+$/u.test(value)) throw new Error('화면 이름은 글자, 숫자, -, _만 쓴다');
+        also.push(await save(`${name}-${value}`));
+      } else throw new Error(`모르는 조작: ${action}`);
     } catch (error) {
       if (!steady) throw error;
       problems.push(`${action}: ${(error as Error).message}`);
     }
   }
-  await rest(150);
-  const image = Buffer.from(await (await call(url, 'shot')).arrayBuffer());
-  const file = `${name}.png`;
-  mkdirSync(join(folder, SHOTS_FOLDER), { recursive: true });
-  writeFileSync(join(folder, SHOTS_FOLDER, file), image);
+  const file = await save(name);
   const { errors, map } = await ask(url, 'state');
-  return { file, errors: [...problems, ...errors], text: `(글자는 읽지 못한다. 그림을 열어 본다) 지금 맵: ${map}` };
+  return { file, errors: [...problems, ...errors], text: `(글자는 읽지 못한다. 그림을 열어 본다) 지금 맵: ${map}${also.length > 0 ? `\n도중에 찍은 것: ${also.map((one) => `${SHOTS_FOLDER}/${one}`).join(', ')}` : ''}` };
 }
 
 export const lastLines = (file: string, pick: RegExp, most = 8): string => (existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/).filter((line) => pick.test(line)).slice(-most).join('\n') : '');
