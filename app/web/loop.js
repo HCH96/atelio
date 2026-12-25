@@ -42,7 +42,9 @@ function Made({ game, task, said, name, open }) {
 }
 
 export function Loop({ game, state, open, replay, home }) {
-  const { tasks, loop, names } = state;
+  const { loop, names } = state;
+  // 다른 작업을 빼거나 다시 넣은 작업은 그 작업의 상태로만 보인다.
+  const tasks = state.tasks.filter(({ helper }) => !helper);
   const [all, setAll] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [tone, sign, title, line] = headline(loop, tasks, state.talks, state.feedback);
@@ -73,7 +75,7 @@ export function Loop({ game, state, open, replay, home }) {
     <div class=${`floor ${queued.length > 0 ? '' : 'alone'}`}><div class="benches">
       ${needs.map((task) => html`<article class="need" key=${task.id}><p><${Mark} status=${task.status} text=${task.line} /></p><h2><button type="button" onClick=${() => open(task.id)}>${task.title}</button></h2><${Needs} game=${game} task=${task} /></article>`)}
       ${running.map((task) => html`<${Now} key=${task.id} ...${more(task)} />`)}</div>
-      ${queued.length > 0 && html`<section class="next"><h2>다음 차례 ${queued.length}</h2><ol>${waits.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><b>${task.title}</b><small>${GRADES[task.grade]}${task.waits.length === 0 ? ' · 바로 시작할 수 있어요' : ''}</small></button></li>`)}</ol>${queued.length > waits.length && html`<${Button} small run=${() => setAll(true)}>${queued.length - waits.length}개 더 보기</${Button}>`}</section>`}</div>
+      ${queued.length > 0 && html`<section class="next"><h2>다음 차례 ${queued.length}</h2><ol>${waits.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><b>${task.title}</b><small>${GRADES[task.grade]}${task.waits.length === 0 ? ` · ${loop.running ? task.line.replace(/요$/, '요') : '바로 시작할 수 있어요'}` : ''}</small></button></li>`)}</ol>${queued.length > waits.length && html`<${Button} small run=${() => setAll(true)}>${queued.length - waits.length}개 더 보기</${Button}>`}</section>`}</div>
     ${done.length > 0 && html`<section class="shelf"><h2>게임에 들어간 것 ${pick('done').length}</h2><ul>${madeAll.map((task) => html`<${Made} key=${task.id} ...${more(task)} />`)}</ul>
       ${plainAll.length > 0 && html`<h3>화면에 바로 안 보이는 것</h3><ul class="plain">${plainAll.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><b>${task.title}</b><small>${names[task.feature]?.name ?? ''} · ${task.status === 'reverted' ? '되돌림' : ago(task.doneAt)}</small></button></li>`)}</ul>`}
       ${done.length > madeAll.length + plainAll.length && html`<${Button} small run=${() => setAllDone(true)}>${done.length - madeAll.length - plainAll.length}개 더 보기</${Button}>`}</section>`}

@@ -26,7 +26,7 @@ function Write({ game, name }) {
       ${game && html`<label class="fresh-game"><input type="checkbox" checked=${fresh} onChange=${(event) => setFresh(event.target.checked)} />이 게임 말고 새 게임으로</label>`}</div></section>`;
 }
 
-const Card = ({ to, picture, title, tag, at, text }) => html`<li><a href=${to}><span class="picture">${picture ? html`<img src=${picture} alt="" onError=${(event) => { event.target.hidden = true; }} />` : html`<q>${text}</q>`}</span><b>${title}</b><span>${tag} <small>${ago(at)}</small></span></a></li>`;
+const Card = ({ to, picture, title, tag, at, text }) => { const [bad, setBad] = useState(false); return html`<li><a href=${to}><span class="picture">${picture && !bad ? html`<img src=${picture} alt="" onError=${() => setBad(true)} />` : html`<q>${text}</q>`}</span><b>${title}</b><span>${tag} <small>${ago(at)}</small></span></a></li>`; };
 
 export function Ideas({ game, state, home }) {
   const [old, setOld] = useState(false);

@@ -59,7 +59,7 @@ export function Button({ run, kind = '', small, disabled, children, title }) {
 }
 
 /** 명세의 번호(F03 R13)를 사람이 읽는 이름으로 바꾼다. */
-export const named = (text, names = {}) => text.replace(/\s*\((?:F\d+\s*)?R\d+(?:[,~ ]+(?:F\d+\s*)?R\d+)*\)/g, '').replace(/\b(F\d{2,})(?:-\d+)?\b(?: ?R\d+)?/g, (whole, id) => (names[id] ? `「${names[id].name}」` : whole));
+export const named = (text, names = {}) => text.replace(/\s*\((?:F\d+\s*)?R\d+(?:[,~ ]+(?:F\d+\s*)?R\d+)*\)/g, '').replace(/\b(F\d{2,})(?:-\d+)?\b(?:의)?(?: ?R\d+(?:[~,] ?R\d+)*)?/g, (whole, id) => (names[id] ? `「${names[id].name}」` : whole));
 
 /** 엔터로 보내고, 줄을 바꾸려면 시프트와 엔터를 누른다. */
 export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep, empty }) {
@@ -78,7 +78,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
   };
   return html`<form class="say" onSubmit=${(event) => { event.preventDefault(); submit(); }}>
     <textarea ref=${box} rows=${rows} value=${text} placeholder=${placeholder} aria-label=${placeholder} onInput=${(event) => type(event.target.value)}
-      onKeyDown=${(event) => { event.stopPropagation(); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } }}></textarea>
+      onKeyDown=${(event) => { if (event.key !== 'Escape') event.stopPropagation(); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } }}></textarea>
     <button class=${`btn ${kind}`} aria-busy=${busy} disabled=${busy || disabled || (!empty && !text.trim())}>${label}</button>
     ${error && html`<p class="problem" role="alert">${error}</p>`}
   </form>`;

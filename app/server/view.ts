@@ -25,7 +25,7 @@ export interface TaskView {
   stages: Stage[];
   /** 먼저 끝나야 하는 작업 */
   waits: string[];
-  since?: number; doneAt?: number; revertedAt?: number; attempts: number;
+  since?: number; doneAt?: number; revertedAt?: number; helper?: boolean; attempts: number;
   shots: { name: string; before?: string; after: string }[];
 }
 
@@ -206,11 +206,32 @@ export function loopView(game: Game): LoopView {
   };
 }
 
+/** 다른 작업을 빼거나 다시 넣으려고 만든 작업. 만든 순서대로 */
+export function helpers(game: Game): [string, { target: string; way: 'out' | 'in' }][] {
+  const folder = join(game.root, '.workflow/feedback');
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder).filter((name) => name.endsWith('.json') && !name.endsWith('-tape.json')).sort()
+    .map((name) => readJson<{ task?: string; target?: string; way?: 'out' | 'in' }>(join(folder, name)))
+    .flatMap((item) => (item?.task && item.target && item.way ? [[item.task, { target: item.target, way: item.way }] as [string, { target: string; way: 'out' | 'in' }]] : []));
+}
+
 export function taskViews(game: Game): TaskView[] {
   const done = committed(game);
   const last = lastState(eventsOf(game));
   const alive = runningLoop(game.root) !== undefined;
-  return done.tasks.map((task) => taskView(game, task, done, last, alive));
+  const views = done.tasks.map((task) => taskView(game, task, done, last, alive));
+  // AI가 골라 뺀 작업은 되돌린 것으로 보이고, 빼고 다시 넣은 작업 자체는 목록에 따로 나오지 않는다.
+  const byId = new Map(views.map((view) => [view.id, view]));
+  for (const [id, { target, way }] of helpers(game)) {
+    const helper = byId.get(id);
+    const view = byId.get(target);
+    if (!helper || !view || !['done', 'reverted'].includes(helper.status)) continue;
+    helper.helper = true;
+    if (helper.status === 'reverted') continue;
+    if (way === 'out') Object.assign(view, { status: 'reverted', revertedAt: helper.doneAt, line: '되돌렸어요' });
+    else Object.assign(view, { status: 'done', doneAt: helper.doneAt, revertedAt: undefined, line: '다시 넣었어요' });
+  }
+  return views;
 }
 
 export const hasReadyWork = (game: Game): boolean => taskViews(game).some(({ status }) => status === 'queued' || status === 'running');
@@ -221,8 +242,7 @@ export function taskDetail(game: Game, id: string) {
   if (!task) return undefined;
   const record = new Store(game.root).load(id);
   const events = eventsOf(game).filter((event) => event.type !== 'run' && event.task === id);
-  const last = lastState(eventsOf(game));
-  const view = taskView(game, task, done, last, runningLoop(game.root) !== undefined);
+  const view = taskViews(game).find((item) => item.id === id)!;
   const merged = done.merged.get(id);
   return {
     ...view, scope: task.scope, conditions: conditionsWith(task.conditions, ['테스트', '유지', '코드', '화면']).split(/\n(?=- C\d+ )/).filter(Boolean).map((line) => {
