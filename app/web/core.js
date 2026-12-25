@@ -166,7 +166,7 @@ export function Sheet({ close, wide, title, children }) {
 function Pair({ game, name, before, after }) {
   const [whole, setWhole] = useState(false);
   const found = useDiff(before && flow(game, before), flow(game, after));
-  if (!before) return html`<figure class="pair"><div><figcaption>루프가 찍은 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
+  if (!before) return html`<figure class="pair"><div><figcaption>고친 뒤 찍은 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
   if (found?.same && !whole) return html`<p class="quiet">그림으로는 차이가 거의 없어요. 위의 <b>해 보기</b>로 직접 느껴 보세요. <button type="button" class="text-button" onClick=${() => setWhole(true)}>그래도 보기</button></p>`;
   const box = whole ? undefined : found?.box;
   return html`<figure class="pair">${[['고치기 전', before], ['고친 뒤', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} alt=${`${name} ${title}`} /></div>`)}</figure>
@@ -189,11 +189,11 @@ export function inOrder(tasks) {
 
 /** 키트가 쓰는 원인 이름을 풀어 쓴 말 */
 /** 끝날 때까지 얼마나 남았는지. 비슷한 작업이 걸린 시간으로 어림한다. */
-export function Left({ until }) {
+export function Left({ until, from }) {
   const [, tick] = useState(0);
   useEffect(() => { const timer = setInterval(() => tick((old) => old + 1), 5000); return () => clearInterval(timer); }, []);
   const left = (until - Date.now()) / 1000;
-  return html`<span class="quiet"> · ${left > 90 ? `약 ${Math.round(left / 60)}분 남았어요` : left > 20 ? '1분쯤 남았어요' : left > -60 ? '거의 다 됐어요' : '평소보다 오래 걸리고 있어요'}</span>`;
+  return html`<span class="quiet"> · ${left > 90 ? `약 ${Math.round(left / 60)}분 남았어요` : left > 20 ? '1분쯤 남았어요' : left > -20 ? '거의 다 됐어요' : `보통보다 오래 걸려요. 시작한 지 ${Math.max(1, Math.round((Date.now() - (from ?? until)) / 60000))}분`}</span>`;
 }
 /** 바뀌는 값. 색이면 견본을 함께 보여 준다. */
 export const Value = ({ text }) => { const color = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3})\b/i.exec(text)?.[0]; return html`${color && html`<i class="swatch" style=${{ background: color }} aria-hidden="true"></i>`}${text}`; };

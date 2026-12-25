@@ -74,6 +74,13 @@ function useTried(protos) {
   return [ready, () => setReady(undefined)];
 }
 
+/** 위쪽 목록에는 최근에 연 것 열 개만. 나머지는 모든 프로젝트에 있다. */
+function nearby({ games, projects }, now) {
+  const at = (id) => { const found = projects.findIndex((one) => one.id === id); return found < 0 ? projects.length : found; };
+  const sorted = games.toSorted((a, b) => at(a.id) - at(b.id));
+  return sorted.filter(({ id }, index) => index < 10 || id === now);
+}
+
 function Inbox({ game, state, close, open, tune }) {
   const { tasks, fixes, talks } = waitingFor(state);
   const left = tasks.length + fixes.length + talks.length;
@@ -89,6 +96,8 @@ function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
   const [task, setTask] = useState();
   const [replays, setReplays] = useState(0);
   const [past, setPast] = useState();
+  const [trying, setTrying] = useState(); // 해 보기로 켠 것과, 무엇을 하면 달라진 것이 보이는지
+  useEffect(() => { setTrying(undefined); }, [game]);
   const [trip, setTrip] = useState();
   const [wanted, setWanted] = useState(); // 다른 화면에서 막대로 맞추겠다고 한 것
   // 다른 화면을 보고 와도 하던 판이 그대로 있게, 한 번 켠 게임은 숨겨만 둔다.
@@ -107,10 +116,12 @@ function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
     const tape = item && await tapeOf(item);
     const next = tape && !tape.bent && { id: item.id, tape, ...await api(inGame(game, `feedback/${item.id}/back`), {}) };
     setTask(undefined);
-    if (state.engine.can.past) setPast({ id: one.id, title: one.title, on: false, bent: tape?.bent });
+    const check = (one.said ?? state.feedback.find(({ task }) => task === one.id))?.proposal?.check;
+    setTrying(!state.engine.can.past && check ? { title: one.title, check } : undefined);
+    if (state.engine.can.past) setPast({ id: one.id, title: one.title, check, on: false, bent: tape?.bent });
     replay(next || undefined);
   };
-  return html`${(played || page === 'play') && html`<div class="keep" key="play" hidden=${page !== 'play'}><${Play} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} past=${past} setPast=${setPast} trip=${trip} tryOut=${tryOut} tapeOf=${tapeOf} wanted=${wanted} setWanted=${setWanted} away=${page !== 'play'} /></div>`}${{
+  return html`${(played || page === 'play') && html`<div class="keep" key="play" hidden=${page !== 'play'}><${Play} game=${game} state=${state} open=${setTask} trying=${trying} stopTrying=${() => setTrying(undefined)} replays=${replays} replay=${replay} past=${past} setPast=${setPast} trip=${trip} tryOut=${tryOut} tapeOf=${tapeOf} wanted=${wanted} setWanted=${setWanted} away=${page !== 'play'} /></div>`}${{
     play: () => null, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} home=${home} />`,
     ideas: () => html`<${Ideas} game=${game} state=${state} home=${home} />`, plan: () => html`<${Plan} key=${id} game=${game} state=${state} id=${id} />`, proto: () => html`<${Proto} home=${home} id=${id} />`,
     features: () => html`<${Tree} game=${game} state=${state} id=${id} open=${setTask} />`, time: () => html`<${Time} key=${game} game=${game} />`, settings: () => html`<${Settings} key=${game} game=${game} />`,
@@ -136,7 +147,7 @@ function App() {
   const waiting = tasks.length + fixes.length + talks.length;
   const Page = { new: NewProject, open: OpenProject }[page];
   return html`<header class="app-bar"><a class="logo" href="#/" title="프로젝트 고르기">Atelio</a>
-      ${real && html`<select aria-label="게임" value=${game} onChange=${(event) => { if (event.target.value) go(event.target.value, known); else location.hash = '#/'; }}>${home.games.map((one) => html`<option value=${one.id}>${one.name}</option>`)}<option value="">모든 프로젝트…</option></select>
+      ${real && html`<select aria-label="게임" value=${game} onChange=${(event) => { if (event.target.value) go(event.target.value, known); else location.hash = '#/'; }}>${nearby(home, game).map((one) => html`<option value=${one.id}>${one.name}${home.games.some((other) => other.id !== one.id && other.name === one.name) ? ` (${one.id})` : ''}</option>`)}<option value="">모든 프로젝트…</option></select>
       <nav>${Object.entries(PAGES).map(([name, title]) => html`<a class=${name === (INSIDE[known] ?? known) ? 'on' : ''} aria-current=${name === (INSIDE[known] ?? known) ? 'page' : undefined} href=${link(game, name)}>${title}${name === 'loop' && real.running && html`<span class="mark run"><i>▶</i><span class="sr">도는 중</span></span>`}${name === 'ideas' && thinking && html`<span class="mark run"><i>▶</i><span class="sr">생각하는 중</span></span>`}</a>`)}</nav>`}
       ${waiting > 0 && html`<button type="button" class="inbox" onClick=${() => setInbox(true)}><i aria-hidden="true">?</i> 답할 것 ${waiting}</button>`}<${Usage} usage=${home.usage} />${real && html`<a class=${`gear ${known === 'settings' ? 'on' : ''}`} href=${link(game, 'settings')}>설정</a>`}</header>
     ${tried && html`<p class="news"><span class="mark done"><i>✓</i> 「${tried.title}」을 해 볼 수 있어요</span><a class="btn small main" href=${tried.to} onClick=${forgetTried}>해 보기</a><button type="button" class="btn small" onClick=${forgetTried}>나중에</button></p>`}

@@ -11,7 +11,7 @@ import { CAUSES, conditionsWith, readTasks, TaskError, testConditions, type Task
 import { describeTool } from './claude.ts';
 import { features, type FeatureDoc } from './docs.ts';
 import { git, readJson, readText } from './files.ts';
-import { configOf, type Game } from './games.ts';
+import { configOf, engineIdOf, type Game } from './games.ts';
 import { isQuitting, isQuittingAny, isStarting } from './loop.ts';
 
 /** running 도는 중, queued 차례 기다림, ask 답 필요, plan 승인 필요, stuck 막힘, done 끝남, reverted 되돌림 */
@@ -27,6 +27,8 @@ export interface TaskView {
   waits: string[];
   /** 이 게임에서 비슷한 작업이 걸린 시간으로 어림한 끝나는 때 */
   until?: number;
+  /** 처음 시작한 때 */
+  from?: number;
   since?: number; doneAt?: number; revertedAt?: number; helper?: boolean; attempts: number;
   shots: { name: string; before?: string; after: string }[];
 }
@@ -168,10 +170,10 @@ function firstState(events: WorkflowEvent[]): Map<string, number> {
   return found;
 }
 /** 최근에 끝난 비슷한 작업 다섯 개의 가운데 값 */
-function usualOf(done: Committed, started: Map<string, number>): (task: Task) => number {
+function usualOf(done: Committed, started: Map<string, number>, slow: number): (task: Task) => number {
   const took = new Map<string, number[]>();
   for (const task of done.tasks) { const [from, to] = [started.get(task.id), done.merged.get(task.id)?.at]; if (from && to && to > from) took.set(kindOf(task), [...took.get(kindOf(task)) ?? [], to - from]); }
-  return (task) => { const times = (took.get(kindOf(task)) ?? []).slice(-5).sort((a, b) => a - b); return times.length > 0 ? times[Math.floor(times.length / 2)] : USUAL[kindOf(task)] * 1000; };
+  return (task) => { const times = (took.get(kindOf(task)) ?? []).slice(-5).sort((a, b) => a - b); return times.length > 0 ? times[Math.floor(times.length / 2)] : USUAL[kindOf(task)] * slow * 1000; };
 }
 
 function taskView(game: Game, task: Task, done: Committed, last: ReturnType<typeof lastState>, alive: boolean): TaskView {
@@ -187,7 +189,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   const line = {
     running: DOING[state?.step ?? 'implement'] ?? '일하는 중',
     queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive && isStarting(game) ? '곧 시작해요' : !alive ? (record.prepared ? '멈춰 있어요. 이어서 만들기를 누르면 계속해요' : '이어서 만들기를 누르면 시작해요')
-      : state?.state === 'merge-wait' ? '다 됐고, 합칠 차례를 기다려요' : state?.reason?.includes('기다림') ? '같은 파일을 고치는 작업이 끝나길 기다려요' : '차례를 기다려요',
+      : state?.state === 'merge-wait' ? '다 됐어요. 앞의 것이 들어가면 이어서 넣어요' : state?.reason?.includes('기다림') ? '같은 파일을 고치는 작업이 끝나길 기다려요' : '차례를 기다려요',
     ask: '정해 주실 것이 있어요', plan: '계획을 보고 승인해 주세요', stuck: record.questions.some(({ aiError, answer }) => aiError && !answer) ? 'AI가 오류로 멈췄어요' : '여러 번 해 봤지만 되지 않았어요',
     done: '게임에 들어갔어요', reverted: '되돌렸어요',
   }[status];
@@ -238,8 +240,8 @@ export function taskViews(game: Game): TaskView[] {
   const last = lastState(eventsOf(game));
   const alive = runningLoop(game.root) !== undefined;
   const started = firstState(eventsOf(game));
-  const usual = usualOf(done, started);
-  const views = done.tasks.map((task) => { const view = taskView(game, task, done, last, alive); const from = started.get(task.id); return view.status === 'running' && from ? { ...view, until: from + usual(task) } : view; });
+  const usual = usualOf(done, started, engineIdOf(game) === 'web' ? 1 : 2); // 엔진 게임은 AI가 고치며 빌드도 해 봐서 오래 걸린다.
+  const views = done.tasks.map((task) => { const view = taskView(game, task, done, last, alive); const from = started.get(task.id); return view.status === 'running' && from ? { ...view, from, until: from + usual(task) } : view; });
   // AI가 골라 뺀 작업은 되돌린 것으로 보이고, 빼고 다시 넣은 작업 자체는 목록에 따로 나오지 않는다.
   const byId = new Map(views.map((view) => [view.id, view]));
   for (const [id, { target, way }] of helpers(game)) {
@@ -322,6 +324,8 @@ export function timeView(game: Game): { report: Report; slices: ReturnType<typeo
   const titles: Record<string, string> = {};
   for (const event of events) if (event.type === 'task') titles[event.task] = event.title;
   const names = Object.fromEntries(features(game).map(({ id, name }) => [id, name]));
+  for (const [id, name] of Object.entries(names)) titles[id] ??= `기획: ${name}`;
+  titles.F00 ??= '게임의 숫자와 기능 읽기';
   return { report: analyze(events), slices: timeline(events), titles, names };
 }
 

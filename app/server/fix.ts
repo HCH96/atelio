@@ -29,6 +29,8 @@ export interface Proposal {
   spec: string;
   others: string[];
   question: string;
+  /** 다 고친 뒤 달라진 것을 보려면 게임에서 무엇을 하면 되는지 */
+  check?: string;
   /** 플레이하며 직접 맞춰 볼 수 있는 숫자 */
   knobs?: Knob[];
 }
@@ -78,7 +80,7 @@ export interface Feedback {
 const SCHEMA = object({
   kind: { type: 'string', enum: ['fix', 'feature', 'question'] }, understood: textType, cause: { type: 'string', enum: ['모호한 명세', '구현 실수', '테스트가 못 잡음', '처음에 생각하지 못함', '실제 환경 문제'] },
   why: textType, guess: { type: 'boolean' }, changes: listOf(object({ what: textType, before: textType, after: textType })), feature: textType, featureName: textType, category: textType,
-  task: object(TASK_FIELDS), spec: textType, others: listOf(textType), question: textType,
+  task: object(TASK_FIELDS), spec: textType, others: listOf(textType), question: textType, check: textType,
   knobs: listOf(object({ name: textType, unit: textType, file: textType, code: textType, now: { type: 'number' }, next: { type: 'number' }, min: { type: 'number' }, max: { type: 'number' }, step: { type: 'number' } })),
 });
 
@@ -128,6 +130,7 @@ ${SPEC_RULES()}
 말투는 코드를 모르는 사람도 바로 알 수 있는 짧은 한국어로 한다. \`task\` 말고는 파일 이름과 함수 이름을 쓰지 않는다.
 - \`kind\`: 고칠 것이면 fix. 지금 게임에 없는 큰 것을 새로 만들어 달라는 말이면 feature. 무엇을 말하는지 도저히 알 수 없을 때만 question이고, 이때 \`question\`에 물을 것을 적는다. fix와 feature는 \`question\`을 비운다.
 - \`understood\`: 무엇이 문제인지 한 문장
+- \`check\`: 다 고친 뒤 달라진 것을 보려면 게임에서 무엇을 하면 되는지 한 문장. 할 일을 먼저, 보일 것을 뒤에 적는다. 예: 빛을 하나 주워 보세요. 그 자리에서 노란 +1이 떠올라요
 - \`why\`: 왜 그런지 두 문장까지
 - \`changes\`: 플레이어가 느끼는 것이 무엇에서 무엇으로 바뀌는지. 숫자가 있으면 숫자로, 색이면 진한 빨간색 (#8B0000)처럼 색 값을 함께. 3개까지
 - \`feature\`: 위 목록의 기능 번호. 맞는 것이 없으면 비우고 \`featureName\`과 \`category\`를 적는다. 있으면 둘은 비운다
@@ -263,7 +266,7 @@ function exactProposal(game: Game, moved: Exact[]): Proposal | undefined {
   const title = moved.length === 1 ? `${first.name} ${first.now} → ${first.value}${first.unit}` : `${first.name} 등 숫자 ${moved.length}개를 맞춘 값으로`;
   return {
     kind: 'fix', understood: '게임을 하면서 직접 맞춘 값이에요.', cause: '처음에 생각하지 못함', why: '값을 직접 골랐으므로 원인을 찾지 않고 그대로 넣어요.', guess: false,
-    changes: moved.map(({ name, unit, now, value }) => ({ what: name, before: `${now}${unit}`, after: `${value}${unit}` })), feature, featureName: '', category: '', spec: [...written.values()].join('\n'), others: [], question: '', knobs: [],
+    changes: moved.map(({ name, unit, now, value }) => ({ what: name, before: `${now}${unit}`, after: `${value}${unit}` })), feature, featureName: '', category: '', spec: [...written.values()].join('\n'), others: [], question: '', check: '', knobs: [],
     task: {
       title, grade: '가벼움', gradeReason: '사람이 게임을 하면서 값을 직접 정했다', files, plan: '', testChanges: [],
       scope: [...moved.map(({ name, file, code, now, value }) => `${file}의 \`${code}\`에서 ${name} 값을 ${now}에서 ${value}로 바꾼다`), '사람이 맞춘 값이므로 다른 값으로 바꾸지 않고, 다른 숫자와 동작은 그대로 둔다'],

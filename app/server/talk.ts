@@ -134,7 +134,7 @@ ${TASK_RULES()}
 - P1 연달아 눌렀을 때 답답하지 않다.
 \`\`\`
 - \`draft.tasks\`: \`id\`는 F01-01 형식. 범위에는 하지 않을 일도 적는다
-- \`draft.decided\`: 내가 묻지 않고 정한 것과 \`(임시)\` 값. 하나에 한 문장. 앞의 다섯 개만 바로 보이므로, 플레이 느낌이 많이 달라지는 것부터 쓴다. \`draft.leftOut\`: 뺀 것과 이유. \`draft.playCheck\`: 다 되면 플레이하며 볼 것 3개까지`;
+- \`draft.decided\`: 내가 묻지 않고 정한 것과 \`(임시)\` 값. 하나에 한 문장. 앞의 다섯 개만 바로 보이므로, 플레이 느낌이 많이 달라지는 것부터 쓴다. \`draft.leftOut\`: 뺀 것과 이유. \`draft.playCheck\`: 다 되면 플레이하며 볼 것 3개까지. 하나마다 무엇을 하면 볼 수 있는지 먼저 시키고, 그다음에 어떤지 묻는다. 예: 그림자에 한 번 닿은 뒤 빛을 10개 모아 보세요. 목숨이 돌아올 때 반가운가요?`;
 }
 
 export function draftFiles(game: Game, item: Talk): Record<string, string> {
@@ -285,10 +285,10 @@ export function retryTalk(game: Game, id: string): void {
 }
 
 /** 다 만들어졌는데 아직 해 보지 않은 것. 새 기능이 바란 대로인지 확인하는 목록이다. */
-export function toTry(game: Game, tasks: { id: string; status: string }[]): { id: string; name: string; items: { text: string; state: 'good' | 'said' | null }[] }[] {
+export function toTry(game: Game, tasks: { id: string; status: string }[]): { id: string; name: string; tasks: string[]; items: { text: string; state: 'good' | 'said' | null }[] }[] {
   const states = new Map(tasks.map(({ id, status }) => [id, status]));
   return talks(game).filter(({ status, tasks: made = [], draft, tried = [] }) => status === 'approved' && draft && made.length > 0 && draft.playCheck.some((_, index) => !tried[index]) && made.every((id) => states.get(id) === 'done'))
-    .map(({ id, feature, draft, tried = [] }) => ({ id, name: (draft!.features.find((one) => one.id === feature) ?? draft!.features[0]).name, items: draft!.playCheck.map((text, index) => ({ text, state: tried[index] ?? null })) }));
+    .map(({ id, feature, draft, tasks: made = [], tried = [] }) => ({ id, tasks: made, name: (draft!.features.find((one) => one.id === feature) ?? draft!.features[0]).name, items: draft!.playCheck.map((text, index) => ({ text, state: tried[index] ?? null })) }));
 }
 /** index가 없으면 남은 것을 모두 본 것으로 한다. */
 export function tryDone(game: Game, id: string, index: number | undefined, state: 'good' | 'said'): void {
