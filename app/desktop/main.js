@@ -2,7 +2,7 @@
 // 서버는 터미널 창 없이 자식으로 켜고 앱과 함께 끝낸다. 루프는 키트가 따로 떼어 켜므로 앱을 닫아도 계속 돈다.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron';
 
 /** exe가 어디 있든, 위로 올라가며 서버가 있는 폴더를 찾는다. */
@@ -27,7 +27,7 @@ function toastOf(argv) {
   const at = argv.indexOf('--toast');
   if (at < 0) return undefined;
   const [, title = '', body = '', folder = ''] = argv.slice(at + 1);
-  return { title, body, to: folder ? `#/${encodeURIComponent(basename(folder))}/loop` : '' };
+  return { title, body, folder };
 }
 
 let window;
@@ -65,6 +65,14 @@ function startServer(port = Number(process.env.ATELIO_PORT ?? 4700)) {
       }
     });
   });
+}
+
+/** 알림을 보낸 게임의 '만드는 중' 화면. 폴더 이름과 게임 번호는 다를 수 있어 서버에 묻는다. */
+async function placeOf(folder) {
+  const { projects } = await fetch(`${address}api/home`).then((answer) => answer.json());
+  const same = (one) => resolve(one).toLowerCase() === resolve(folder).toLowerCase();
+  const game = projects.find(({ root }) => root && same(root));
+  return game ? `#/${encodeURIComponent(game.id)}/loop` : '';
 }
 
 function open(to = '') {
@@ -105,11 +113,11 @@ function open(to = '') {
   });
 }
 
-function toast({ title, body, to }) {
+function toast({ title, body, to, folder }) {
   if (window?.isFocused()) return; // 보고 있으면 화면에 이미 나온다.
   const note = new Notification({ title, body, icon: icon() });
   shown.add(note);
-  note.on('click', () => { shown.delete(note); open(to); });
+  note.on('click', async () => { shown.delete(note); open(to ?? (folder ? await placeOf(folder).catch(() => '') : '')); });
   note.on('close', () => shown.delete(note));
   note.show();
 }

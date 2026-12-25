@@ -108,7 +108,7 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
     resume();
   }
 
-  return html`<div class="stage"><div class="frame"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div>
+  return html`<div class="stage"><div class=${`frame ${look ? 'past' : ''}`}>${look && html`<b class="paused">고치기 전 게임이에요</b>`}<div class="peg" aria-hidden="true"><i></i><i></i><i></i></div>
       <iframe ref=${frame} key=${`${url} ${version}`} src=${url} title="게임" allow="autoplay; gamepad; fullscreen"></iframe>
       ${shot && html`<div class="shot-layer"><b class="paused">■ 멈춤. 색연필로 그리세요</b><img src=${shot.image} alt="멈춘 화면" />
         <svg ref=${canvas} viewBox=${`0 0 ${shot.w} ${shot.h}`} preserveAspectRatio="none" onPointerDown=${down} onPointerMove=${move} onPointerUp=${() => { drawing.current = false; }}>
@@ -119,18 +119,22 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
     <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. 이상한 곳에 동그라미를 그려 보세요. Esc를 누르면 이어서 해요</span>` : !look && html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
 }
 
+/** 바뀌지 않는다고 적은 줄은 뺀다. */
+const changed = ({ changes }) => { const real = changes.filter(({ before, after }) => before !== after && !/^(?:그대로|바뀌지 않|변화 없)/.test(after)); return real.length > 0 ? real : changes; };
 const decimals = (step) => (String(step).split('.')[1] ?? '').length;
 
 /** 게임을 하면서 막대로 값을 맞춘다. 맞춘 값이 그대로 수정 작업이 된다. */
 function Tune({ game, item, values, change, end, replay, applied }) {
   const { knobs } = item.proposal;
+  const rest = changed(item.proposal).filter(({ before }) => !knobs.some(({ now }) => before.replaceAll(',', '').includes(String(now))));
   const set = (index, value) => change(values.map((old, at) => (at === index ? Number(value.toFixed(decimals(knobs[index].step))) : old)));
   const keep = () => { api(inGame(game, 'tune'), { values }); document.querySelector('.frame iframe')?.focus(); };
   const missing = applied && applied.length < knobs.length;
   return html`<div class="tune"><h3>게임을 하면서 맞춰 보세요</h3>
     ${knobs.map(({ name, unit, now, next, min, max, step }, index) => html`<div class="knob" key=${index}><label for=${`knob-${index}`}>${name}</label><output>${values[index]}${unit}</output>
       <input id=${`knob-${index}`} type="range" min=${min} max=${max} step=${step} value=${values[index]} onInput=${(event) => set(index, Number(event.target.value))} onChange=${keep} />
-      <p><button type="button" class=${values[index] === now ? 'on' : ''} onClick=${() => { set(index, now); keep(); }}>지금 ${now}${unit}</button><button type="button" class=${values[index] === next ? 'on' : ''} onClick=${() => { set(index, next); keep(); }}>AI 추천 ${next}${unit}</button></p></div>`)}
+      <p class="ticks">${[[now, '지금'], [next, 'AI 추천']].map(([value, word], at) => html`<button type="button" class=${`${values[index] === value ? 'on' : ''} ${at ? 'low' : ''}`} style=${{ '--at': (value - min) / (max - min) }} onClick=${() => { set(index, value); keep(); }}>${word} ${value}${unit}</button>`)}</p></div>`)}
+    ${rest.length > 0 && changed(item.proposal).length > knobs.length && html`<p class="quiet">나머지는 AI가 정한 대로 고쳐요: ${rest.map(({ what, after }) => `${what} ${after}`).join(', ')}</p>`}
     <p class="quiet">${missing ? '이 값은 여기서 바로 바꿔 볼 수 없어요. AI 추천대로 고쳐 주세요.' : html`바로 안 달라지면 <button type="button" class="link" onClick=${async () => { await api(inGame(game, 'tune'), { values }); replay(); }}>처음부터 다시 켜기</button>`}</p>
     <div class="row-buttons"><${Button} kind="main" small run=${async () => { await api(inGame(game, `feedback/${item.id}/settle`), { values }); end(); }}>이 값으로 고치기</${Button}><button type="button" class="btn small" onClick=${end}>그만 맞추기</button></div></div>`;
 }
@@ -146,14 +150,15 @@ export function Slip({ game, item, task, open, replay, tuning }) {
     ${item.status === 'thinking' && html`<p><span class="mark run"><i>▶</i> ${item.auto ? '맞춘 값으로 고칠 준비를 하는 중' : '원인을 찾는 중'}</span> <span class="quiet">${item.auto ? '' : item.progress}</span></p>`}
     ${item.status === 'failed' && html`<p class=${`mark ${item.retryAt ? 'wait' : 'stuck'}`}><i>${item.retryAt ? '·' : '■'}</i> ${item.error}${item.retryAt ? ` (${new Date(item.retryAt).toLocaleTimeString('ko', { hour: '2-digit', minute: '2-digit' })}쯤)` : ''}</p>
       <div class="row-buttons"><${Button} small run=${() => api(`${path}/retry`, {})}>${item.retryAt ? '지금 다시 하기' : '다시 하기'}</${Button}><${Button} small run=${() => api(`${path}/drop`, {})}>지우기</${Button}></div>`}
-    ${item.status === 'ready' && html`<p>${proposal.understood}</p>
-      ${proposal.kind === 'question' ? html`<p class="mark ask"><i>?</i> ${proposal.question}</p>` : proposal.kind === 'feature' ? html`<p>고칠 것보다는 새 기능에 가까워요.</p>` : html`
-        <table class="change">${proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td>${before}</td><td aria-hidden="true">→</td><td><b>${after}</b></td></tr>`)}</table>
-        <details><summary>${causeText(proposal.cause)} · ${GRADES[proposal.task.grade]}${proposal.guess ? ' · 짐작한 값' : ''}</summary><p>${proposal.why}</p><p class="quiet">${GRADES[proposal.task.grade]}인 까닭: ${proposal.task.gradeReason}</p>${proposal.others.length > 0 && html`<p>보다가 찾은 다른 문제</p><ul>${proposal.others.map((line) => html`<li>${line}</li>`)}</ul>`}</details>`}
-      ${more || proposal.kind === 'question' ? html`<${Say} kind="" rows=${1} focus=${more} placeholder=${proposal.kind === 'question' ? '답하기' : '다르게 고치고 싶은 점'} label="보내기" send=${(text) => api(`${path}/say`, { text }).then(() => setMore(false))} />` : ''}
-      <div class="row-buttons">${proposal.kind === 'fix' && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: [item.id] })}>이대로 고치기</${Button}>${knobs.length > 0 && html`<${Button} small run=${() => tuning.start(item)}>직접 맞춰 보기</${Button}>`}`}
-        ${proposal.kind === 'feature' && html`<${Button} kind="main" small run=${async () => { const { id } = await api(inGame(game, 'talk'), { text: [item.text, ...item.said].join('\n') }); await api(`${path}/drop`, {}); location.hash = `#/${encodeURIComponent(game)}/plan/${id}`; }}>기획하러 가기</${Button}>`}
-        ${!more && proposal.kind !== 'question' && html`<${Button} small run=${() => setMore(true)}>다르게</${Button}>`}<${Button} small run=${() => api(`${path}/drop`, {})}>안 고치기</${Button}></div>`}
+    ${item.status === 'ready' && proposal.kind === 'fix' && html`<table class="change">${changed(proposal).map(({ what, before, after }) => html`<tr><th>${what}</th><td>${before}</td><td aria-hidden="true">→</td><td><b>${after}</b></td></tr>`)}</table>
+      <div class="choose"><${Button} kind="main" run=${() => api(inGame(game, 'feedback/approve'), { ids: [item.id] })}>이대로 고치기</${Button}>${knobs.length > 0 && html`<${Button} run=${() => tuning.start(item)}>게임하면서 직접 맞추기</${Button}>`}</div>
+      <div class="links"><button type="button" class="link" onClick=${() => setMore(!more)}>다른 방법 말하기</button><button type="button" class="link" onClick=${() => api(`${path}/drop`, {})}>안 고치기</button></div>
+      ${more && html`<${Say} kind="" rows=${1} focus placeholder="어떻게 고치면 좋을지" label="보내기" send=${(text) => api(`${path}/say`, { text }).then(() => setMore(false))} />`}
+      <details><summary>왜 이렇게 고치나요?</summary><p>${proposal.understood} ${proposal.why}</p>${proposal.guess && html`<p>값은 AI가 짐작한 것이라 해 보고 다시 말해도 돼요.</p>`}<p class="quiet">원인: ${causeText(proposal.cause)}<br />${GRADES[proposal.task.grade]} 작업: ${proposal.task.gradeReason}</p>${proposal.others.length > 0 && html`<p>보다가 찾은 다른 문제</p><ul>${proposal.others.map((line) => html`<li>${line}</li>`)}</ul>`}</details>`}
+    ${item.status === 'ready' && proposal.kind !== 'fix' && html`<p>${proposal.understood}</p>
+      ${proposal.kind === 'question' ? html`<p class="mark ask"><i>?</i> ${proposal.question}</p><${Say} kind="" rows=${1} placeholder="답하기" label="보내기" send=${(text) => api(`${path}/say`, { text })} />`
+        : html`<p>고칠 것보다는 새 기능에 가까워요.</p><div class="choose"><${Button} kind="main" run=${async () => { const { id } = await api(inGame(game, 'talk'), { text: [item.text, ...item.said].join('\n') }); await api(`${path}/drop`, {}); location.hash = `#/${encodeURIComponent(game)}/plan/${id}`; }}>기획하러 가기</${Button}></div>`}
+      <div class="links"><button type="button" class="link" onClick=${() => api(`${path}/drop`, {})}>${proposal.kind === 'question' ? '그만두기' : '안 하기'}</button></div>`}
     ${item.status === 'approved' && task && html`<${Stages} stages=${task.stages} names=${false} /><p><${Mark} status=${task.status} text=${task.line} /></p>
       ${task.status === 'done' && task.shots.some(({ before }) => before) && html`<button type="button" class="pair small" onClick=${() => open(task.id)} aria-label="고치기 전과 뒤 크게 보기">${[['전', 'before'], ['후', 'after']].map(([name, key]) => html`<span><img src=${flow(game, task.shots.find(({ before }) => before)[key])} alt="" />${name}</span>`)}</button>`}
       <div class="row-buttons">${task.status === 'done' && html`<${Button} small run=${replay}>다시 해 보기</${Button}>`}<${Button} small run=${() => open(task.id)}>${{ ask: '답하기', plan: '계획 보기', stuck: '왜 막혔는지 보기', done: '바뀐 것과 되돌리기' }[task.status] ?? '자세히'}</${Button}></div>`}
@@ -186,7 +191,7 @@ export function Play({ game, state, open, replays, replay, past, setPast }) {
   useEffect(() => () => { api(inGame(game, 'tune'), {}).catch(() => {}); }, [game]);
   const loaded = () => { if (tune) setTimeout(() => fetch(`/api/${inGame(game, 'tune')}`).then((answer) => answer.json()).then(({ applied: found }) => setApplied(found ?? [])), 400); };
   const leave = () => { setPast(undefined); api(inGame(game, 'past/stop'), {}).catch(() => {}); };
-  const flip = past && html`<span class="flip" role="group" aria-label="견줄 게임">${[[true, '고치기 전'], [false, '지금']].map(([on, name]) => html`<button type="button" class=${past.on === on ? 'on' : ''} aria-pressed=${past.on === on} onClick=${() => setPast({ ...past, on })}>${name}</button>`)}</span><span class="flip-name">${past.title}</span><${Button} small run=${leave}>그만 견주기</${Button}>`;
+  const flip = past && html`<span class="flip" role="group" aria-label="비교할 게임">${[[true, '고치기 전'], [false, '지금']].map(([on, name]) => html`<button type="button" class=${past.on === on ? 'on' : ''} aria-pressed=${past.on === on} onClick=${() => setPast({ ...past, on })}>${name}</button>`)}</span><span class="flip-name">${past.title}</span><${Button} small run=${leave}>비교 끝내기</${Button}>`;
   const slips = (items) => html`<ul class="fixes">${items.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} task=${byId.get(item.task)} open=${open} replay=${replay} tuning=${tuning} />`)}</ul>`;
   return html`<div class="play"><section class="desk">
       ${url ? html`<${Stage} url=${past?.on ? past.url : url} look=${Boolean(past?.on)} version=${replays} values=${tune?.values} loaded=${loaded} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="보내기" send=${(body) => api(inGame(game, 'feedback'), body)} cover=${past?.on ? undefined : (image) => keepCover(game, image)}
@@ -194,7 +199,7 @@ export function Play({ game, state, open, replays, replay, past, setPast }) {
         : html`<div class="stage"><div class="frame off"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div><div class="start"><h1>${state.name}</h1>${problem ? html`<p class="mark stuck long" role="alert"><i>■</i> ${problem}</p><${Button} kind="main" run=${start}>다시 켜기</${Button}>` : html`<p class="mark run"><i>▶</i> 게임을 켜는 중</p>`}</div></div></div>`}
     </section>
     <aside class="paper"><${Setup} game=${game} setup=${state.setup} />
-      ${mine.length > 0 && html`<header><h2>내가 볼 것 ${mine.length}</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>${slips(mine)}`}
+      ${mine.length > 0 && html`<header><h2>답할 것 ${mine.length}</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>${slips(mine)}`}
       ${working.length > 0 && html`<header><h2>고치는 중 ${working.length}</h2></header>${slips(working)}`}
       ${mine.length + working.length === 0 && html`<div class="empty tip-slip"><p class="slip">이상하거나 아쉬우면 <b>F2</b>를 누르고 한마디 적으세요.<br />원인과 고칠 방법이 여기에 나와요.</p></div>`}
       ${ended.length > 0 && html`<header><h2>고친 것 ${ended.length}</h2></header><ul class="ended">${old.map((item) => { const task = byId.get(item.task); return html`<li key=${item.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status=${task.status} text=${task.title} /><small>${ago(task.doneAt ?? item.at)}</small></button></li>`; })}</ul>`}

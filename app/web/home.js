@@ -5,11 +5,11 @@ import { ago, api, Button, go, html, inGame, link, useData } from './core.js';
 const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?${cover}`;
 /** 위치는 끝의 두 칸만 보여 주고, 올려 두면 전체가 나온다. */
 const where = (root) => { const parts = root.split(/[\\/]/); return parts.length > 4 ? `… \\ ${parts.slice(-3, -1).join(' \\ ')}` : root; };
-const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><i>■</i> 설정을 읽지 못함</span>` : game.needs > 0 ? html`<span class="mark ask"><i>?</i> 답할 것 ${game.needs}개</span>` : game.running ? html`<span class="mark run"><i>▶</i> 만드는 중</span>` : game.left > 0 ? html`<span class="mark wait"><i>·</i> 할 일 ${game.left}개</span>` : '');
+const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><i>■</i> 설정을 읽지 못함</span>` : game.needs > 0 ? html`<span class="mark ask"><i>?</i> 답할 것 ${game.needs}개</span>` : game.running ? html`<span class="mark run"><i>▶</i> 만드는 중</span>` : game.left > 0 ? html`<small>할 일 ${game.left}개</small>` : '');
 
-const Project = ({ item, game, big }) => (item.found ? html`<a title=${item.root} class=${`project ${big ? 'big' : ''}`} href=${link(item.id, 'play')}>
+const Project = ({ item, game, big, twin }) => (item.found ? html`<a title=${item.root} class=${`project ${big ? 'big' : ''}`} href=${link(item.id, 'play')}>
     <span class="cover">${item.cover ? html`<img src=${flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
-    <span class="about"><b>${item.name}</b><${State} game=${game} />${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}${big && html`<small title=${item.root}>${where(item.root)}</small><span class="btn main big">이어서 하기</span>`}</span></a>`
+    <span class="about"><b>${item.name}</b><${State} game=${game} />${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}${twin && !big && html`<small>${item.root.split(/[\\/]/).at(-1)} 폴더</small>`}${big && html`<small title=${item.root}>${where(item.root)}</small><span class="btn main big">이어서 하기</span>`}</span></a>`
   : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><i>■</i> 폴더를 찾을 수 없어요</span><small>${item.root}</small><${Button} small run=${() => api('projects/forget', { id: item.id })}>목록에서 빼기</${Button}></span></div>`);
 
 /** 게임이 하나도 없을 때. 그림을 누르면 기본값으로 바로 만들고 플레이한다. */
@@ -40,7 +40,7 @@ export function Home({ home }) {
   return html`<div class="home"><nav class="paper" aria-label="시작">
       <a class="btn" href=${link('-', 'new')}>새 프로젝트</a><a class="btn" href=${link('-', 'open')}>기존 게임 열기</a>
       <a class="btn" href=${link('-', 'ideas')}>아이디어만 먼저 해 보기</a><p class="quiet">떠오른 것을 HTML 하나로 바로 만들어 해 보고, 재미있으면 그때 프로젝트로 만들어요.</p></nav>
-    <section><h1>최근 프로젝트</h1><div class="projects"><${Project} item=${first} game=${games.get(first.id)} big />${rest.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} />`)}</div></section></div>`;
+    <section><h1>최근 프로젝트</h1><div class="projects"><${Project} item=${first} game=${games.get(first.id)} big />${rest.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} twin=${home.projects.some((one) => one !== item && one.name === item.name)} />`)}</div></section></div>`;
 }
 
 // ---- 자세히: 새 프로젝트와 프로젝트 설정이 함께 쓴다 ----

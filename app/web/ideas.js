@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from './vendor/preact.js';
 import { ago, api, Button, go, html, inGame, link } from './core.js';
 
-const PROTO = { thinking: ['▶', '만드는 중', 'run'], ready: ['✓', '해 볼 수 있어요', 'done'], failed: ['■', '멈췄어요', 'stuck'], dropped: ['·', '버렸어요', 'wait'], real: ['✓', '진짜로 만들었어요', 'done'] };
+const PROTO = { thinking: ['▶', '만드는 중', 'run'], ready: ['✓', '해 볼 수 있어요', 'done'], failed: ['■', '멈췄어요', 'stuck'], dropped: ['·', '버렸어요', 'wait'], real: ['✓', '게임으로 넘겼어요', 'done'] };
 const TALK = { thinking: ['▶', '기획하는 중', 'run'], asking: ['?', '정할 것이 있어요', 'ask'], ready: ['?', '승인해 주세요', 'ask'], approved: ['✓', '승인했어요', 'done'], failed: ['■', '멈췄어요', 'stuck'] };
 const tagOf = (table) => ({ status }) => { const [sign, name, tone] = table[status]; return html`<span class=${`mark ${tone}`}><i aria-hidden="true">${sign}</i> ${name}</span>`; };
 export const ProtoTag = tagOf(PROTO);

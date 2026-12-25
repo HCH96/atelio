@@ -43,7 +43,7 @@ export function TaskSheet({ game, id, close, replay, compare }) {
     ${!['done', 'reverted'].includes(task.status) && html`<${Stages} stages=${task.stages} />`}
     ${task.status === 'done' && html`<section class="row-buttons">
       ${replay && html`<${Button} kind="main" run=${() => { close(); replay(); }}>다시 해 보기</${Button}>`}
-      ${compare && html`<${Button} run=${() => compare(task)}>고치기 전 게임 해 보기</${Button}>`}
+      ${compare && html`<${Button} run=${() => compare(task)}>고치기 전과 비교해 보기</${Button}>`}
       ${asking ? html`<${Say} kind="" rows=${1} focus placeholder="되돌리는 까닭" label="이 작업만 되돌리기" send=${async (reason) => { await api(`${inGame(game, `task/${id}`)}/revert`, { reason }); setAsking(false); }} />` : html`<${Button} run=${() => setAsking(true)}>되돌리기</${Button}>`}</section>`}
     ${needs && html`<section><${Needs} game=${game} task=${task} /></section>`}
     ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} /></section>`}
