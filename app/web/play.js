@@ -18,9 +18,10 @@ async function keepCover(game, image) {
   await api(inGame(game, 'cover'), { image: paper.toDataURL('image/png') });
 }
 
-/** 방금 전 4초를 그림 한 장에 차례로 늘어놓는다. 움직임을 AI가 볼 수 있게 한다. */
-async function strip(film) {
-  const picked = film.filter((_, index) => (film.length - 1 - index) % 2 === 0);
+/** 고른 순간의 앞뒤 4초쯤을 반 초마다 골라 그림 한 장에 차례로 늘어놓는다. 움직임을 AI가 볼 수 있게 한다. */
+async function strip(film, ago = 0) {
+  const picked = [];
+  for (const one of film.toReversed()) if (one.ago < ago + 3.4 && one.ago > ago - 1.2 && (picked.length === 0 || one.ago - picked[0].ago > 0.45)) picked.unshift(one);
   const pictures = await Promise.all(picked.map(async ({ image }) => { const picture = new Image(); picture.src = image; await picture.decode(); return picture; }));
   const width = 480;
   const height = Math.round((width * pictures[0].height) / pictures[0].width);
@@ -79,7 +80,8 @@ export function Stage({ seats: Seat, game, opening, url, version, send, sendLabe
   tour.current = trip;
 
   const resume = () => { setHeld(false); watch(); setShot(undefined); setLines([]); seat.current?.thaw(); };
-  /** 게임이 보이는 자리를 앱 창에 알려, 방금 전 4초를 담아 두게 한다. */
+  const rewindTo = (at) => { const one = shot.film[at]; setShot({ ...shot, at, image: one?.image ?? shot.now, ago: one?.ago }); };
+  /** 게임이 보이는 자리를 앱 창에 알려, 방금 전 8초를 담아 두게 한다. */
   const watch = () => { if (!look && !away) seat.current?.watch(true); };
   useEffect(() => { watch(); window.addEventListener('resize', watch); return () => { window.removeEventListener('resize', watch); seat.current?.watch(false); }; }, [url, version, look, away]);
   useEffect(() => { if (away) seat.current?.freeze(); else if (!canvas.current && !holding.current) seat.current?.thaw(); }, [away]);
@@ -98,7 +100,7 @@ export function Stage({ seats: Seat, game, opening, url, version, send, sendLabe
     const answer = seat.current.freeze(Boolean(tapes));
     seat.current.watch(false);
     const filmed = seat.current.film();
-    const film = (await filmed).filter(({ at }) => at < pressed && at > pressed - 4600).map(({ at, image }) => ({ image, ago: (pressed - at) / 1000 }));
+    const film = (await filmed).filter(({ at }) => at < pressed && at > pressed - 8200).map(({ at, image }) => ({ image, ago: (pressed - at) / 1000 }));
     const state = await answer;
     if (!seat.current?.ready()) return;
     try {
@@ -181,7 +183,7 @@ export function Stage({ seats: Seat, game, opening, url, version, send, sendLabe
       const looked = seat.current.look(middle(0), middle(1));
       context = { x: middle(0), y: middle(1), w: shot.w, h: shot.h, elements: shot.ago ? [] : await looked, errors: shot.errors, url: shot.url };
     }
-    await send({ text, image: paper.toDataURL('image/png'), ...(context ? { context } : {}), ...(shot.ago ? { ago: shot.ago } : {}), ...(shot.tape ? { tape: { ...shot.tape, ...(bent.current ? { bent: true } : {}), seen: await glance(shot.image), ...(shot.ago ? { ago: shot.ago } : {}) } } : {}), ...(shot.film.length > 3 ? { film: await strip(shot.film) } : {}) });
+    await send({ text, image: paper.toDataURL('image/png'), ...(context ? { context } : {}), ...(shot.ago ? { ago: shot.ago } : {}), ...(shot.tape ? { tape: { ...shot.tape, ...(bent.current ? { bent: true } : {}), seen: await glance(shot.image), ...(shot.ago ? { ago: shot.ago } : {}) } } : {}), ...(shot.film.length > 3 ? { film: await strip(shot.film, shot.ago) } : {}) });
     setShot(undefined);
     setLines([]);
     setHeld(true);
@@ -198,7 +200,7 @@ export function Stage({ seats: Seat, game, opening, url, version, send, sendLabe
     ${shot && html`<div class="note"><div class="slip"><h2>${lines.length === 0 ? '무엇이 이상한가요?' : '여기가 어떤가요?'}</h2><p>${lines.length === 0 ? '화면에 색연필로 동그라미를 그리면 더 정확해요. 말만 적어도 돼요.' : '한마디면 돼요. 원인은 AI가 찾아요.'}</p>
       <${Say} focus placeholder=${hint} label=${sendLabel} rows=${4} send=${submit} />
       <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines(lines.slice(0, -1))}>마지막 표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>그만두고 이어 하기</button></div>${tweak && html`<div class="tweak"><p>속도나 높이 같은 숫자는 게임을 하면서 막대로 만져 볼 수도 있어요.</p><button type="button" class="btn" onClick=${() => { resume(); tweak(); }}>직접 맞추기</button></div>`}</div></div>`}
-    <div class="under">${shot ? (shot.film.length > 1 ? html`<label class="rewind"><span>방금 전으로 되감기</span><input type="range" min="0" max=${shot.film.length} value=${shot.at ?? shot.film.length} onInput=${(event) => { const at = Number(event.target.value); const one = shot.film[at]; setShot({ ...shot, at, image: one?.image ?? shot.now, ago: one?.ago }); }} /><output>${shot.ago ? `${shot.ago.toFixed(1)}초 전` : '멈춘 순간'}</output></label>` : html`<span class="quiet">Esc를 누르면 이어서 해요</span>`) : html`${held ? html`<${Button} kind="main" run=${resume}>이어서 하기 <kbd>아무 키</kbd></${Button}>` : ride?.at === 'arrived' ? html`<${Button} kind="main" run=${go}>이어서 하기 <kbd>아무 키</kbd></${Button}>` : !look && !['going', 'showing'].includes(ride?.at) && html`<${Button} kind="main" run=${stop}>멈추고 고치기 <kbd>F2</kbd></${Button}>`}
+    <div class="under">${shot ? (shot.film.length > 1 ? html`<label class="rewind"><span>방금 전으로 되감기</span><input type="range" min="0" max=${shot.film.length} value=${shot.at ?? shot.film.length} onInput=${(event) => rewindTo(Number(event.target.value))} /><output>${shot.ago ? `${shot.ago.toFixed(1)}초 전` : '멈춘 순간'}</output></label><span class="steps"><button type="button" class="btn small" aria-label="한 장면 앞으로" title="한 장면 앞으로" disabled=${(shot.at ?? shot.film.length) === 0} onClick=${() => rewindTo((shot.at ?? shot.film.length) - 1)}>◀</button><button type="button" class="btn small" aria-label="한 장면 뒤로" title="한 장면 뒤로" disabled=${(shot.at ?? shot.film.length) >= shot.film.length} onClick=${() => rewindTo((shot.at ?? shot.film.length) + 1)}>▶</button></span>` : html`<span class="quiet">Esc를 누르면 이어서 해요</span>`) : html`${held ? html`<${Button} kind="main" run=${resume}>이어서 하기 <kbd>아무 키</kbd></${Button}>` : ride?.at === 'arrived' ? html`<${Button} kind="main" run=${go}>이어서 하기 <kbd>아무 키</kbd></${Button}>` : !look && !['going', 'showing'].includes(ride?.at) && html`<${Button} kind="main" run=${stop}>멈추고 고치기 <kbd>F2</kbd></${Button}>`}
         ${restart && html`<${Button} run=${() => restart()}>처음부터 다시</${Button}>`}${['arrived', 'taken'].includes(ride?.at) && !trip.board && html`<${Button} run=${trip.again}>이 장면 다시</${Button}>`}${ride?.at === 'showing' && html`<span class="quiet">아무 키나 누르면 바로 넘겨받아요</span>`}${note}`}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
 }
 

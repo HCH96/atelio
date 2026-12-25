@@ -238,7 +238,8 @@ export function inspect(path: string) {
   if (repository && !branch) throw new Problem('깃이 브랜치 위에 있지 않아요. 쓰던 브랜치로 옮긴 뒤 다시 열어 주세요');
   const commits = repository && run(root, 'rev-parse', '-q', '--verify', 'HEAD').status === 0;
   const changed = commits ? run(root, '-c', 'core.quotepath=off', 'status', '--porcelain').stdout.split('\n').filter(Boolean).length : 0;
-  const add = ownFiles(way).concat(initProject(root, { dry: true, skip: SKIP }).done.map((file) => ({ file, why: whyOf(file) }))).filter(({ file }, index, all) => all.findIndex((other) => other.file === file) === index);
+  const ignore = !commits && way.ignore ? [{ file: '.gitignore', why: '기록에 남기지 않을 것(만들어진 파일)' }] : [];
+  const add = ignore.concat(ownFiles(way), initProject(root, { dry: true, skip: SKIP }).done.map((file) => ({ file, why: whyOf(file) }))).filter(({ file }, index, all) => all.findIndex((other) => other.file === file) === index);
   return {
     root, name: titleOf(root) ?? basename(root), ready: false as const, how: way.how, engine: engines.get(engineId)!.name, version: way.version, branch, repository, commits, changed,
     add: add.filter(({ file }) => !existsSync(join(root, file))), kept: add.filter(({ file }) => existsSync(join(root, file))).map(({ file }) => file).concat(initProject(root, { dry: true, skip: SKIP }).skipped),
@@ -281,7 +282,7 @@ export function openProject(path: string, options: Options = {}): Game {
   }, null, 2)}\n`);
   added.push(...initProject(root, { exclude: true, skip: SKIP }).done);
   applyOptions(root, options);
-  commitFiles(root, [...new Set(added)], `Atelio로 열기: 워크플로우 키트의 문서, 설정, 검사 ${added.length}개를 더함\n\n있던 파일은 바꾸지 않았다.`);
+  commitFiles(root, [...new Set(added)], `Atelio로 열기: 워크플로우 키트의 문서, 설정, 검사 ${new Set(added).size}개를 더함\n\n있던 파일은 바꾸지 않았다.`);
   loadConfig(root);
   const game = register(root, plan.name);
   verify(game);
@@ -311,9 +312,9 @@ function shell(command: string, cwd: string, minutes = 3): Promise<{ ok: boolean
 const tail = (text: string): string => text.split('\n').filter(Boolean).slice(-6).join('\n');
 
 const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] = [
-  { name: '폴더와 깃', run: ({ root }) => (same(realpathSync(root), realpathSync(git(root, 'rev-parse', '--show-toplevel').trim())) && git(root, 'log', '-1', '--format=%h').trim() ? '' : '이 폴더의 깃 기록을 읽을 수 없어요') },
+  { name: '게임 폴더와 기록', run: ({ root }) => (same(realpathSync(root), realpathSync(git(root, 'rev-parse', '--show-toplevel').trim())) && git(root, 'log', '-1', '--format=%h').trim() ? '' : '이 폴더의 깃 기록을 읽을 수 없어요') },
   {
-    name: '키트 설정과 문서 폴더', run: ({ root }) => {
+    name: '설정과 문서 자리', run: ({ root }) => {
       const config = loadConfig(root);
       const branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
       if (branch !== config.mainBranch) return `지금 브랜치(${branch})가 설정의 브랜치(${config.mainBranch})와 달라요. 루프는 ${config.mainBranch}에 합쳐요`;
@@ -323,7 +324,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
     },
   },
   {
-    name: '자동 검사', run: async ({ root }) => {
+    name: '게임이 멀쩡한지', run: async ({ root }) => {
       const { commands } = loadConfig(root);
       if (commands.setup && !engineFor(root)!.prepared(root)) {
         const { ok, text } = await shell(commands.setup.run, root, commands.setup.timeoutMinutes);
@@ -337,7 +338,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
     },
   },
   {
-    name: '화면 확인', run: async (game) => {
+    name: '게임 화면 찍기', run: async (game) => {
       const config = loadConfig(game.root);
       if (!config.screen) return '화면을 띄우는 방법이 설정에 없어요';
       const opened = await startScreen(config, game.root, join(game.root, '.workflow/logs/setup-screen.log'));
@@ -352,7 +353,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
     },
   },
   {
-    name: 'Claude 연결', run: async ({ root }) => {
+    name: 'Claude 로그인', run: async ({ root }) => {
       const { ok, text } = await shell('claude auth status', root, 1);
       const loggedIn = /"loggedIn":\s*true/.test(text);
       if (loggedIn) return '';
@@ -375,7 +376,7 @@ export function verify(game: Game): void {
       try {
         problem = await step.run(game);
       } catch (error) {
-        problem = `${{ '화면 확인': '게임 화면을 띄우지 못했어요.', '키트 설정과 문서 폴더': '설정 파일에 틀린 곳이 있어요.' }[step.name] ?? '확인하다가 오류가 났어요.'}\n${(error as Error).message.slice(0, 500)}`;
+        problem = `${{ '게임 화면 찍기': '게임 화면을 띄우지 못했어요.', '설정과 문서 자리': '설정 파일에 틀린 곳이 있어요.' }[step.name] ?? '확인하다가 오류가 났어요.'}\n${(error as Error).message.slice(0, 500)}`;
       }
       setup.checks[index] = { name: step.name, state: problem ? 'bad' : 'ok', ...(problem ? { problem } : {}) };
       save();

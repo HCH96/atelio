@@ -103,7 +103,7 @@ function prompt(game: Game, item: Feedback): string {
 # 플레이하다가 한 말
 ${item.text}
 ${item.image ? `\n찍은 화면: \`${item.image}\` 를 먼저 연다. 빨간 색연필 표시가 말하는 곳이다.${context ? ` 표시의 위치는 화면 크기 ${context.w}x${context.h}에서 (${Math.round(context.x)}, ${Math.round(context.y)}) 근처다.` : ''}${item.ago ? ` 게임을 멈추기 ${item.ago.toFixed(1)}초 전의 순간을 골라 찍었다.` : ''}` : ''}
-${item.film ? `멈추기 전 4초의 흐름: \`${item.film}\` 에 차례로 있다. 움직임, 타이밍, 잠깐 나타난 것에 대한 말이면 꼭 연다. 값이나 글자에 대한 말이면 열지 않아도 된다.` : ''}
+${item.film ? `그 순간 앞뒤 몇 초의 흐름: \`${item.film}\` 에 차례로 있다. 움직임, 타이밍, 잠깐 나타난 것에 대한 말이면 꼭 연다. 값이나 글자에 대한 말이면 열지 않아도 된다.` : ''}
 ${context?.elements.length ? `찍은 자리의 화면 요소: ${context.elements.join(' > ')}` : ''}
 ${context?.errors.length ? `그때까지 난 오류:\n${context.errors.map((line) => `- ${line}`).join('\n')}` : ''}
 ${item.diff ? `\n그 작업이 바꾼 내용: \`${item.diff}\` 를 먼저 읽는다. ${item.way === 'out' ? '그 뒤에 다른 작업이 같은 곳을 또 고쳤을 수 있다. 이 작업이 만든 결과만 없애고 나중에 한 것은 모두 그대로 살린다.' : '한 번 넣었다가 되돌린 것이다. 지금 코드에 맞게 같은 결과를 다시 만든다.'} 종류는 반드시 fix로 하고 되묻지 않는다. \`knobs\`는 비운다.\n` : ''}${item.exact ? `\n${item.exact}\n` : ''}

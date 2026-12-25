@@ -67,8 +67,10 @@ function startServer(port = Number(process.env.ATELIO_PORT ?? 4700)) {
   });
 }
 
-// ---- 방금 전 4초 ----
+// ---- 방금 전 8초 ----
 
+const EVERY = 125;
+const KEPT = 8000;
 let frames = [];
 let watching;
 function watch(rect) {
@@ -83,9 +85,9 @@ function watch(rect) {
       const at = Date.now();
       const zoom = window.webContents.getZoomFactor();
       const image = await window.webContents.capturePage(Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, Math.round(value * zoom)])));
-      if (!image.isEmpty()) frames = [...frames.slice(-15), { at, picture: image.toJPEG(82) }];
+      if (!image.isEmpty()) frames = [...frames.filter((frame) => at - frame.at < KEPT), { at, picture: image.toJPEG(82) }];
     } catch { /* 창이 닫히는 중이면 담지 않는다. */ } finally { busy = false; }
-  }, 250);
+  }, EVERY);
 }
 
 /** 알림을 보낸 게임의 '만드는 중' 화면. 폴더 이름과 게임 번호는 다를 수 있어 서버에 묻는다. */

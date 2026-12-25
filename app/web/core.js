@@ -70,7 +70,7 @@ export function Button({ run, kind = '', small, disabled, children, title }) {
 export const named = (text, names = {}) => text.replace(/\s*\((?:F\d+\s*)?R\d+(?:[,~ ]+(?:F\d+\s*)?R\d+)*\)/g, '').replace(/\b(F\d{2,})(?:-\d+)?\b(?:의)?(?: ?R\d+(?:[~,] ?R\d+)*)?/g, (whole, id) => (names[id] ? `「${names[id].name}」` : whole));
 
 /** 엔터로 보내고, 줄을 바꾸려면 시프트와 엔터를 누른다. */
-export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep, empty }) {
+export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep, empty, cancel }) {
   const [text, setText] = useState(() => (keep && sessionStorage.getItem(keep)) || '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -88,6 +88,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
     <textarea ref=${box} rows=${rows} value=${text} placeholder=${placeholder} aria-label=${placeholder} onInput=${(event) => type(event.target.value)}
       onKeyDown=${(event) => { if (event.key !== 'Escape') event.stopPropagation(); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } }}></textarea>
     <button class=${`btn ${kind}`} aria-busy=${busy} disabled=${busy || disabled || (!empty && !text.trim())}>${label}</button>
+    ${cancel && html`<button type="button" class="btn" onClick=${cancel}>안 할래요</button>`}
     ${error && html`<p class="problem" role="alert">${error}</p>`}
   </form>`;
 }
@@ -166,7 +167,7 @@ function Pair({ game, name, before, after }) {
   const [whole, setWhole] = useState(false);
   const found = useDiff(before && flow(game, before), flow(game, after));
   if (!before) return html`<figure class="pair"><div><figcaption>루프가 찍은 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
-  if (found?.same && !whole) return html`<p class="quiet">멈춘 화면으로는 달라진 것이 안 보여요. 직접 해 봐야 느껴지는 수정이에요. <button type="button" class="text-button" onClick=${() => setWhole(true)}>그래도 보기</button></p>`;
+  if (found?.same && !whole) return html`<p class="quiet">그림으로는 차이가 거의 없어요. 위의 <b>해 보기</b>로 직접 느껴 보세요. <button type="button" class="text-button" onClick=${() => setWhole(true)}>그래도 보기</button></p>`;
   const box = whole ? undefined : found?.box;
   return html`<figure class="pair">${[['고치기 전', before], ['고친 뒤', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} alt=${`${name} ${title}`} /></div>`)}</figure>
     ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '달라진 곳만 크게 보기' : '전체 화면으로 보기'}</button>`}`;
