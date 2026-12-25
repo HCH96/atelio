@@ -1,9 +1,9 @@
 // 아이디어를 HTML 하나로 바로 만들어 본다. 명세, 등급, 루프를 거치지 않는다.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ask, type Usage } from './claude.ts';
 import { features, listOf, object, textType } from './docs.ts';
-import { Problem, PROTOS, readJson, writeJson, writeText } from './files.ts';
+import { git, Problem, PROTOS, readJson, writeJson, writeText } from './files.ts';
 import { explain } from './fix.ts';
 import { createGame, findGame, type Game } from './games.ts';
 import { settings } from './settings.ts';
@@ -55,7 +55,7 @@ function firstPrompt(idea: string, game: Game | undefined): string {
 
 # 아이디어
 ${idea}
-${game ? `\n# 들어갈 게임: ${game.name}\n이 게임에 넣을 새 기능을 따로 떼어 해 보는 것이다. 지금 있는 기능: ${features(game).map(({ name }) => name).join(', ') || '문서 없음'}\n분위기와 조작을 맞추려면 \`${game.root.replaceAll('\\', '/')}\`의 코드를 조금만 읽어도 된다. 고치지는 않는다.\n` : ''}
+${game ? `\n# 들어갈 게임: ${game.name}\n이 게임에 넣을 새 기능을 따로 떼어 해 보는 것이다. 지금 있는 기능: ${features(game).map(({ name }) => name).join(', ') || '문서 없음'}\n분위기, 색, 조작을 맞춘다. \`game/\` 폴더에 그 게임의 사본이 있으니 필요한 곳만 조금 읽는다. 완성된 HTML은 이 폴더를 쓰지 않는다.\n` : ''}
 # 만드는 법
 - 현재 폴더의 \`index.html\` 파일 하나에 모두 넣는다. 다른 파일, 외부 주소, 라이브러리를 쓰지 않는다.
 - 열자마자 바로 할 수 있게 한다. 긴 설명, 메뉴, 설정은 만들지 않는다. 조작은 화면에 한 줄로만 적는다.
@@ -102,6 +102,14 @@ const run = (id: string, message: string): void => {
   });
 };
 
+/** 게임을 참고할 수 있게 글로 된 파일만 복사해 둔다. 원래 게임은 건드릴 수 없다. */
+function copyGame({ root }: Game, to: string): void {
+  for (const file of git(root, 'ls-files', '-z').split('\0').filter((name) => /\.(js|mjs|ts|css|html)$/.test(name) && !/^(tests|tools|checks|docs)\//.test(name))) {
+    mkdirSync(dirname(join(to, file)), { recursive: true });
+    copyFileSync(join(root, file), join(to, file));
+  }
+}
+
 export function startProto(idea: string, game?: string): Proto {
   if (!idea.trim()) throw new Problem('아이디어를 적어 주세요');
   if (game) findGame(game);
@@ -111,6 +119,7 @@ export function startProto(idea: string, game?: string): Proto {
     id, title: idea.trim().split('\n')[0].slice(0, 40), ...(game ? { game } : {}), startedAt: Date.now(), status: 'thinking', progress: '떠올리는 중',
     said: [{ who: 'me', at: Date.now(), text: idea.trim() }], how: '', decided: [], open: [], version: 0, usage: [],
   };
+  if (game) copyGame(findGame(game), join(folder(id), 'game'));
   save(item);
   run(id, idea.trim());
   return item;
