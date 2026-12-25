@@ -188,7 +188,7 @@ export function implementPrompt(task: Task, specs: Document[], record: TaskRecor
     ...taskValues(task, specs, record),
     EXPECTED_FILES: bullets(task.files),
     EDITABLE: config.paths.editable.join(', '),
-    PROTECTED: [...config.paths.protected, ...config.paths.tests].join(', ') || '없음',
+    PROTECTED: `${[...config.paths.protected, ...config.paths.tests].join(', ') || '없음'}${record.mayFixTests ? `\n- 예외: 질문의 답대로 ${config.paths.tests.join(', ')}에 이미 있는 테스트의 기대값과 이름은 고친다. 확인하는 동작을 빼거나 새 테스트 파일을 만들지는 않는다. 무엇을 고쳤는지 \`decisions\`에 적는다` : ''}`,
     CHECKS: bullets(config.commands.checks.map(({ run }) => `\`${run}\``)),
     SCREEN: screenText(task, config),
     RETRY: retry.join('\n\n'),

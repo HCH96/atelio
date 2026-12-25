@@ -195,6 +195,11 @@ export class Worktree {
     return this.git('diff', '--no-renames', '-U10', this.forkPoint(), 'HEAD', '--', ...files.map((file) => `:(literal)${file}`));
   }
 
+  /** 갈라질 때 이미 있던 파일인지 */
+  hadFile(file: string): boolean {
+    return this.git('ls-tree', '--name-only', this.forkPoint(), '--', file).trim() !== '';
+  }
+
   private forkPoint(): string {
     return this.git('merge-base', this.main, 'HEAD').trim();
   }

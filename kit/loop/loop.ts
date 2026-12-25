@@ -592,7 +592,8 @@ class Loop {
     }).finally(() => screen?.stop());
 
     const { editable, tests, heavy, protected: locked } = this.config.paths;
-    const forbidden = worktree.changedFiles().filter((file) => !matchesAny(file, editable) || matchesAny(file, [...locked, ...tests]));
+    const forbidden = worktree.changedFiles().filter((file) => !matchesAny(file, editable) || matchesAny(file, [...locked, ...tests]))
+      .filter((file) => !(record.mayFixTests && matchesAny(file, tests) && !matchesAny(file, locked) && !record.testFiles.includes(file) && worktree.hadFile(file)));
     worktree.restore(forbidden);
     if (data.questions.length === 0) { // 질문은 시도로 세지 않는다.
       record.attempts += 1;
@@ -842,8 +843,8 @@ class Loop {
     const noTests = step === 'implement' && !conditionsWith(task.conditions, ['테스트']);
     const questions = asked.map((question, index): Question => {
       const { kind, answer, reason, fixTests, plain, plainChoice } = data.answers[index];
-      const handed = HANDED[kind] ?? (!answer.trim() ? HANDED.unsure : fixTests && noTests ? '기존 테스트를 고쳐야 하는데 작업에 [테스트] 조건이 없음' : undefined);
-      if (handed) return { ...question, handed: `${handed}${reason.trim() ? `. ${reason.trim()}` : ''}`, ...(plain?.trim() ? { plain: plain.trim() } : {}), ...(plainChoice?.trim() ? { plainChoice: plainChoice.trim() } : {}) };
+      const handed = HANDED[kind] ?? (!answer.trim() ? HANDED.unsure : undefined);
+      if (handed) return { ...question, ...(fixTests ? { fixTests } : {}), handed: `${handed}${reason.trim() ? `. ${reason.trim()}` : ''}`, ...(plain?.trim() ? { plain: plain.trim() } : {}), ...(plainChoice?.trim() ? { plainChoice: plainChoice.trim() } : {}) };
       this.answeredByAi += 1;
       this.emit({ type: 'answer', feature: task.feature, task: task.id, step, question: question.content, answer, reason });
       return { ...question, answer, by: 'ai' };
@@ -851,7 +852,9 @@ class Loop {
     if (questions.some(({ handed }) => handed)) return this.blockForQuestions(job, questions);
     record.questions.push(...questions);
     record.aiAnswers += 1;
-    if (step === 'implement' && data.answers.some(({ fixTests }) => fixTests)) this.park(job, questions.filter((_, index) => data.answers[index].fixTests));
+    // 테스트 단계가 없는 작업은 단계를 늘리지 않고, 구현하면서 기존 테스트의 기대값만 고치게 한다.
+    if (step === 'implement' && data.answers.some(({ fixTests }) => fixTests) && noTests) record.mayFixTests = true;
+    else if (step === 'implement' && data.answers.some(({ fixTests }) => fixTests)) this.park(job, questions.filter((_, index) => data.answers[index].fixTests));
     this.store.save(record);
     return 'next';
   }
@@ -998,6 +1001,8 @@ export async function runLoop(root: string, config: Config, tools: LoopTools): P
 
 const extraOf = ({ cause, category }: Task): { cause?: FixCause; category?: string } => ({ ...(cause ? { cause } : {}), ...(category ? { category } : {}) });
 
+const AS_RECOMMENDED = /^(?:모두 )?추천대로(?: 해| 한다)?[.!]?$/;
+
 function resume(root: string, record: TaskRecord, reason: string): void {
   const { waiting: _, ...rest } = record;
   new Store(root).save({ ...rest, status: 'ready', attempts: 0, mergeFailures: 0, aiAnswers: 0, failure: '' });
@@ -1011,7 +1016,14 @@ export function answerTask(root: string, id: string, answer: string): void {
   const record = new Store(root).load(id);
   if (record.status !== 'blocked') throw new StartError(`${id}는 답을 기다리는 작업이 아님`);
   if (record.waiting === 'plan') record.feedback.push(answer);
-  else for (const question of record.questions) question.answer ??= answer;
+  else {
+    for (const question of record.questions) {
+      if (question.answer) continue;
+      // '추천대로'만 넘기면 새 세션은 무엇이 추천이었는지 모른다.
+      question.answer = AS_RECOMMENDED.test(answer.trim()) && !question.aiError ? `추천대로 한다: ${question.recommendation}` : answer;
+      if (question.fixTests) record.mayFixTests = true;
+    }
+  }
   resume(root, record, '사람이 답함');
 }
 

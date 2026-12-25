@@ -15,6 +15,8 @@ export interface Question {
   /** 사람에게 넘길 때 코드를 모르는 말로 다시 쓴 질문과 추천 */
   plain?: string;
   plainChoice?: string;
+  /** 답대로 하려면 기존 테스트의 기대값을 고쳐야 함 */
+  fixTests?: boolean;
   /** 작업이 아니라 AI 실행이 실패해서 멈춘 것 */
   aiError?: boolean;
 }
@@ -62,6 +64,8 @@ export interface TaskRecord {
   testFailure: string;
   /** 구현 전에 테스트를 돌린 결과 */
   testRun: string;
+  /** 기존 테스트의 기대값을 구현하면서 고쳐도 된다고 답이 났음 */
+  mayFixTests?: boolean;
   /** 구현 전에 이미 통과해 [유지]처럼 다루는 조건 */
   alreadyMet: string[];
   /** 테스트를 다시 쓰는 동안 보관한, 하던 코드 */

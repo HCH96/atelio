@@ -5,7 +5,7 @@ import { compareTask } from './compare.ts';
 import { loadConfig } from './config.ts';
 import { readEvents } from './events.ts';
 import { StartError } from './loop.ts';
-import { revertedTasks, revertTask } from './revert.ts';
+import { cancelTask, revertedTasks, revertTask } from './revert.ts';
 import { codeFile, commit, exists, git, implemented, loop, project, read, taskText, write } from './testing/helper.ts';
 
 test('가운데 작업만 되돌리고 뒤에 합쳐진 것은 남긴다. 루프는 되돌린 작업을 다시 하지 않는다', async (t) => {
@@ -61,4 +61,26 @@ test('같은 조작으로 고치기 전과 뒤를 찍는다', async (t) => {
   assert.deepEqual(made, [{ name: 'C1-title', before: 'before-C1-title.png', after: 'after-C1-title.png' }]);
   for (const file of [made[0].before, made[0].after]) assert.ok(exists(root, `.workflow/screens/F01-01/${file}`));
   assert.equal(git(root, 'worktree', 'list').split('\n').length, 1);
+});
+
+test('답을 기다리는 작업을 그만두면 문서와 명세가 예전으로 돌아가고 나머지는 계속한다', async (t) => {
+  const root = project(t, { 'F01-01': {} });
+  write(root, 'docs/specs/F01.md', '- R1 1개\n');
+  commit(root, '명세');
+  write(root, 'docs/specs/F01.md', '- R1 2개\n');
+  write(root, 'docs/tasks/F01-02.md', taskText('F01-02'));
+  commit(root, '수정 작업');
+  await loop(root, (request, id) => (id === 'F01-02' && request.role === 'implement' ? implemented({ questions: [{ content: '무엇', recommendation: '이것' }] }) : request.role === 'answer' ? { result: 'error', message: '모름' } : undefined));
+  assert.throws(() => cancelTask(root, loadConfig(root), 'F01-01'), /이미 합쳐졌음/);
+  cancelTask(root, loadConfig(root), 'F01-02');
+  assert.equal(exists(root, 'docs/tasks/F01-02.md'), false);
+  assert.equal(exists(root, '.workflow/tasks/F01-02.json'), false);
+  assert.equal(read(root, 'docs/specs/F01.md'), '- R1 1개\n');
+  assert.equal(git(root, 'status', '--porcelain'), '');
+  assert.equal((await loop(root)).requests.length, 0);
+});
+
+test('다음 작업이 기다리는 작업은 그만두지 않는다', (t) => {
+  const root = project(t, { 'F01-01': {}, 'F01-02': { depends: 'F01-01' } });
+  assert.throws(() => cancelTask(root, loadConfig(root), 'F01-01'), /다음에 하기로 한 작업/);
 });

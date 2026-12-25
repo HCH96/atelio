@@ -13,7 +13,7 @@ import { answerTask, approvePlan, runLoop, StartError } from './loop.ts';
 import { createNotifier } from './notify.ts';
 import { isPlanReview, PLAN_REVIEW_SCHEMA, planReviewPrompt, planText } from './prompts.ts';
 import { projectReport, STEP_NAMES, TALK_STEPS } from './report.ts';
-import { revertTask } from './revert.ts';
+import { cancelTask, revertTask } from './revert.ts';
 import { initProject, linkSkills, type SetupResult } from './setup.ts';
 import { runningLoop, STOP_FILE, Store } from './store.ts';
 import { label, readDraftTasks, readTasks, TaskError, type Task } from './tasks.ts';
@@ -30,13 +30,14 @@ const USAGE = `사용법 (프로젝트 폴더에서 실행)
   node <키트 폴더>/loop/run.ts answer F01-02 "답"       멈춘 작업에 답하기
   node <키트 폴더>/loop/run.ts approve F01-02           무거운 작업의 구현 계획 승인. 고칠 점이 있으면 answer로 적음
   node <키트 폴더>/loop/run.ts revert F01-02            합쳐진 작업 하나만 되돌림. 뒤에 합쳐진 작업은 그대로 둠
+  node <키트 폴더>/loop/run.ts cancel F01-02            아직 합쳐지지 않은 작업을 그만둠. 작업 문서와 함께 바꾼 명세도 예전으로 돌림
   node <키트 폴더>/loop/run.ts compare F01-02           합쳐진 작업의 고치기 전과 뒤를 같은 조작으로 찍음
   node <키트 폴더>/loop/run.ts report                   시간과 토큰 보고서를 .workflow/report.html에 만듦
   node <키트 폴더>/loop/run.ts record F01 design        스킬이 대화한 시간을 남김. design, spec, split으로 시작하고 end로 끝냄
 다른 설정 파일을 쓰려면 --config 파일`;
 
 /** 명령마다 뒤에 붙는 값의 수 */
-const ARGUMENTS: Record<string, number> = { init: 0, link: 0, status: 0, record: 2, check: 0, review: 1, start: 0, stop: 0, answer: 2, approve: 1, revert: 1, compare: 1, report: 0 };
+const ARGUMENTS: Record<string, number> = { init: 0, link: 0, status: 0, record: 2, check: 0, review: 1, start: 0, stop: 0, answer: 2, approve: 1, revert: 1, cancel: 1, compare: 1, report: 0 };
 
 const modelText = ({ provider, model, effort }: ModelChoice): string => [provider, model, effort].filter(Boolean).join(' ');
 
@@ -228,6 +229,11 @@ async function main(): Promise<number> {
     if (command === 'revert') {
       const { specs, kept } = revertTask(root, config, rest[0]);
       console.log([`${rest[0]}만 되돌림`, ...(specs.length > 0 ? [`함께 되돌린 명세: ${specs.join(', ')}`] : []), ...(kept.length > 0 ? [`그 뒤에 또 바뀌어 그대로 둔 명세: ${kept.join(', ')}`] : [])].join('\n'));
+      return 0;
+    }
+    if (command === 'cancel') {
+      cancelTask(root, config, rest[0]);
+      console.log(`${rest[0]}를 그만둠`);
       return 0;
     }
     if (command === 'compare') {

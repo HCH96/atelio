@@ -100,8 +100,8 @@ test('구현하다가 기존 테스트를 고쳐야 하면 코드를 보관하�
   assert.deepEqual(summary.merged, ['F01-01']);
 });
 
-test('보관한 코드는 테스트를 끝내 못 써도 패치에 남고, 테스트 단계가 없는 작업은 사람에게 넘긴다', async (t) => {
-  const root = project(t, { 'F01-01': { marks: ['테스트'] }, 'F01-02': {} });
+test('보관한 코드는 테스트를 끝내 못 써도 패치에 남는다', async (t) => {
+  const root = project(t, { 'F01-01': { marks: ['테스트'] } });
   let asked = false;
   const { summary } = await loop(root, (request, id) => {
     if (request.role === 'answer') return answered('technical', '고친다', { fixTests: true });
@@ -111,9 +111,41 @@ test('보관한 코드는 테스트를 끝내 못 써도 패치에 남고, 테�
     write(request.cwd, codeFile(id), `하던 코드 ${id}\n`);
     return ask();
   });
-  assert.deepEqual(summary.blocked, ['F01-01', 'F01-02']);
+  assert.deepEqual(summary.blocked, ['F01-01']);
   assert.match(read(root, '.workflow/failed/F01-01.patch'), /하던 코드 F01-01/);
-  assert.match(read(root, '.workflow/tasks/F01-02.json'), /"handed": "[^"]*\[테스트\] 조건이 없음/);
+});
+
+test('테스트 단계가 없는 작업은 답이 난 뒤에 기존 테스트의 기대값만 고칠 수 있다', async (t) => {
+  const root = project(t, { 'F01-01': {} });
+  write(root, 'tests/old.test.mjs', '// 250\n');
+  commit(root, '예전 테스트');
+  let calls = 0;
+  const { summary, requests } = await loop(root, (request, id) => {
+    if (request.role === 'answer') return answered('technical', '250을 320으로 고친다', { fixTests: true });
+    if (request.role !== 'implement') return undefined;
+    calls += 1;
+    write(request.cwd, codeFile(id), `export const name = '${id}';\n`);
+    if (calls === 1) return ask('기존 테스트의 기대값이 바뀐다');
+    write(request.cwd, 'tests/old.test.mjs', '// 320\n');
+    if (calls === 2) write(request.cwd, 'tests/more.test.mjs', '// 새로 만든 것\n');
+    return implemented();
+  });
+  assert.match(requests.filter(({ role }) => role === 'implement')[1].prompt, /예외: 질문의 답대로/);
+  assert.equal(calls, 3, '새 테스트 파일을 만들면 되돌리고 다시 한다');
+  assert.deepEqual(summary.merged, ['F01-01']);
+  assert.equal(read(root, 'tests/old.test.mjs'), '// 320\n');
+  assert.equal(exists(root, 'tests/more.test.mjs'), false);
+});
+
+test("사람이 '추천대로'라고만 답해도 무엇이 추천이었는지 넘기고, 테스트를 고치는 길도 열린다", async (t) => {
+  const root = project(t, { 'F01-01': {} });
+  await loop(root, (request) => (request.role === 'answer' ? answered('play', '', { fixTests: true }) : request.role === 'implement' ? ask() : undefined));
+  const [{ recommendation }] = JSON.parse(read(root, '.workflow/tasks/F01-01.json')).questions;
+  answerTask(root, 'F01-01', '모두 추천대로 해');
+  const { requests, summary } = await loop(root);
+  assert.ok(requests[0].prompt.includes(`답: 추천대로 한다: ${recommendation}`));
+  assert.match(requests[0].prompt, /예외: 질문의 답대로/);
+  assert.deepEqual(summary.merged, ['F01-01']);
 });
 
 test('작업 문서가 바뀌면 예전 명세를 보고 한 AI의 답은 버린다', async (t) => {
