@@ -15,7 +15,7 @@ export interface Knob {
   max: number;
   step: number;
 }
-interface Tuning { feedback: string; knobs: Knob[]; values: number[]; applied: Set<number> }
+interface Tuning { feedback: string; knobs: Knob[]; values: number[]; applied: Set<number>; from?: number[]; once?: boolean; served?: boolean }
 
 const NUMBER = /(?<![\w.$])-?(?:\d+\.?\d*|\.\d+)(?![\w.])/g;
 const numberAt = (code: string, value: number): RegExpExecArray | undefined => {
@@ -36,13 +36,25 @@ export function usable(game: Game, knobs: Knob[]): Knob[] {
 
 const tunings = new Map<string, Tuning>();
 
-export function startTuning(game: Game, feedback: string, knobs: Knob[]): void {
-  tunings.set(game.id, { feedback, knobs, values: knobs.map(({ next }) => next), applied: new Set() });
+/** from은 게임이 켜질 때 넣을 값. 찍은 장면까지 옛 값으로 갔다가 거기서 바꿀 때 쓴다. once면 다음에 켤 때는 게임 그대로 둔다. */
+export function startTuning(game: Game, feedback: string, knobs: Knob[], more: { from?: number[]; once?: boolean } = {}): void {
+  tunings.set(game.id, { feedback, knobs, values: knobs.map(({ next }) => next), applied: new Set(), ...more });
+}
+
+/** 이미 고친 게임에서 그 숫자를 찾는다. 지금 코드에는 next가 들어 있다. */
+export function settled(game: Game, knobs: Knob[]): Knob[] {
+  return usable(game, knobs.flatMap((knob) => {
+    const found = numberAt(knob.code, knob.now);
+    if (!found) return [];
+    return [{ ...knob, code: `${knob.code.slice(0, found.index)}${knob.next}${knob.code.slice(found.index + found[0].length)}`, now: knob.next }];
+  }));
 }
 export const stopTuning = (game: Game): void => { tunings.delete(game.id); };
-export function setTuning(game: Game, values: number[]): void {
+export function setTuning(game: Game, values: number[], back = false): void {
   const tuning = tunings.get(game.id);
-  if (tuning) tuning.values = clamp(tuning.knobs, values);
+  if (!tuning) return;
+  tuning.values = clamp(tuning.knobs, values);
+  tuning.from = back ? tuning.knobs.map(({ now }) => now) : undefined;
 }
 export const clamp = (knobs: Knob[], values: number[]): number[] => knobs.map(({ min, max, next }, index) => { const value = Number(values[index] ?? next); return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : next; });
 export function tuningOf(game: Game): { feedback: string; values: number[]; applied: number[] } | undefined {
@@ -53,7 +65,10 @@ export function tuningOf(game: Game): { feedback: string; values: number[]; appl
 /** 게임보다 먼저 실행될 값. 없으면 빈 글자 */
 export function tuningScript(game: Game): string {
   const tuning = tunings.get(game.id);
-  return tuning ? `<script>window.__atelioKnobs=${JSON.stringify(tuning.values)};</script>` : '';
+  if (!tuning) return '';
+  if (tuning.once && tuning.served) { tunings.delete(game.id); return ''; }
+  tuning.served = true;
+  return `<script>window.__atelioKnobs=${JSON.stringify(tuning.from ?? tuning.values)};</script>`;
 }
 
 /** 숫자 하나를 바깥에서 바꿀 수 있는 코드로 바꾼다. `speed: 320`처럼 이름이 붙은 값은 게임이 읽을 때마다 새 값이 나온다. */

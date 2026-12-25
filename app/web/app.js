@@ -1,6 +1,6 @@
 // 앱의 틀: 게임 고르기, 여섯 화면, 알림
 import { render, useEffect, useRef, useState } from './vendor/preact.js';
-import { api, go, html, inGame, link, listen, Mark, Sheet, Usage, useData } from './core.js';
+import { api, flow, go, html, inGame, link, listen, Mark, Sheet, Usage, useData } from './core.js';
 import { Home, NewProject, OpenProject, Settings } from './home.js';
 import { Ideas } from './ideas.js';
 import { Loop } from './loop.js';
@@ -61,7 +61,7 @@ function useTried(protos) {
   return [ready, () => setReady(undefined)];
 }
 
-function Inbox({ game, state, close, open }) {
+function Inbox({ game, state, close, open, tune }) {
   const { tasks, fixes, talks } = waitingFor(state);
   const left = tasks.length + fixes.length + talks.length;
   // 다 답했으면 하던 화면으로 바로 돌아간다.
@@ -69,13 +69,15 @@ function Inbox({ game, state, close, open }) {
   return html`<${Sheet} title="내가 답할 것" close=${close}>${left === 0 && html`<p class="mark done"><i>✓</i> 다 답했어요</p>`}
     ${talks.map((item) => html`<section key=${item.id}><h3>${item.title}</h3><p><${Mark} status=${item.status === 'failed' ? 'stuck' : 'ask'} text=${{ asking: '기획에서 정할 것이 있어요', ready: '기획을 승인해 주세요', failed: '기획하다가 멈췄어요' }[item.status]} /></p><p><a class="btn main" href=${link(game, 'plan', item.id)} onClick=${close}>보러 가기</a></p></section>`)}
     ${tasks.map((task) => html`<section key=${task.id}><h3>${task.title}</h3><p><${Mark} status=${task.status} text=${task.line} /></p><${Needs} game=${game} task=${task} /></section>`)}
-    ${fixes.length > 0 && html`<ul class="fixes">${fixes.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} open=${open} />`)}</ul>`}</${Sheet}>`;
+    ${fixes.length > 0 && html`<ul class="fixes">${fixes.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} open=${open} tuning=${{ start: (one) => { close(); tune(one); } }} />`)}</ul>`}</${Sheet}>`;
 }
 
 function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
   const [task, setTask] = useState();
   const [replays, setReplays] = useState(0);
   const [past, setPast] = useState();
+  const [trip, setTrip] = useState();
+  const [wanted, setWanted] = useState(); // 다른 화면에서 막대로 맞추겠다고 한 것
   // 다른 화면을 보고 와도 하던 판이 그대로 있게, 한 번 켠 게임은 숨겨만 둔다.
   const [played, setPlayed] = useState(page === 'play');
   useEffect(() => { if (page === 'play') setPlayed(true); }, [page]);
@@ -83,13 +85,16 @@ function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
   useEffect(() => { setTask(undefined); }, [game, page]);
   useEffect(() => { api(inGame(game, 'touch'), {}).catch(() => {}); }, [game]);
   if (!state) return html`<div class="empty">${error ?? '읽는 중'}</div>`;
-  const compare = async (one) => { const { url } = await api(`${inGame(game, `task/${one.id}`)}/past`, {}); setTask(undefined); setPast({ url, title: one.title, on: true }); go(game, 'play'); };
-  const replay = () => { setReplays(replays + 1); go(game, 'play'); };
-  return html`${(played || page === 'play') && html`<div class="keep" key="play" hidden=${page !== 'play'}><${Play} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} past=${past} setPast=${setPast} away=${page !== 'play'} /></div>`}${{
+  const compare = async (one) => { const { url } = await api(`${inGame(game, `task/${one.id}`)}/past`, {}); if (one.said?.tape) setTrip({ id: one.said.id, tape: await tapeOf(one.said) }); setTask(undefined); setPast({ url, title: one.title, on: true }); go(game, 'play'); };
+  const replay = (next) => { setTrip(next?.tape && next); setReplays((all) => all + 1); go(game, 'play'); };
+  const tapeOf = async (item) => (await fetch(flow(game, item.tape))).json();
+  /** 찍었던 장면으로 돌아간다. */
+  const visit = async (item) => replay({ id: item.id, tape: await tapeOf(item), ...await api(inGame(game, `feedback/${item.id}/back`), {}) });
+  return html`${(played || page === 'play') && html`<div class="keep" key="play" hidden=${page !== 'play'}><${Play} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} past=${past} setPast=${setPast} trip=${trip} visit=${visit} tapeOf=${tapeOf} wanted=${wanted} setWanted=${setWanted} away=${page !== 'play'} /></div>`}${{
     play: () => null, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} home=${home} />`,
     ideas: () => html`<${Ideas} game=${game} state=${state} home=${home} />`, plan: () => html`<${Plan} key=${id} game=${game} state=${state} id=${id} />`, proto: () => html`<${Proto} home=${home} id=${id} />`,
     features: () => html`<${Tree} game=${game} state=${state} id=${id} open=${setTask} />`, time: () => html`<${Time} key=${game} game=${game} />`, settings: () => html`<${Settings} key=${game} game=${game} />`,
-  }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} compare=${compare} />`}${inbox && html`<${Inbox} game=${game} state=${state} close=${closeInbox} open=${(one) => { closeInbox(); setTask(one); }} />`}`;
+  }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} visit=${visit} compare=${compare} />`}${inbox && html`<${Inbox} game=${game} state=${state} close=${closeInbox} tune=${(item) => { setWanted(item); go(game, 'play'); }} open=${(one) => { closeInbox(); setTask(one); }} />`}`;
 }
 
 function App() {

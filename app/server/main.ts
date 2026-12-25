@@ -6,12 +6,12 @@ import { extname, join, normalize, sep } from 'node:path';
 import { compareTask } from '../../kit/loop/compare.ts';
 import { ConfigError } from '../../kit/loop/config.ts';
 import { answerTask, approvePlan, StartError } from '../../kit/loop/loop.ts';
-import { revertTask } from '../../kit/loop/revert.ts';
+import { cancelTask, revertTask } from '../../kit/loop/revert.ts';
 import { runningLoop } from '../../kit/loop/store.ts';
 import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
-import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
+import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
 import { configOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
@@ -19,7 +19,7 @@ import { changeSettings, createProject, defaults, findGame, forget, freeName, in
 import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
 import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks } from './talk.ts';
 import { setTuning, stopTuning, tuningOf } from './tune.ts';
-import { activity, committed, featureDetail, hasReadyWork, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
+import { activity, committed, featureDetail, hasReadyWork, helpers, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
 
 const WEB = join(ROOT, 'app/web');
 const TYPES: Record<string, string> = {
@@ -85,13 +85,14 @@ const POST: Record<string, Handler> = {
   'game/*/verify': inGame((game) => verify(game)),
   'game/*/settings': inGame((game, body) => changeSettings(game, word(body, 'name'), (body.options ?? {}) as Options)),
   'game/*/play': inGame(async (game) => ({ url: await play(game) })),
-  'game/*/feedback': inGame((game, body) => addFeedback(game, word(body, 'text'), picture(body.image), body.context as Feedback['context'], { ago: Number(body.ago) || undefined, film: picture(body.film) })),
+  'game/*/feedback': inGame((game, body) => addFeedback(game, word(body, 'text'), picture(body.image), body.context as Feedback['context'], { ago: Number(body.ago) || undefined, film: picture(body.film), tape: body.tape })),
   'game/*/feedback/approve': inGame((game, body) => approveFeedback(game, (body.ids as string[]).map(String))),
   'game/*/feedback/*/tune': inGame((game, _, [id]) => tuneFeedback(game, id)),
+  'game/*/feedback/*/back': inGame((game, body, [id]) => goBack(game, id, body.plain === true)),
   'game/*/feedback/*/settle': inGame((game, body, [id]) => settleFeedback(game, id, (body.values as number[]).map(Number))),
   'game/*/task/*/past': inGame(async (game, _, [id]) => ({ url: await playPast(game, id) })),
   'game/*/past/stop': inGame((game) => stopPast(game)),
-  'game/*/tune': inGame((game, body) => { if (Array.isArray(body.values)) setTuning(game, body.values.map(Number)); else stopTuning(game); }),
+  'game/*/tune': inGame((game, body) => { if (Array.isArray(body.values)) setTuning(game, body.values.map(Number), body.back === true); else stopTuning(game); }),
   'game/*/feedback/*/say': inGame((game, body, [id]) => sayFeedback(game, id, word(body, 'text'))),
   'game/*/feedback/*/retry': inGame((game, _, [id]) => retryFeedback(game, id)),
   'game/*/feedback/*/drop': inGame((game, _, [id]) => dropFeedback(game, id)),
@@ -108,13 +109,22 @@ const POST: Record<string, Handler> = {
     await again(game);
   }),
   'game/*/task/*/revert': inGame((game, body, [id]) => {
-    try { revertTask(game.root, configOf(game), id, word(body, 'reason')); return {}; } catch (error) {
+    // 뺐다가 다시 넣은 작업이면, 다시 넣은 것을 되돌린다.
+    const again = helpers(game).findLast(([, { target }]) => target === id);
+    const own = again?.[1].way === 'in' && taskViews(game).some((task) => task.id === again[0] && task.status === 'done') ? again[0] : id;
+    try { revertTask(game.root, configOf(game), own, word(body, 'reason')); return {}; } catch (error) {
       // 뒤의 작업과 겹치면 막다른 길로 두지 않고, AI가 골라 뺄지 묻는다.
       if (/같은 곳을 고쳐서/.test((error as Error).message)) return { overlaps: true };
       throw error;
     }
   }),
-  'game/*/task/*/handle': inGame((game, body, [id]) => { handleTask(game, id, taskDetail(game, id)?.title ?? id, body.way === 'in' ? 'in' : 'out', word(body, 'reason')); }),
+  'game/*/task/*/cancel': inGame((game, _, [id]) => {
+    if (taskViews(game).find((task) => task.id === id)?.status === 'running') throw new Problem('지금 만드는 중이에요. 먼저 멈추기를 눌러 주세요');
+    cancelTask(game.root, configOf(game), id);
+    const said = feedbacks(game).find(({ task }) => task === id);
+    if (said) dropFeedback(game, said.id);
+  }),
+  'game/*/task/*/handle': inGame((game, body, [id]) => { const made = handleTask(game, id, taskDetail(game, id)?.title ?? id, body.way === 'in' ? 'in' : 'out', word(body, 'reason')); return { working: made !== undefined }; }),
   'game/*/talk': inGame((game, body) => ({ id: startTalk(game, word(body, 'text')).id })),
   'game/*/talk/*/say': inGame((game, body, [id]) => sayTalk(game, id, word(body, 'text'))),
   'game/*/talk/*/retry': inGame((game, _, [id]) => retryTalk(game, id)),

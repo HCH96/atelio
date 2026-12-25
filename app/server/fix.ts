@@ -3,15 +3,15 @@ import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { eventWriter, type Step } from '../../kit/loop/events.ts';
-import { mergeCommit } from '../../kit/loop/revert.ts';
+import { mergeCommit, revertTask } from '../../kit/loop/revert.ts';
 import { ask, type Reply, type Usage } from './claude.ts';
 import { CAUSE_RULES, checkDraft, cleanCategory, features, fileName, gameBrief, listOf, nextFeature, nextTask, object, SPEC_RULES, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
 import { commitFiles, Problem, readJson, readText, writeJson, writeText } from './files.ts';
 import { configOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
 import { settings } from './settings.ts';
-import { clamp, startTuning, stopTuning, usable, type Knob } from './tune.ts';
-import { hasReadyWork } from './view.ts';
+import { clamp, setTuning, settled, startTuning, stopTuning, usable, type Knob } from './tune.ts';
+import { hasReadyWork, helpers } from './view.ts';
 
 export interface Proposal {
   kind: 'fix' | 'feature' | 'question';
@@ -41,9 +41,14 @@ export interface Feedback {
   context?: { x: number; y: number; w: number; h: number; elements: string[]; errors: string[]; url: string };
   /** 찍은 화면이 멈추기 몇 초 전인지. 없으면 멈춘 순간이다. */
   ago?: number;
+  /** 켠 뒤 멈출 때까지의 한 판. 같은 조작을 다시 흘려 그 장면으로 돌아간다. */
+  tape?: string;
   /** 빼거나 다시 넣을 작업이 바꾼 내용 */
   diff?: string;
   way?: 'out' | 'in';
+  target?: string;
+  /** 사람을 기다린 시간. 걸린 시간에서 AI가 일한 것과 나눠 적는다. */
+  waited?: { from: number; to: number; reason: string }[];
   /** 멈추기 전 4초를 차례로 늘어놓은 그림 */
   film?: string;
   status: 'thinking' | 'ready' | 'approved' | 'failed' | 'dropped';
@@ -74,7 +79,7 @@ const save = (game: Game, item: Feedback): void => writeJson(fileOf(game, item.i
 
 export function feedbacks(game: Game): Feedback[] {
   if (!existsSync(folder(game))) return [];
-  return readdirSync(folder(game)).filter((name) => name.endsWith('.json')).map((name) => readJson<Feedback>(join(folder(game), name))).filter((item) => item !== undefined).sort((a, b) => b.at - a.at);
+  return readdirSync(folder(game)).filter((name) => name.endsWith('.json') && !name.endsWith('-tape.json')).map((name) => readJson<Feedback>(join(folder(game), name))).filter((item) => item !== undefined).sort((a, b) => b.at - a.at);
 }
 export function feedback(game: Game, id: string): Feedback {
   const item = /^\w+$/.test(id) ? readJson<Feedback>(fileOf(game, id)) : undefined;
@@ -123,7 +128,7 @@ ${SPEC_RULES()}
 - \`spec\`: 명세에 적힌 규칙이나 숫자가 바뀌거나, 명세가 없는 새 기능이면 그 명세 문서 전체를 고친 내용. 바뀌지 않으면 빈 글자
 - \`others\`: 말하지 않은 다른 문제를 봤으면 한 줄씩. 고치지는 않는다. 없으면 빈 목록
 - \`knobs\`: 바꿀 것이 코드의 숫자 하나로 정해지고, 그 숫자를 움직이면 플레이 느낌이 바로 달라질 때만. 사람이 게임을 하면서 막대로 직접 맞춰 본다. 3개까지, 없으면 빈 목록
-  - \`name\`은 쉬운 말로 짧게, \`unit\`은 초나 칸처럼 화면에 붙일 말(없으면 빈 글자). \`file\`은 그 숫자가 있는 파일
+  - \`name\`은 쉬운 말로 짧게, \`unit\`은 초나 칸처럼 숫자 뒤에 괄호 없이 붙일 짧은 말(없으면 빈 글자). \`file\`은 그 숫자가 있는 파일
   - \`code\`는 파일에서 그대로 옮긴, 파일 전체에 딱 한 번만 나오는 짧은 조각이고 그 안에 \`now\`가 한 번만 있다. 예: \`speed: 260\`
   - \`now\`는 코드에 적힌 지금 숫자, \`next\`는 네가 권하는 숫자. \`min\`과 \`max\`는 확실히 작다, 확실히 크다고 느낄 만큼 넓게, \`step\`은 달라진 것을 느낄 만한 작은 단위`;
 }
@@ -202,13 +207,14 @@ const run = (game: Game, id: string, message: string): void => {
   });
 };
 
-export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context'], more: { ago?: number; film?: Buffer } = {}): Feedback {
+export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context'], more: { ago?: number; film?: Buffer; tape?: unknown } = {}): Feedback {
   if (!text.trim()) throw new Problem('무엇이 이상한지 한마디 적어 주세요');
   const id = `n${Date.now().toString(36)}`;
   if (image) writeText(join(folder(game), `${id}.png`), image);
   if (more.film) writeText(join(folder(game), `${id}-film.jpg`), more.film);
+  if (more.tape) writeText(join(folder(game), `${id}-tape.json`), JSON.stringify(more.tape));
   const item: Feedback = {
-    id, at: Date.now(), text: text.trim(), ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [],
+    id, at: Date.now(), text: text.trim(), ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [],
   };
   save(game, item);
   run(game, id, prompt(game, item));
@@ -231,7 +237,12 @@ export function sayFeedback(game: Game, id: string, text: string): void {
 }
 
 /** 단순히 되돌릴 수 없는 작업을 빼거나, 되돌린 작업을 다시 넣는다. 원인을 묻지 않아도 되므로 준비되는 대로 승인한다. */
-export function handleTask(game: Game, task: string, title: string, way: 'out' | 'in', reason: string): Feedback {
+export function handleTask(game: Game, task: string, title: string, way: 'out' | 'in', reason: string): Feedback | undefined {
+  // AI가 뺀 것이면 그 작업만 되돌려도 다시 들어온다. 그편이 빠르고 원래 것과 똑같다.
+  if (way === 'in') {
+    const removed = helpers(game).findLast(([, helper]) => helper.target === task && helper.way === 'out')?.[0];
+    if (removed) try { revertTask(game.root, configOf(game), removed, reason); return undefined; } catch { /* 겹치면 아래에서 AI가 넣는다. */ }
+  }
   const commit = mergeCommit(game.root, configOf(game).mainBranch, task);
   if (!commit) throw new Problem('아직 게임에 들어가지 않은 작업이에요');
   const id = `n${Date.now().toString(36)}`;
@@ -239,7 +250,7 @@ export function handleTask(game: Game, task: string, title: string, way: 'out' |
   writeText(join(folder(game), `${id}.diff`), stdout);
   const item: Feedback = {
     id, at: Date.now(), text: `「${title}」${way === 'out' ? '에서 바꾼 것만 빼 줘' : '를 다시 넣어 줘'}${reason.trim() ? `. ${reason.trim()}` : ''}`, status: 'thinking', progress: '바꾼 곳을 읽는 중', said: [], usage: [], auto: true,
-    diff: `.workflow/feedback/${id}.diff`, way,
+    diff: `.workflow/feedback/${id}.diff`, way, target: task,
   };
   save(game, item);
   run(game, id, prompt(game, item));
@@ -253,16 +264,29 @@ export function tuneFeedback(game: Game, id: string): void {
   startTuning(game, id, knobs);
 }
 
+/** 고친 게임에서 찍었던 장면으로 돌아갈 준비. 숫자만 바꾼 수정이면 그 장면까지는 옛 값으로 가야 같은 자리에 온다. */
+export function goBack(game: Game, id: string, plain: boolean): { after?: number[] } {
+  const { tape, proposal } = feedback(game, id);
+  if (!tape) throw new Problem('이 말을 할 때의 플레이는 적혀 있지 않아요');
+  stopTuning(game);
+  const old = proposal?.knobs ?? [];
+  const knobs = plain ? [] : settled(game, old);
+  if (knobs.length === 0) return {};
+  startTuning(game, id, knobs, { from: knobs.map(({ name }) => old.find((knob) => knob.name === name)!.now), once: true });
+  return { after: knobs.map(({ now }) => now) };
+}
+
 /** 맞춘 값이 권한 값과 같으면 바로 승인하고, 다르면 그 값으로 문서를 고친 뒤 승인한다. */
 export async function settleFeedback(game: Game, id: string, wanted: number[]): Promise<void> {
   const item = feedback(game, id);
   const knobs = item.proposal?.knobs ?? [];
   if (item.status !== 'ready' || knobs.length === 0) throw new Problem('아직 고칠 내용이 정해지지 않았어요');
   const values = clamp(knobs, wanted);
-  stopTuning(game);
+  // 만들어질 때까지는 맞춘 값으로 계속 놀 수 있게 그대로 둔다. 합쳐지면 코드가 바뀌어 저절로 풀린다.
+  setTuning(game, values);
   if (values.every((value, index) => value === knobs[index].next)) return void (await approveFeedback(game, [id]));
   const lines = knobs.map(({ name, unit, now }, index) => `${name} ${now} → ${values[index]}${unit}`);
-  save(game, { ...item, auto: true, said: [...item.said, `직접 맞춘 값: ${lines.join(', ')}`] });
+  save(game, { ...item, auto: true, waited: [...item.waited ?? [], ...(item.readyAt ? [{ from: item.readyAt, to: Date.now(), reason: '값 맞추기' }] : [])], readyAt: undefined, said: [...item.said, `직접 맞춘 값: ${lines.join(', ')}`] });
   const message = `사람이 게임을 하면서 값을 직접 맞췄다. 이 값이 답이다. 다른 값으로 바꾸지 말고, 작업의 범위와 완료 조건, 명세, changes, knobs의 next를 모두 이 값에 맞춰 전체를 다시 답한다. guess는 false다. 코드는 다시 읽지 않아도 된다.\n\n${knobs.map(({ name, file, code, now }, index) => `- ${name}: ${file} 의 \`${code}\` 에서 ${now} → ${values[index]}`).join('\n')}`;
   if (item.session) run(game, id, message);
   else retryFeedback(game, id);
@@ -305,7 +329,7 @@ export async function approveFeedback(game: Game, ids: string[]): Promise<string
       for (const [file, text] of Object.entries(before)) if (text === undefined) rmSync(join(game.root, file), { force: true }); else writeText(join(game.root, file), text);
       throw error;
     }
-    recordTalk(game, { feature: task.split('-')[0], task }, 'split', item.usage, item.readyAt ? [{ from: item.readyAt, to: Date.now(), reason: '고칠 내용 승인' }] : []);
+    recordTalk(game, { feature: task.split('-')[0], task }, 'split', item.usage, [...item.waited ?? [], ...(item.readyAt && Date.now() - item.readyAt > 1000 ? [{ from: item.readyAt, to: Date.now(), reason: '고칠 내용 승인' }] : [])]);
     eventWriter(game.root, `talk-${new Date().toISOString()}`)({ type: 'state', feature: task.split('-')[0], task, state: 'ready', reason: '사람이 승인함' });
     save(game, { ...item, status: 'approved', task });
     made.push(task);
