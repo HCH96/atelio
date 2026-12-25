@@ -43,7 +43,7 @@ Atelio의 엔진으로 쓰려고 복사한 뒤 바꾼 것이다. 3트랙, 승인
 | 합쳐지기 전의 작업 그만두기(`cancel`) | `revert.ts`, `run.ts` |
 | 작업 문서의 `## 정해진 값`(`- \`파일\`: \`지금 코드\` → \`바꿀 코드\``)은 구현 AI 없이 그대로 바꾼다. 검사와 합치기는 같고, 떨어지면 AI가 맡는다 | `tasks.ts`, `loop.ts` |
 | 켜고 찍는 방법을 엔진마다 나눔. 설정의 `engine`으로 고르고, 명령의 `{engine}`은 그 엔진의 폴더가 된다. 준비 명령이 도는 동안은 `prepare` 단계로 보인다 | `config.ts`, `screen.ts`, `events.ts`, `../engines/` |
-| `paths.exclusive`에 적은 파일은 두 작업이 동시에 건드리지 않는다. 씬이나 블루프린트처럼 합칠 수 없는 파일을 적는다 | `config.ts`, `paths.ts`, `loop.ts` |
+| `paths.exclusive`에 적은 파일은 서로 다른 파일이어도 한 작업씩만 바꾼다. 씬이나 블루프린트처럼 합칠 수 없는 파일을 적는다 | `config.ts`, `paths.ts`, `loop.ts` |
 | `initProject`에 넣지 않을 파일, 미리 보기, `.git/info/exclude`를 쓰는 선택지 | `setup.ts` |
 | 화면에서 읽을 수 있게 `readTasks`, `timeline` 같은 함수를 내보내고 여러 문서를 한 번에 읽는다 | `tasks.ts`, `git.ts`, `report.ts`, `events.ts` |
 

@@ -1,6 +1,7 @@
 // 언리얼 게임을 빌드하고, 다리를 준비하고, 테스트한다. 엔진 폴더에는 아무것도 쓰지 않는다.
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EngineProblem } from '../common.ts';
 import { alone, lastLines, rest, run, STORE, type Ran } from '../native.ts';
@@ -87,13 +88,33 @@ export async function bridgeFor(engine: Unreal, say?: (text: string) => void): P
  */
 export function keepConfig(root: string): () => void {
   const folder = join(root, 'Config');
-  const read = (): Map<string, string> => new Map((existsSync(folder) ? readdirSync(folder) : []).filter((name) => /^Default\w+\.ini$/.test(name)).map((name) => [name, readFileSync(join(folder, name), 'latin1')]));
-  const before = read();
+  const kept = join(root, '.workflow/unreal/config');
+  type Kept = Record<string, { text: string; time: number }>;
+  const read = (): Kept => Object.fromEntries((existsSync(folder) ? readdirSync(folder) : []).filter((name) => /^Default\w+\.ini$/.test(name)).map((name) => [name, { text: readFileSync(join(folder, name), 'latin1'), time: statSync(join(folder, name)).mtimeMs }]));
+  const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  mkdirSync(kept, { recursive: true });
+  // 게임 켜기와 검사가 겹치면 나중 것이 볼 때는 이미 엔진이 바꾼 뒤다. 그래서 먼저 시작한 쪽이 적어 둔 모습을 쓴다.
+  let before: Kept | undefined;
+  for (const name of readdirSync(kept)) {
+    const file = join(kept, name);
+    if (!alive(Number(name.split('-')[0]))) rmSync(file, { force: true });
+    else try { before ??= JSON.parse(readFileSync(file, 'utf8')) as Kept; } catch { /* 막 지워졌거나 쓰는 중 */ }
+  }
+  before ??= read();
+  const mine = join(kept, `${process.pid}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.json`);
+  writeFileSync(mine, JSON.stringify(before));
+  const first = before;
+  /** 그사이 합쳐진 작업이 바꾼 설정은 깃에 적힌 것과 같다. 그것은 건드리지 않는다. */
+  const settled = (name: string): boolean => { const { status, stdout } = spawnSync('git', ['status', '--porcelain', '--', `Config/${name}`], { cwd: root, encoding: 'utf8', windowsHide: true }); return status === 0 && stdout.trim() === ''; };
   return () => {
-    for (const [name, text] of read()) {
-      if (!before.has(name)) rmSync(join(folder, name));
-      else if (before.get(name) !== text) writeFileSync(join(folder, name), before.get(name)!, 'latin1');
+    for (const [name, { text }] of Object.entries(read())) {
+      const old = first[name];
+      if (old?.text === text || settled(name)) continue;
+      if (!old) { rmSync(join(folder, name)); continue; }
+      writeFileSync(join(folder, name), old.text, 'latin1');
+      utimesSync(join(folder, name), new Date(old.time), new Date(old.time)); // 고친 때가 바뀌면 게임이 낡았다고 여겨 다시 빌드한다.
     }
+    rmSync(mine, { force: true });
   };
 }
 
@@ -101,7 +122,8 @@ export function keepConfig(root: string): () => void {
 
 const cmd = ({ engine }: Project): string => join(engine.path, 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe');
 // 다른 컴퓨터와 이야기하는 플러그인은 쓰지 않는다. 켜 두면 윈도우 방화벽이 허용할지 묻는다.
-const ALONE = ['-DisablePlugins=UdpMessaging,TcpMessaging', '-notraceserver'];
+// AndroidFileServer는 켜질 때마다 게임 설정에 제 번호를 적는다.
+const ALONE = ['-DisablePlugins=UdpMessaging,TcpMessaging,AndroidFileServer', '-notraceserver'];
 const QUIET = [...ALONE, '-unattended', '-nopause', '-nosplash', '-nullrhi', '-NoSound', '-stdout', '-FullStdOutLogOutput'];
 
 /** 테스트 파일에 적힌 이름만 골라 돌린다. 파일을 주지 않으면 이 게임의 테스트를 모두 돌린다. */

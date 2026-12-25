@@ -40,7 +40,7 @@ const broken = () => page.evaluate(() => {
 });
 
 const { games, protos } = await get('home');
-const places = [['시작', '#/'], ['새 프로젝트', '#/-/new'], ['기존 게임 열기', '#/-/open'], ['새 게임 아이디어', '#/-/ideas']];
+const places = [['시작', '#/'], ['새 프로젝트', '#/-/new'], ['새 프로젝트 유니티', '#/-/new', '.engines .flip button:nth-child(2)'], ['새 프로젝트 언리얼', '#/-/new', '.engines .flip button:nth-child(3)'], ['기존 게임 열기', '#/-/open'], ['새 게임 아이디어', '#/-/ideas']];
 for (const { id, name } of games.filter((game) => only.length === 0 || only.includes(game.id))) {
   const at = (rest) => `#/${encodeURIComponent(id)}/${rest}`;
   const state = await get(`game/${encodeURIComponent(id)}`);

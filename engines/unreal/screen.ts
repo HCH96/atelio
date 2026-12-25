@@ -16,7 +16,7 @@ export const driver: ScreenDriver = {
     const port = await takePort();
     const log = join(folder, '.workflow/logs/unreal-screen.log');
     const restore = keepConfig(folder);
-    const opened = await launch({ exe: editor(project), args: gameArgs(project, plugin, log, ['-RenderOffscreen', '-ResX=1280', '-ResY=720', '-NoSound', '-AtelioSteady', '-FixedSeed']), cwd: folder, log: join(folder, '.workflow/logs/unreal-screen-out.log'), port, minutes: 20, why: () => why(log) });
+    const opened = await launch({ exe: editor(project), args: gameArgs(project, plugin, log, ['-RenderOffscreen', '-ResX=1280', '-ResY=720', '-NoSound', '-AtelioSteady', '-FixedSeed']), cwd: folder, log: join(folder, '.workflow/logs/unreal-screen-out.log'), port, minutes: 20, why: () => why(log) }).catch((error: Error) => { restore(); leavePort(port); throw error; });
     try {
       return await shoot(opened.url, folder, name, actions, steady);
     } finally {
