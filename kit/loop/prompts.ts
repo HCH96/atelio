@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Config } from './config.ts';
 import type { Step } from './events.ts';
-import { ACTIONS, screenCommand, SHOTS_FOLDER } from './screen.ts';
+import type { ScreenDriver } from '../../engines/common.ts';
+import { screenCommand, SHOTS_FOLDER } from './screen.ts';
 import type { CodePlace, Plan, Question, TaskRecord } from './store.ts';
 import { conditionIds, conditionsWith, GRADE_NAMES, screenConditions, testConditions, type Task } from './tasks.ts';
 
@@ -161,20 +162,18 @@ export function checkTestsPrompt(task: Task, specs: Document[], record: TaskReco
   return fill('check-tests.md', { ...taskValues(task, specs, record), TEST_CONDITIONS: testConditions(task), RUN_RESULT: record.testRun, DIFF: diff });
 }
 
-function screenText(task: Task, config: Config): string {
-  if (!config.screen || !screenConditions(task)) return '';
+function screenText(task: Task, config: Config, driver?: ScreenDriver): string {
+  if (!config.screen || !driver || !screenConditions(task)) return '';
   return [
-    '- `[화면]` 조건은 화면을 직접 띄워 보며 고친다. 화면은 루프가 띄워 두었고, 아래 명령이 새 브라우저로 첫 화면을 열어 조작한 뒤 찍는다.',
-    `- \`${screenCommand} <화면 이름> ${ACTIONS}\``,
-    '- 조작은 적은 순서대로 한다. `store`는 첫 화면을 열기 전에 localStorage에 넣는 값이라 맨 앞에 적는다. 새로고침은 `reload`로 한다. `press:F5`로는 되지 않는다.',
-    '- 값에 큰따옴표가 있으면 `"store:save=>{\\"level\\":10}"`처럼 쓴다. 키와 저장 형식은 프로젝트의 저장 코드에서 확인한다.',
-    '- 누를 버튼이 없는 캔버스 게임이면 `point:640,360`, `hold:KeyD=>500`, `open:?주소값`, `run:게임이 내놓은 객체를 바꾸는 코드`로 확인할 장면을 만든다. `run`은 화면을 찍을 때만 쓰고 게임 코드에는 남기지 않는다.',
-    `- 찍은 파일은 \`${SHOTS_FOLDER}/\`에 생긴다. 이미지를 직접 열어 보고, 이상하면 고친 뒤 다시 찍는다. 선택자에 빈칸이 있으면 조작 전체를 큰따옴표로 감싼다.`,
+    '- `[화면]` 조건은 화면을 직접 띄워 보며 고친다. 화면은 루프가 띄워 두었고, 아래 명령이 첫 화면에서 조작한 뒤 찍는다.',
+    `- \`${screenCommand} <화면 이름> ${driver.actions}\``,
+    ...driver.guide.map((line) => `- ${line}`),
+    `- 찍은 파일은 \`${SHOTS_FOLDER}/\`에 생긴다. 이미지를 직접 열어 보고, 이상하면 고친 뒤 다시 찍는다.`,
     `- 확인 방법: ${config.screen.guide}`,
   ].join('\n');
 }
 
-export function implementPrompt(task: Task, specs: Document[], record: TaskRecord, config: Config, codeKept: boolean): string {
+export function implementPrompt(task: Task, specs: Document[], record: TaskRecord, config: Config, codeKept: boolean, driver?: ScreenDriver): string {
   const retry: string[] = [];
   if (record.history.length > 0) {
     retry.push(
@@ -190,7 +189,7 @@ export function implementPrompt(task: Task, specs: Document[], record: TaskRecor
     EDITABLE: config.paths.editable.join(', '),
     PROTECTED: `${[...config.paths.protected, ...config.paths.tests].join(', ') || '없음'}${record.mayFixTests ? `\n- 예외: 질문의 답대로 ${config.paths.tests.join(', ')}에 이미 있는 테스트의 기대값과 이름은 고친다. 확인하는 동작을 빼거나 새 테스트 파일을 만들지는 않는다. 무엇을 고쳤는지 \`decisions\`에 적는다` : ''}`,
     CHECKS: bullets(config.commands.checks.map(({ run }) => `\`${run}\``)),
-    SCREEN: screenText(task, config),
+    SCREEN: screenText(task, config, driver),
     RETRY: retry.join('\n\n'),
   });
 }

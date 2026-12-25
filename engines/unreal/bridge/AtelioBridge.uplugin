@@ -1,0 +1,11 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "1.0",
+  "FriendlyName": "Atelio Bridge",
+  "Description": "Atelio가 켠 게임을 멈추고, 찍고, 키를 눌러 본다. 게임 프로젝트에는 들어가지 않는다.",
+  "Category": "Atelio",
+  "CanContainContent": false,
+  "Installed": false,
+  "Modules": [ { "Name": "AtelioBridge", "Type": "Runtime", "LoadingPhase": "Default", "PlatformAllowList": [ "Win64" ] } ]
+}

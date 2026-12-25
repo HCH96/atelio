@@ -16,10 +16,10 @@ export function Board({ game, item, said, numbers: held, at, values, start, chan
     if (item || !data || looked.current || working) return;
     if (data.status === 'none' || data.old) { looked.current = true; scan(); }
   }, [data?.status, data?.old]);
-  useEffect(() => { if (!item && found && !held && !(working && data.old)) start(); }, [found, working]);
+  useEffect(() => { if (!item && found && !held) start(); }, [found, working]);
   const newer = !item && held && data?.status === 'ready' && data.at !== at;
   const set = (index, value) => change(values.map((old, at) => (at === index ? Number(value.toFixed(Math.max(decimals(numbers[index].step), decimals(numbers[index].now)))) : old)));
-  const back = () => document.querySelector('.frame iframe')?.focus();
+  const back = () => window.dispatchEvent(new Event('to-game'));
   const pick = (index, value) => { set(index, value); back(); };
   const moved = values ? numbers.filter(({ now }, index) => values[index] !== now).length : 0;
   const missing = item && applied && applied.length < numbers.length;

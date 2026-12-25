@@ -16,6 +16,14 @@ export async function api(path, body) {
 }
 export const inGame = (game, path = '') => `game/${encodeURIComponent(game)}${path && `/${path}`}`;
 
+const seats = new Map();
+/** 게임이 보이는 자리. 엔진마다 달라서 그 엔진의 폴더에서 받아 온다. 받기 전에는 undefined */
+export function useSeat(engine) {
+  const [, again] = useState(0);
+  useEffect(() => { if (engine && !seats.has(engine)) import(`/engine/${engine}/seat.js`).then(({ Seat }) => { seats.set(engine, Seat); again((all) => all + 1); }); }, [engine]);
+  return seats.get(engine);
+}
+
 /** 서버가 바뀌었다고 하면 다시 읽는다. 주소가 바뀌면 앞의 값은 버린다. */
 export function useData(path) {
   const [state, set] = useState({});

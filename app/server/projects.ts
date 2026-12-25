@@ -4,14 +4,17 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync,
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { CONFIG_FILE, loadConfig, ROLES, type Config, type ModelChoice, type Role } from '../../kit/loop/config.ts';
 import { capture, SHOTS_FOLDER, startScreen } from '../../kit/loop/screen.ts';
+import { EngineProblem, type Can, type Engine, type Version, type Way } from '../../engines/common.ts';
+import { DEFAULT, ENGINES, loadEngines } from '../../engines/index.ts';
 import { initProject } from '../../kit/loop/setup.ts';
 import { runningLoop } from '../../kit/loop/store.ts';
-import { commitFiles, GAMES, git, HOME, Problem, readJson, readText, ROOT, writeJson, writeText } from './files.ts';
+import { commitFiles, GAMES, git, HOME, Problem, readJson, writeJson, writeText } from './files.ts';
 
 export interface Game { id: string; name: string; root: string }
 interface Entry { id: string; root: string; openedAt: number }
 
-const TEMPLATES = join(ROOT, 'app/templates');
+const engines = await loadEngines();
+const templatesOf = (engine: string): string => join(ENGINES, engine, 'templates');
 const LIST = join(HOME, 'projects.json');
 const NOTES = '.workflow/atelio.json';
 
@@ -37,7 +40,9 @@ function freeId(name: string, list: Entry[]): string {
   return id;
 }
 
-const titleOf = (root: string): string | undefined => /<title>([^<]+)<\/title>/.exec(readText(join(root, 'index.html')) ?? '')?.[1].trim();
+/** 설정에 적힌 엔진. 준비되지 않은 폴더면 이 폴더를 알아보는 엔진 */
+const engineFor = (root: string): Engine | undefined => { const config = readJson<Config>(join(root, CONFIG_FILE)); return config ? engines.get(config.engine ?? DEFAULT) : [...engines.values()].find((engine) => engine.looks(root)); };
+const titleOf = (root: string): string | undefined => engineFor(root)?.titleOf(root);
 const nameOf = ({ root, id }: Entry): string => readJson<{ name?: string }>(join(root, NOTES))?.name ?? titleOf(root) ?? id;
 
 export const listGames = (): Game[] => entries().filter(({ root }) => existsSync(join(root, CONFIG_FILE))).map((item) => ({ id: item.id, root: item.root, name: nameOf(item) }));
@@ -79,13 +84,15 @@ export function saveCover(game: Game, image: Buffer): void {
 
 // ---- 템플릿과 설정 ----
 
-export const templates = () => readdirSync(TEMPLATES, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name: engine }) => ({
-  id: engine, name: readJson<{ name: string }>(join(TEMPLATES, engine, 'engine.json'))?.name ?? engine,
-  templates: readdirSync(join(TEMPLATES, engine)).flatMap((id) => {
-    const about = readJson<{ name: string; about: string; how: string; order: number }>(join(TEMPLATES, engine, id, 'template.json'));
-    return about ? [{ id, ...about, cover: existsSync(join(TEMPLATES, engine, id, 'cover.png')) }] : [];
-  }).sort((a, b) => a.order - b.order),
+export interface EngineView { id: string; name: string; can: Can; versions: Version[]; missing?: string; options: Required<Options>; templates: { id: string; name: string; about: string; how: string; order: number; cover: boolean }[] }
+export const templates = (): EngineView[] => [...engines].map(([id, engine]) => ({
+  id, name: engine.name, can: engine.can, versions: engine.versions(), ...(engine.missing ? { missing: engine.missing } : {}), options: optionsOf(commonConfig(id)),
+  templates: readdirSync(templatesOf(id)).flatMap((template) => {
+    const about = readJson<{ name: string; about: string; how: string; order: number }>(join(templatesOf(id), template, 'template.json'));
+    return about ? [{ id: template, ...about, cover: existsSync(join(templatesOf(id), template, 'cover.png')) }] : [];
+  }).sort((one, other) => one.order - other.order),
 }));
+const commonConfig = (engine: string): Config => readJson<Config>(join(templatesOf(engine), '_common', CONFIG_FILE))!;
 
 export interface Options { slots?: number; roles?: Partial<Record<Role, ModelChoice>>; heavy?: string[]; notify?: 'windows' | 'none' }
 
@@ -106,7 +113,7 @@ function applyOptions(root: string, options: Options): void {
 }
 
 /** 기본값. 새 프로젝트 화면의 "자세히"에 채워 둔다. */
-export const defaults = () => ({ location: readJson<{ location?: string }>(join(HOME, 'last.json'))?.location ?? GAMES, options: optionsOf(readJson<Config>(join(TEMPLATES, 'web/_common', CONFIG_FILE))!) });
+export const defaults = () => ({ location: readJson<{ location?: string }>(join(HOME, 'last.json'))?.location ?? GAMES, options: optionsOf(commonConfig(DEFAULT)) });
 
 export function changeSettings(game: Game, name: string, options: Options): void {
   const file = join(game.root, CONFIG_FILE);
@@ -136,12 +143,18 @@ export function freeName(location: string, name: string): string {
   return free;
 }
 
-export function createProject({ name, location = defaults().location, engine = 'web', template = 'empty', options = {} }: { name: string; location?: string; engine?: string; template?: string; options?: Options }): Game {
+export function createProject({ name, location = defaults().location, engine: engineId = DEFAULT, version, template = 'empty', options = {} }: { name: string; location?: string; engine?: string; version?: string; template?: string; options?: Options }): Game {
   const folder = folderName(name);
   if (!folder || RESERVED.test(folder)) throw new Problem('프로젝트 이름을 적어 주세요');
   if (!isAbsolute(location)) throw new Problem('만들 위치를 전체 경로로 적어 주세요. 예: C:\\게임');
-  const from = join(TEMPLATES, engine, template);
-  if (!/^\w+$/.test(engine) || !/^\w+$/.test(template) || !existsSync(join(from, 'template.json'))) throw new Problem('고른 템플릿이 없어요');
+  const engine = engines.get(engineId);
+  if (!engine) throw new Problem('모르는 엔진이에요');
+  const known = engine.versions();
+  if (engine.missing && known.length === 0) throw new Problem(engine.missing);
+  const picked = known.find(({ id }) => id === version) ?? known.at(0);
+  if (version && known.length > 0 && picked?.id !== version) throw new Problem(`${engine.name} ${version}이 이 컴퓨터에 없어요`);
+  const from = join(templatesOf(engineId), template);
+  if ( !/^\w+$/.test(template) || !existsSync(join(from, 'template.json'))) throw new Problem('고른 템플릿이 없어요');
   const root = join(location, folder);
   if (existsSync(root) && readdirSync(root).length > 0) throw new Problem(`"${folder}" 폴더가 이미 있어요. 이름을 바꾸거나 "기존 게임 열기"로 열어 주세요`);
   const parent = existsSync(root);
@@ -151,13 +164,13 @@ export function createProject({ name, location = defaults().location, engine = '
     throw new Problem(`그 위치에 폴더를 만들 수 없어요. ${(error as Error).message}`);
   }
   try {
-    cpSync(join(TEMPLATES, engine, '_common'), root, { recursive: true });
+    cpSync(join(templatesOf(engineId), '_common'), root, { recursive: true });
     cpSync(from, root, { recursive: true, filter: (path) => !['template.json', 'cover.png'].includes(basename(path)) });
     const title = name.trim().replace(/[<>&]/g, '');
-    for (const file of ['index.html', 'AGENTS.md']) if (existsSync(join(root, file))) writeText(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', title));
+    engine.fill(root, title, picked?.id);
     // 다른 저장소 안의 위치를 골랐어도 이 게임은 자기 기록을 따로 가진다.
     if (run(root, 'init', '-q', '-b', 'main').status !== 0) throw new Problem('깃을 실행할 수 없어요. git-scm.com에서 깃을 설치한 뒤 다시 해 주세요');
-    initProject(root);
+    initProject(root, { skip: engine.skip });
     applyOptions(root, options);
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', `${name.trim()} 시작`);
@@ -179,23 +192,20 @@ export function createProject({ name, location = defaults().location, engine = '
 
 // ---- 있던 게임을 제자리에서 열기 ----
 
-/** 있던 게임에는 구조를 가정하지 않는 검사(atelio-check)를 쓴다. */
+/** 있던 게임에는 구조를 가정하지 않는 검사를 쓴다. */
 const SKIP = ['checks/rules.mjs'];
 
-interface Way { how: string; screen: NonNullable<Config['screen']>; setup?: string; test?: string; serve: boolean }
-
-/** 이 게임을 어떻게 띄우는지 알아낸다. */
-function wayOf(root: string): Way | undefined {
-  const pack = readJson<{ scripts?: Record<string, string>; devDependencies?: object; dependencies?: object }>(join(root, 'package.json'));
-  const guide = '첫 화면을 열고 `wait:1500` 뒤에 찍는다. `press`, `hold`, `click`, `point`로 조작하고, 보기 힘든 장면은 `run:`으로 만든다.';
-  const url = 'http://127.0.0.1:{port}/';
-  const test = pack?.scripts?.test && !/no test specified/.test(pack.scripts.test) ? 'npm test' : undefined;
-  const needs = Object.keys({ ...pack?.dependencies, ...pack?.devDependencies }).length > 0;
-  const setup = needs ? (existsSync(join(root, 'package-lock.json')) ? 'npm ci' : 'npm install') : undefined;
-  const dev = pack?.scripts?.dev ?? '';
-  if (/\bvite\b/.test(dev)) return { how: 'npm run dev (Vite)', screen: { start: 'npm run dev -- --port {port} --strictPort --host 127.0.0.1', url, guide }, setup, test, serve: false };
-  if (existsSync(join(root, 'index.html'))) return { how: 'index.html을 그대로 열기', screen: { start: 'node tools/atelio-serve.mjs {port}', url, guide }, ...(test ? { setup } : {}), test, serve: true };
-  return undefined;
+/** 이 폴더의 게임을 켤 줄 아는 엔진과 켜는 방법 */
+function wayOf(root: string): [string, Way] | [] {
+  for (const [id, engine] of engines) {
+    try {
+      const way = engine.detect(root);
+      if (way) return [id, way];
+    } catch (error) {
+      throw error instanceof EngineProblem ? new Problem(error.message) : error;
+    }
+  }
+  return [];
 }
 
 /** 폴더를 열면 무엇이 더해지는지. 아무것도 바꾸지 않는다. */
@@ -203,10 +213,11 @@ export function inspect(path: string) {
   const root = resolve(path.trim().replace(/^"|"$/g, ''));
   if (!path.trim() || !statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Problem('그 폴더를 찾을 수 없어요');
   if (existsSync(join(root, CONFIG_FILE))) return { root, name: titleOf(root) ?? basename(root), ready: true as const };
-  const way = wayOf(root);
-  if (!way) {
-    const inside = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, 'index.html'))).map(({ name }) => name);
-    throw new Problem(inside.length > 0 ? `여기에는 index.html이 없어요. 안에 있는 "${inside[0]}" 폴더를 골라 주세요` : '웹 게임을 찾지 못했어요. index.html이 있는 폴더를 골라 주세요');
+  const [engineId, way] = wayOf(root);
+  if (!engineId || !way) {
+    const looks = (folder: string): boolean => [...engines.values()].some((engine) => engine.looks(folder));
+    const inside = readdirSync(root, { withFileTypes: true }).find((entry) => entry.isDirectory() && looks(join(root, entry.name)));
+    throw new Problem(inside ? `여기는 게임 폴더의 바깥이에요. 안에 있는 "${inside.name}" 폴더를 골라 주세요` : `게임을 찾지 못했어요. ${[...engines.values()].map(({ name, hint }) => `${name}은 ${hint}`).join(', ')}이 있는 폴더를 골라 주세요`);
   }
   const prefix = run(root, 'rev-parse', '--show-prefix');
   if (prefix.error) throw new Problem('깃을 실행할 수 없어요. git-scm.com에서 깃을 설치한 뒤 다시 해 주세요');
@@ -222,28 +233,14 @@ export function inspect(path: string) {
   const changed = commits ? run(root, '-c', 'core.quotepath=off', 'status', '--porcelain').stdout.split('\n').filter(Boolean).length : 0;
   const add = ownFiles(way).concat(initProject(root, { dry: true, skip: SKIP }).done.map((file) => ({ file, why: whyOf(file) }))).filter(({ file }, index, all) => all.findIndex((other) => other.file === file) === index);
   return {
-    root, name: titleOf(root) ?? basename(root), ready: false as const, how: way.how, branch, repository, commits, changed, big: !commits && existsSync(join(root, 'node_modules')) && !existsSync(join(root, '.gitignore')),
+    root, name: titleOf(root) ?? basename(root), ready: false as const, how: way.how, engine: engines.get(engineId)!.name, version: way.version, branch, repository, commits, changed,
     add: add.filter(({ file }) => !existsSync(join(root, file))), kept: add.filter(({ file }) => existsSync(join(root, file))).map(({ file }) => file).concat(initProject(root, { dry: true, skip: SKIP }).skipped),
-    checks: ['고친 코드가 읽히는지', ...(way.test ? ['이 게임의 npm test'] : [])],
+    checks: way.checks,
   };
 }
 
 const whyOf = (file: string): string => (file.startsWith('docs/') ? '기획, 명세, 작업을 적는 곳' : file === CONFIG_FILE ? '루프 설정' : file.startsWith('checks/') ? '자동 검사' : /\.md$/.test(file) ? 'AI가 지킬 규칙' : '도구');
-const ownFiles = (way: Way) => [...(way.serve ? ['tools/atelio-serve.mjs'] : []), 'checks/atelio-check.mjs', CONFIG_FILE, 'AGENTS.md'].map((file) => ({ file, why: file.startsWith('tools/') ? '게임을 띄우는 도구' : whyOf(file) }));
-
-const CHECK = `// 자바스크립트가 모두 읽히는지 본다. 실행하지는 않는다.
-import { spawnSync } from 'node:child_process';
-
-const files = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).stdout.split('\\0').filter((file) => /\\.(js|mjs)$/.test(file) && !/(^|\\/)(node_modules|dist|build|vendor|lib)\\/|\\.min\\.js$/.test(file));
-const wrong = files.flatMap((file) => {
-  const { status, stderr } = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
-  return status === 0 ? [] : [\`\${file}\\n\${stderr.split('\\n').slice(0, 5).join('\\n')}\`];
-});
-if (wrong.length > 0) {
-  console.error(\`읽을 수 없는 코드\\n\${wrong.join('\\n')}\`);
-  process.exitCode = 1;
-}
-`;
+const ownFiles = (way: Way) => [...way.files.map(({ file, why }) => ({ file, why })), ...[CONFIG_FILE, 'AGENTS.md'].map((file) => ({ file, why: whyOf(file) }))];
 
 /** 제자리에서 연다. 있던 파일은 하나도 바꾸지 않고, 커밋도 새로 넣은 파일만 한다. */
 export function openProject(path: string, options: Options = {}): Game {
@@ -255,8 +252,7 @@ export function openProject(path: string, options: Options = {}): Game {
     verify(game);
     return game;
   }
-  const way = wayOf(root)!;
-  const common = join(TEMPLATES, 'web/_common');
+  const [engineId, way] = wayOf(root) as [string, Way];
   if (!plan.repository && run(root, 'init', '-q', '-b', 'main').status !== 0) throw new Problem('깃을 시작하지 못했어요');
   const added: string[] = [];
   const put = (file: string, text: string): void => {
@@ -266,19 +262,15 @@ export function openProject(path: string, options: Options = {}): Game {
   };
   if (!plan.commits) {
     // 첫 기록에는 지금 있는 게임만 넣는다. 그래야 무엇이 더해졌는지 나중에도 보인다.
-    if (plan.big) put('.gitignore', 'node_modules/\n');
+    if (way.ignore) put('.gitignore', way.ignore);
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '--allow-empty', '-m', `${plan.name}: Atelio로 열기 전 모습`);
   }
-  if (way.serve) put('tools/atelio-serve.mjs', readFileSync(join(common, 'tools/serve.mjs'), 'utf8'));
-  put('checks/atelio-check.mjs', CHECK);
-  put('AGENTS.md', `# 프로젝트 규칙\n\n무엇을 만드는지: ${plan.name}. 이미 있던 웹 게임이다. 띄우는 방법: ${way.how}\n\n- 지금 코드의 구조와 쓰던 방식을 따른다. 새 라이브러리나 도구를 더하지 않는다.\n- 문서에 없는 기능은 만들지 않는다. 필요해 보이면 묻는다.\n- 요청과 관계없는 정리는 하지 않는다.\n\n기획, 명세, 작업 문서의 위치는 \`docs/README.md\`에 있다.\n`);
-  const base = readJson<Config>(join(common, CONFIG_FILE))!;
+  for (const { file, text } of way.files) put(file, text);
+  put('AGENTS.md', `# 프로젝트 규칙\n\n무엇을 만드는지: ${plan.name}. ${way.rules}\n\n- 지금 코드의 구조와 쓰던 방식을 따른다. 새 라이브러리나 도구를 더하지 않는다.\n- 문서에 없는 기능은 만들지 않는다. 필요해 보이면 묻는다.\n- 요청과 관계없는 정리는 하지 않는다.\n\n기획, 명세, 작업 문서의 위치는 \`docs/README.md\`에 있다.\n`);
+  const base = commonConfig(engineId);
   put(CONFIG_FILE, `${JSON.stringify({
-    ...base, mainBranch: plan.branch,
-    paths: { editable: ['**'], protected: ['docs/**', 'tools/**', 'checks/**', CONFIG_FILE, '*.md', '.github/**'], tests: ['tests/**', 'test/**'], heavy: ['**/save*/**', '**/save*.js', '**/*storage*.js', 'package.json'] },
-    commands: { ...(way.setup ? { setup: { name: '설치', run: way.setup, timeoutMinutes: 10 } } : {}), runTests: base.commands.runTests, checks: [{ name: '코드 읽기', run: 'node checks/atelio-check.mjs' }, ...(way.test ? [{ name: '테스트', run: way.test }] : [])] },
-    screen: way.screen,
+    ...base, ...way.config, mainBranch: plan.branch,
   }, null, 2)}\n`);
   added.push(...initProject(root, { exclude: true, skip: SKIP }).done);
   applyOptions(root, options);
@@ -326,12 +318,12 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
   {
     name: '자동 검사', run: async ({ root }) => {
       const { commands } = loadConfig(root);
-      if (commands.setup && !existsSync(join(root, 'node_modules'))) {
-        const { ok, text } = await shell(commands.setup.run, root, 10);
-        if (!ok) return `게임에 필요한 것을 설치하지 못했어요.\n${tail(text)}`;
+      if (commands.setup && !engineFor(root)!.prepared(root)) {
+        const { ok, text } = await shell(commands.setup.run, root, commands.setup.timeoutMinutes);
+        if (!ok) return `게임을 준비하지 못했어요.\n${tail(text)}`;
       }
-      for (const { name, run: command } of commands.checks) {
-        const { ok, text } = await shell(command, root);
+      for (const { name, run: command, timeoutMinutes } of commands.checks) {
+        const { ok, text } = await shell(command, root, timeoutMinutes);
         if (!ok) return `"${name}" 검사가 지금 게임에서 이미 실패해요. 이대로면 고친 것도 합쳐지지 못해요. 플레이 화면에서 "검사가 실패하는 것을 고쳐 줘"라고 말해 보세요.\n${tail(text)}`;
       }
       return '';
@@ -339,9 +331,9 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
   },
   {
     name: '화면 확인', run: async (game) => {
-      const { screen } = loadConfig(game.root);
-      if (!screen) return '화면을 띄우는 방법이 설정에 없어요';
-      const opened = await startScreen(screen, game.root, join(game.root, '.workflow/logs/setup-screen.log'));
+      const config = loadConfig(game.root);
+      if (!config.screen) return '화면을 띄우는 방법이 설정에 없어요';
+      const opened = await startScreen(config, game.root, join(game.root, '.workflow/logs/setup-screen.log'));
       try {
         const { file, errors } = await capture(game.root, 'setup', ['wait:1500']);
         const cover = join(game.root, '.workflow/cover.png');

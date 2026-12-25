@@ -1,0 +1,111 @@
+// 엔진마다 채워야 하는 것. 화면, 서버, 루프는 여기 적힌 것만 알고 어떤 엔진인지는 모른다.
+import { createServer, type AddressInfo } from 'node:net';
+import type { Config } from '../kit/loop/config.ts';
+
+/** 워크트리 안에서 화면 주소와 찍은 화면을 두는 곳. .workflow/는 커밋되지 않는다. */
+export const SCREEN_FILE = '.workflow/screen.json';
+export const SHOTS_FOLDER = '.workflow/screens';
+
+export interface Opened { url: string; stop: () => Promise<void> }
+export interface Shot { file: string; errors: string[]; text: string }
+
+/** 루프가 게임을 띄워 확인하는 방법. engines/<엔진>/screen.ts의 driver */
+export interface ScreenDriver {
+  /** 화면을 찍기 전에 할 수 있는 조작 */
+  actions: string;
+  /** 구현 AI에게 알려 줄 조작 방법. 한 줄에 하나 */
+  guide: string[];
+  start: (screen: NonNullable<Config['screen']>, folder: string, logFile: string) => Promise<Opened>;
+  /** steady는 전후를 견줄 때. 난수를 고정하고, 못 누르는 단추가 있어도 거기까지 찍는다. */
+  capture: (folder: string, name: string, actions: string[], steady: boolean) => Promise<Shot>;
+}
+
+/** 이 엔진의 게임으로 플레이 화면에서 할 수 있는 것. 못 하는 것은 단추를 숨긴다. */
+export interface Can {
+  /** 게임을 하면서 숫자 맞추기 */
+  numbers: boolean;
+  /** 말했던 장면으로 돌아가기 */
+  scene: boolean;
+  /** 고치기 전 게임을 켜서 번갈아 해 보기 */
+  past: boolean;
+}
+
+export interface Version { id: string; name: string; path: string; /** 이 버전에서 처음부터 끝까지 해 봤는지 */ tested: boolean }
+
+/** 있던 게임을 켜는 방법. 알아낸 것으로 설정 파일을 채운다. */
+export interface Way {
+  how: string;
+  name?: string;
+  version?: string;
+  /** 넣을 파일. 이미 있으면 그대로 둔다. */
+  files: { file: string; why: string; text: string }[];
+  rules: string;
+  config: Pick<Config, 'paths' | 'commands' | 'screen'> & Partial<Config>;
+  checks: string[];
+  /** 첫 커밋을 남기기 전에 없으면 넣을 .gitignore. 커다란 폴더가 기록에 들어가지 않게 한다. */
+  ignore?: string;
+}
+
+export interface Playable { id: string; root: string; name: string }
+export interface OpenRequest {
+  game: Playable;
+  /** 켤 폴더. 고치기 전 게임은 다른 폴더에 있다. */
+  root: string;
+  config: Config;
+  /** 게임마다 늘 같은 포트 */
+  port: number;
+  log: string;
+  /** 지금 게임인지. 숫자를 맞춰 보는 것은 지금 게임에서만 한다. */
+  now: boolean;
+  /** 켜는 동안 지금 하는 일 */
+  say: (text: string) => void;
+}
+
+/** engines/<엔진>/engine.ts의 engine */
+export interface Engine {
+  name: string;
+  order: number;
+  can: Can;
+  /** 숫자를 찾을 수 있는 코드 파일 */
+  code: RegExp;
+  /** 컴퓨터에 깔린 버전. 버전이 없는 엔진은 빈 목록 */
+  versions: () => Version[];
+  /** 버전이 있어야 하는 엔진인데 없을 때 할 말 */
+  missing?: string;
+  /** 새 프로젝트에 이름과 버전을 채운다. */
+  fill: (root: string, title: string, version?: string) => void;
+  /** 이 폴더가 이 엔진의 게임이면 켜는 방법. 아니면 undefined, 게임이지만 열 수 없으면 이유를 던진다. */
+  detect: (root: string) => Way | undefined;
+  /** 안쪽 폴더가 게임처럼 보이는지. 잘못 고른 폴더를 알려 줄 때 쓴다. */
+  looks: (root: string) => boolean;
+  /** 게임 폴더에 꼭 있는 파일. 폴더를 못 찾았을 때 알려 준다. */
+  hint: string;
+  /** 키트의 기본 파일 가운데 새 프로젝트에 넣지 않을 것 */
+  skip?: string[];
+  /** 준비 명령을 이미 마쳐서 다시 하지 않아도 되는지 */
+  prepared: (root: string) => boolean;
+  titleOf: (root: string) => string | undefined;
+  /** 앱 안에서 해 볼 수 있게 켠다. */
+  open: (request: OpenRequest) => Promise<Opened>;
+}
+
+/** 이 프로세스가 잡아 둔 포트. 서버가 아직 포트를 잡기 전에 다른 슬롯이 같은 번호를 받지 않게 한다. */
+const usedPorts = new Set<number>();
+export const leavePort = (port: number): void => { usedPorts.delete(port); };
+export async function takePort(): Promise<number> {
+  const free = (): Promise<number> => new Promise((done, fail) => {
+    const server = createServer();
+    server.on('error', fail);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => done(port));
+    });
+  });
+  let number = await free();
+  while (usedPorts.has(number)) number = await free();
+  usedPorts.add(number);
+  return number;
+}
+
+/** 켤 수 없을 때 사람에게 그대로 보여 줄 말 */
+export class EngineProblem extends Error {}

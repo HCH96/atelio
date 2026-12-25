@@ -1,15 +1,15 @@
 // 게임을 켠다. 만들고 찾는 일은 projects.ts가 한다.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, rmSync, statSync } from 'node:fs';
-import { createServer, request as forward, type Server } from 'node:http';
+import { rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, type Config } from '../../kit/loop/config.ts';
 import { execShell, outputText, tail } from '../../kit/loop/exec.ts';
 import { mergeCommit } from '../../kit/loop/revert.ts';
-import { startScreen } from '../../kit/loop/screen.ts';
-import { HOME, Problem, PROTOS, readJson, readText, ROOT, writeJson } from './files.ts';
+import { DEFAULT, loadEngines } from '../../engines/index.ts';
+import { EngineProblem, type Engine, type Opened } from '../../engines/common.ts';
+import { protoUrl as protoPage } from '../../engines/web/serve.ts';
+import { HOME, Problem, PROTOS, readJson, writeJson } from './files.ts';
 import type { Game } from './projects.ts';
-import { patchCode, tuningOf, tuningScript } from './tune.ts';
 
 export { findGame, listGames, type Game } from './projects.ts';
 
@@ -24,13 +24,17 @@ export function configOf({ root }: Game): Config {
   return config;
 }
 
+const engines = await loadEngines();
+export const engineIdOf = (game: Game): string => configOf(game).engine ?? DEFAULT;
+export const engineOf = (game: Game): Engine => engines.get(engineIdOf(game))!;
+
 // ---- 켜기 ----
 
 /** 저장값(localStorage)은 주소마다 따로라, 게임마다 늘 같은 포트를 쓴다. */
-function portOf(key: string): number {
+function portOf(key: string, other = false): number {
   const file = join(HOME, 'ports.json');
   const ports = readJson<Record<string, number>>(file) ?? {};
-  if (!ports[key]) {
+  if (!ports[key] || other) {
     const base = Number(process.env.ATELIO_PORT ?? 4700);
     ports[key] = Math.max(base, ...Object.values(ports)) + 1;
     writeJson(file, ports);
@@ -38,56 +42,21 @@ function portOf(key: string): number {
   return ports[key];
 }
 
-interface Running { url: string; stop: () => Promise<void> }
-const playing = new Map<string, Promise<Running>>();
+const playing = new Map<string, Promise<Opened>>();
+/** 켜는 데 오래 걸리는 엔진이 지금 하는 일 */
+const opening = new Map<string, string>();
+export const openingOf = (game: Game): string | undefined => opening.get(game.id);
 
-const BRIDGE = '<script src="/__atelio/bridge.js"></script>';
-const inject = (html: string, more = ''): string => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => `${tag}${BRIDGE}${more}`) : `${BRIDGE}${more}${html}`);
-
-function listen(server: Server, port: number): Promise<void> {
-  return new Promise((done, fail) => {
-    server.once('error', (error: NodeJS.ErrnoException) => fail(error.code === 'EADDRINUSE' ? new Problem(`${port}번 포트를 다른 프로그램이 쓰고 있어 게임을 켤 수 없음`) : error));
-    server.listen(port, '127.0.0.1', done);
-  });
-}
-
-/** 게임 서버 앞에 서서, 화면을 멈추고 찍는 작은 스크립트만 끼워 넣는다. 게임 파일은 바꾸지 않는다. */
-async function openGame(game: Game, root = game.root, name = game.id): Promise<Running> {
-  const { screen } = configOf(game);
-  if (!screen) throw new Problem('이 게임의 설정에 화면을 켜는 방법이 없어요');
-  const inner = await startScreen(screen, root, join(game.root, '.workflow/logs/play.log')).catch((error: Error) => { throw new Problem(error.message); });
-  const target = new URL(inner.url);
-  const port = portOf(name);
-  const now = root === game.root; // 값을 맞춰 보는 것은 지금 게임에서만 한다.
-  const server = createServer((request, response) => {
-    if (request.url === '/__atelio/bridge.js') return void response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }).end(readFileSync(join(ROOT, 'app/web/bridge.js')));
-    const { 'accept-encoding': _, 'if-none-match': __, 'if-modified-since': ___, ...headers } = request.headers;
-    const upstream = forward({ host: target.hostname, port: target.port, path: request.url, method: request.method, headers: { ...headers, host: target.host } }, (answer) => {
-      const type = String(answer.headers['content-type'] ?? '');
-      const page = type.includes('text/html');
-      if (!page && !(now && type.includes('javascript') && tuningOf(game))) {
-        response.writeHead(answer.statusCode ?? 502, { ...answer.headers, 'cache-control': 'no-store' });
-        answer.pipe(response);
-        return;
-      }
-      const chunks: Buffer[] = [];
-      answer.on('data', (chunk: Buffer) => chunks.push(chunk)).on('end', () => {
-        const { 'content-length': ____, ...rest } = answer.headers;
-        const plain = Buffer.concat(chunks).toString('utf8');
-        const text = now ? patchCode(game, request.url ?? '/', plain) : plain;
-        response.writeHead(answer.statusCode ?? 502, { ...rest, 'cache-control': 'no-store' }).end(page ? inject(text, now ? tuningScript(game) : '') : text);
-      });
-    });
-    upstream.on('error', () => { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end('게임 서버가 꺼졌어요. 다시 켜 주세요.'); });
-    request.pipe(upstream);
-  });
+async function openGame(game: Game, root = game.root, name = game.id, tries = 0): Promise<Opened> {
   try {
-    await listen(server, port);
+    return await engineOf(game).open({ game, root, config: configOf(game), port: portOf(name, tries > 2), log: join(game.root, '.workflow/logs/play.log'), now: root === game.root, say: (text) => opening.set(game.id, text) });
   } catch (error) {
-    await inner.stop();
-    throw error;
+    // 다른 프로그램이 그 번호를 잡고 있다. 잠깐이면 기다리고, 계속이면 다음 번호로 옮긴다.
+    if ((error as NodeJS.ErrnoException).code === 'EACCES' && tries < 20) { await new Promise((done) => { setTimeout(done, 500); }); return await openGame(game, root, name, tries + 1); }
+    throw error instanceof EngineProblem ? new Problem(error.message) : error;
+  } finally {
+    opening.delete(game.id);
   }
-  return { url: `http://127.0.0.1:${port}/`, stop: async () => { server.closeAllConnections(); server.close(); await inner.stop(); } };
 }
 
 export async function play(game: Game): Promise<string> {
@@ -107,7 +76,7 @@ export async function play(game: Game): Promise<string> {
 
 // ---- 고치기 전 게임 ----
 
-const past = new Map<string, { task: string; opened: Promise<Running> }>();
+const past = new Map<string, { task: string; opened: Promise<Opened> }>();
 const git = (root: string, ...args: string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true });
 const pastFolder = ({ root }: Game): string => join(root, '.workflow/past');
 function clearPast(game: Game): void {
@@ -147,24 +116,8 @@ export async function stopPast(game: Game): Promise<void> {
   clearPast(game);
 }
 
-let protoServer: Promise<string> | undefined;
-/** 프로토타입은 HTML 하나라 서버 하나가 모두 보여 준다. */
-export function protoUrl(id: string, version?: number): Promise<string> {
-  protoServer ??= (async () => {
-    const port = portOf('프로토타입');
-    await listen(createServer((request, response) => {
-      const { pathname } = new URL(request.url ?? '/', 'http://x');
-      if (pathname === '/__atelio/bridge.js') return void response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }).end(readFileSync(join(ROOT, 'app/web/bridge.js')));
-      const [, proto, file = 'index.html'] = /^\/([\w-]+)\/((?:index|v\d+)\.html)?$/.exec(pathname) ?? [];
-      const html = proto ? readText(join(PROTOS, proto, file)) : undefined;
-      if (html === undefined) return void response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('아직 없어요');
-      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(inject(html));
-    }), port);
-    return `http://127.0.0.1:${port}/`;
-  })();
-  protoServer.catch(() => { protoServer = undefined; });
-  return protoServer.then((url) => `${url}${id}/${version ? `v${version}.html` : ''}`);
-}
+/** 프로토타입은 어느 엔진의 게임이든 HTML 하나로 만들어 본다. */
+export const protoUrl = (id: string, version?: number): Promise<string> => protoPage(PROTOS, portOf('프로토타입'), id, version).catch((error) => { throw error instanceof EngineProblem ? new Problem(error.message) : error; });
 
 export async function stopGames(): Promise<void> {
   await Promise.allSettled([...playing.values(), ...[...past.values()].map(({ opened }) => opened)].map(async (opened) => (await opened).stop()));

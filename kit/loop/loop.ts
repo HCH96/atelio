@@ -17,6 +17,7 @@ import {
   isReview, isTestReview, isTestsAnswer, PLAN_SCHEMA, planPrompt, planText,
   REVIEW_SCHEMA, reviewConditions, reviewFailures, reviewPrompt, TESTS_SCHEMA, testsPrompt, type Document, type NewQuestion,
 } from './prompts.ts';
+import { driverOf } from '../../engines/index.ts';
 import { screenCommand, SHOTS_FOLDER, startScreen } from './screen.ts';
 import { acquireLock, STOP_FILE, Store, storeStamp, type Phase, type Question, type TaskRecord } from './store.ts';
 import { conditionIds, conditionsWith, GRADE_NAMES, label, readTasks, screenConditions, TaskError, taskHash, testConditions, type Task } from './tasks.ts';
@@ -276,9 +277,15 @@ class Loop {
   /** 먼저 끝나야 하는 작업과 겹치는 파일. 시작 전이면 쓸 파일 전체를, 끝난 뒤면 목록에 없는데 바꾼 파일만 비교한다. */
   private blockers(tasks: Task[], merged: Set<string>, task: Task): { task: Task; record: TaskRecord; files: string[] }[] {
     const record = this.store.load(task.id);
+    const { exclusive = [] } = this.config.paths;
     const wanted = isFinished(record) ? record.changed.filter((file) => !matchesAny(file, task.files)) : [...new Set([...task.files, ...record.changed])];
     return this.holders(tasks, merged, task)
-      .map((other) => ({ ...other, files: sharedFiles(wanted, [...other.task.files, ...other.record.changed]) }))
+      .map((other) => {
+        const theirs = [...other.task.files, ...other.record.changed];
+        // 합칠 수 없는 파일은 이름이 달라도 한 작업씩만 바꾼다. 씬과 프리팹처럼 서로를 가리키기 때문이다.
+        const alone = theirs.some((file) => matchesAny(file, exclusive)) ? wanted.filter((file) => matchesAny(file, exclusive)) : [];
+        return { ...other, files: [...new Set([...sharedFiles(wanted, theirs), ...alone])] };
+      })
       .filter(({ files }) => files.length > 0);
   }
 
@@ -585,7 +592,7 @@ class Loop {
     const screen = needsScreen ? await this.openScreen(job) : undefined;
     const commands = this.config.commands.checks.map(({ run }) => run);
     const { data, choice, session } = await this.ask(job, 'implement', 'implement', {
-      prompt: implementPrompt(task, job.specs, record, this.config, job.codeKept), schema: IMPLEMENT_SCHEMA, valid: isImplementation,
+      prompt: implementPrompt(task, job.specs, record, this.config, job.codeKept, needsScreen ? await driverOf(this.config.engine) : undefined), schema: IMPLEMENT_SCHEMA, valid: isImplementation,
       access: 'write', attempt: record.totalAttempts + 1, commands: needsScreen ? [...commands, `${screenCommand} *`] : commands,
       after: () => { moved = worktree.restorePosition(head) || moved; },
       interrupted: () => worktree.discard(),
@@ -636,7 +643,7 @@ class Loop {
   /** 이전 시도의 코드 때문에 뜨지 않으면, 이유를 넘겨 구현 AI가 고치게 한다. 화면을 못 찍은 시도는 실패로 끝나고 다음 시도에서 다시 띄운다. */
   private async openScreen(job: Job): Promise<{ stop: () => Promise<void> } | undefined> {
     try {
-      return await startScreen(this.config.screen!, job.worktree.path, this.logFile(job, '화면-서버', job.record.totalAttempts + 1));
+      return await startScreen(this.config, job.worktree.path, this.logFile(job, '화면-서버', job.record.totalAttempts + 1));
     } catch (error) {
       const { message } = error as Error;
       if (!job.codeKept) throw new StopLoop(message);

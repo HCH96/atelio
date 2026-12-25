@@ -4,7 +4,7 @@ import { ask } from './claude.ts';
 import { gameBrief, listOf, object, textType } from './docs.ts';
 import { Problem, readJson, readText, writeJson } from './files.ts';
 import { addFeedback, explain, feedbacks, recordTalk } from './fix.ts';
-import type { Game } from './games.ts';
+import { engineOf, type Game } from './games.ts';
 import { taskViews } from './view.ts';
 import { settings } from './settings.ts';
 import { followed, setTuning, startTuning, usable, type Knob } from './tune.ts';
@@ -19,7 +19,7 @@ const fileOf = (game: Game): string => join(game.root, '.workflow/board.json');
 const busy = new Set<string>();
 
 /** 적어 둔 숫자를 지금 코드에서 다시 찾는다. 그사이 값이 바뀌었으면 바뀐 값이 나온다. */
-const current = (game: Game, numbers: Number_[]): Number_[] => usable(game, numbers.flatMap((item) => followed(readText(join(game.root, item.file)) ?? '', item)), MOST) as Number_[];
+const current = (game: Game, numbers: Number_[]): Number_[] => usable(game, numbers.flatMap((item) => followed(readText(join(game.root, item.file)) ?? '', item)), engineOf(game).code, MOST) as Number_[];
 
 export function board(game: Game): Omit<Saved, 'status'> & { status: Saved['status'] | 'none'; old?: boolean } {
   const saved = readJson<Saved>(fileOf(game));
@@ -60,7 +60,7 @@ ${gameBrief(game)}
   }).done;
   if (reply.result !== 'ok') return save({ status: 'failed', ...explain(reply) });
   recordTalk(game, { feature: 'F00' }, 'spec', [{ ...reply.usage, at: Date.now() }]);
-  const numbers = usable(game, reply.data.numbers.map((item) => ({ ...item, next: item.now })), MOST) as Number_[];
+  const numbers = usable(game, reply.data.numbers.map((item) => ({ ...item, next: item.now })), engineOf(game).code, MOST) as Number_[];
   save(numbers.length > 0 ? { status: 'ready', numbers, at: began } : { status: 'failed', error: '막대로 만질 만한 숫자를 찾지 못했어요' });
 }
 

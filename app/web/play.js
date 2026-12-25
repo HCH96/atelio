@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from './vendor/preact.js';
 import { Board } from './board.js';
 import { Setup } from './home.js';
-import { ago, api, Button, causeText, flow, GRADES, html, inGame, Mark, Say, Stages } from './core.js';
+import { ago, api, Button, causeText, flow, GRADES, html, inGame, Mark, Say, Stages, useSeat } from './core.js';
 
 const RED = '#e0382a';
 
@@ -58,10 +58,9 @@ function apart(one, other) {
 const OTHER = 0.4; // 재 보니 같은 장면은 0~0.15, 다른 장면은 0.6~0.8이었다.
 
 /** 게임이나 프로토타입을 틀 안에서 켜고, 멈춰서 색연필로 표시하게 한다. send가 있으면 표시한 그림과 말을 넘긴다. */
-export function Stage({ url, version, send, sendLabel, hint, note, cover, values, loaded, look, away, tapes, trip, grip, tweak, restart }) {
-  const frame = useRef();
+export function Stage({ seats: Seat, url, version, send, sendLabel, hint, note, cover, values, loaded, look, away, tapes, trip, grip, tweak, restart, moved }) {
+  const seat = useRef();
   const canvas = useRef();
-  const wait = useRef({});
   const drawing = useRef();
   const [shot, setShot] = useState();
   const [lines, setLines] = useState([]);
@@ -70,20 +69,22 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
   const [riding, setRide] = useState();
   const ride = trip && riding;
   const [held, setHeld] = useState(false); // 말을 보낸 뒤, 손을 옮기는 사이에 지지 않게 멈춰 둔다.
+  // 막대로 숫자를 바꾼 판은 똑같이 다시 흘릴 수 없다.
+  const bent = useRef(false);
+  useEffect(() => { bent.current = Boolean(moved); }, [url, version]);
+  if (moved) bent.current = true;
   const holding = useRef(false);
   holding.current = held;
   const tour = useRef(trip);
   tour.current = trip;
-  const talk = (atelio, more = {}) => frame.current?.contentWindow?.postMessage({ atelio, ...more }, '*');
-  const once = (name, ms) => new Promise((done) => { wait.current[name] = done; setTimeout(() => done(undefined), ms); });
 
-  const resume = () => { setHeld(false); watch(); setShot(undefined); setLines([]); talk('thaw'); frame.current?.focus(); };
+  const resume = () => { setHeld(false); watch(); setShot(undefined); setLines([]); seat.current?.thaw(); };
   /** 게임이 보이는 자리를 앱 창에 알려, 방금 전 4초를 담아 두게 한다. */
-  const watch = () => { if (look || away || !frame.current) return; const { left, top, width, height } = frame.current.getBoundingClientRect(); window.atelio.watch?.({ x: left, y: top, width, height }); };
-  useEffect(() => { watch(); window.addEventListener('resize', watch); return () => { window.removeEventListener('resize', watch); window.atelio.watch?.(null); }; }, [url, version, look, away]);
-  useEffect(() => { if (away) talk('freeze'); else if (!canvas.current && !holding.current) { talk('thaw'); frame.current?.focus(); } }, [away]);
+  const watch = () => { if (!look && !away) seat.current?.watch(true); };
+  useEffect(() => { watch(); window.addEventListener('resize', watch); return () => { window.removeEventListener('resize', watch); seat.current?.watch(false); }; }, [url, version, look, away]);
+  useEffect(() => { if (away) seat.current?.freeze(); else if (!canvas.current && !holding.current) seat.current?.thaw(); }, [away]);
   // 지금 하던 자리의 기록. 게임을 새로 켜도 여기로 돌아온다.
-  if (grip) grip.current = async () => { const answer = once('frozen', 1500); talk('freeze', { tape: true }); return (await answer)?.tape; };
+  if (grip) grip.current = async () => (await seat.current.freeze(true, 1500))?.tape;
   const stopping = useRef(false);
   const stop = async () => {
     if (shot || stopping.current || look || away) return;
@@ -94,61 +95,63 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
     setProblem('');
     setHeld(false);
     const pressed = Date.now();
-    const answer = once('frozen', 3000);
-    talk('freeze', { tape: Boolean(tapes) });
-    window.atelio.watch?.(null);
-    const film = (await window.atelio.rewind?.().catch(() => []) ?? []).filter(({ at }) => at < pressed && at > pressed - 4600).map(({ at, image }) => ({ image, ago: (pressed - at) / 1000 }));
+    const answer = seat.current.freeze(Boolean(tapes));
+    seat.current.watch(false);
+    const film = (await seat.current.film()).filter(({ at }) => at < pressed && at > pressed - 4600).map(({ at, image }) => ({ image, ago: (pressed - at) / 1000 }));
     const state = await answer;
-    if (!frame.current) return;
-    const { left, top, width, height } = frame.current.getBoundingClientRect();
+    if (!seat.current?.ready()) return;
     try {
-      const image = await window.atelio.capture({ x: left, y: top, width, height });
+      const { image, w, h } = await seat.current.shoot();
       setLines([]);
       cover?.(image).catch(() => {});
-      setShot({ image, now: image, film, w: state?.w ?? width, h: state?.h ?? height, errors: state?.errors ?? [], url: state?.url ?? url, tape: state?.tape });
+      setShot({ image, now: image, film, w: state?.w ?? w, h: state?.h ?? h, errors: state?.errors ?? [], url: state?.url ?? url, tape: state?.tape });
       if (!state) setProblem('게임이 멈추지 않아서 지금 보이는 화면만 찍었어요');
-    } catch (error) { talk('thaw'); setProblem(`화면을 찍지 못했어요. ${error.message}`); }
+    } catch (error) { seat.current?.thaw(); setProblem(`화면을 찍지 못했어요. ${error.message}`); }
   };
-  /** 그 장면에 왔다. 게임이 많이 바뀌어 다른 장면이 되었으면 그렇다고 말한다. */
+  /** 찍었던 순간과 견준다. 게임이 많이 바뀌어 다른 장면이 되었으면 그렇다고 말한다. */
+  const compare = async () => { const seen = tour.current?.tape.seen; if (!seen) return false; try { return apart(seen, await glance((await seat.current.shoot()).image)) > OTHER; } catch { return false; } };
+  const passed = useRef();
   const arrive = async (taken) => {
-    const seen = tour.current?.tape.seen;
-    let other = false;
-    if (seen && !taken) try { const { left, top, width, height } = frame.current.getBoundingClientRect(); other = apart(seen, await glance(await window.atelio.capture({ x: left, y: top, width, height }))) > OTHER; } catch { /* 견주지 못하면 말하지 않는다. */ }
+    const other = !taken && await (passed.current ?? compare());
+    passed.current = undefined;
     setRide({ at: taken ? 'taken' : 'arrived', other });
   };
   const started = useRef(loaded);
   started.current = loaded;
   // 막대를 움직이는 동안에도 게임이 계속 돌고, 놓으면 키보드가 바로 게임으로 간다.
-  useEffect(() => { if (values) talk('tune', { values }); }, [values]);
+  useEffect(() => { if (values) seat.current?.tune(values); }, [values]);
   const again = useRef(resume);
   again.current = resume;
+  const heard = useRef();
   const latest = useRef(stop);
   latest.current = stop;
 
   useEffect(() => {
-    const hear = ({ source, data }) => {
-      if (source !== frame.current?.contentWindow || !data?.atelio) return;
+    heard.current = (data) => {
       if (data.atelio === 'mark') latest.current();
-      if (data.atelio === 'loaded') { frame.current.focus(); started.current?.(); if (tour.current) { const { tape, after, lead = 3500 } = tour.current; talk('replay', { ...tape, lead: lead + (tape.ago ?? 0) * 1000, after }); } }
+      if (data.atelio === 'loaded') { started.current?.(); if (tour.current) { const { tape, after, lead = 3500 } = tour.current; const moment = tape.ago && lead ? tape.end - tape.ago * 1000 : undefined; seat.current.replay({ ...tape, lead, after, ...(moment ? { moment, end: Math.min(tape.end, moment + 700) } : {}) }); } }
       if (data.atelio === 'going') setRide({ at: 'going', done: data.done });
       if (data.atelio === 'showing' || data.atelio === 'taken') setRide({ at: data.atelio });
+      if (data.atelio === 'moment') { passed.current = compare(); setRide({ at: 'showing', moment: true }); }
       if (data.atelio === 'arrived') arrive(data.taken);
       if (data.atelio === 'stale') tour.current?.stale?.();
-      wait.current[data.atelio]?.(data);
     };
     const key = (event) => { if (event.key === 'F2') { event.preventDefault(); latest.current(); } else if (event.key === 'Escape' && canvas.current) resume(); else if (holding.current && !document.querySelector('dialog[open]') && !event.target.closest?.('input, textarea, button, summary') && !['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) { event.preventDefault(); again.current(); } };
     // 앱의 단추를 누른 뒤에도 키보드가 바로 게임으로 가게 한다.
-    const give = (event) => { if (event.detail > 0 && event.target.closest?.('.play') && event.target.closest('button, input[type=range]')) setTimeout(() => { if (!canvas.current && !holding.current && frame.current?.offsetParent && !document.querySelector('dialog[open]') && !document.activeElement?.matches('textarea, input:not([type=range])')) frame.current.focus(); }, 60); };
+    const give = (event) => { if (event.detail > 0 && event.target.closest?.('.play, dialog') && !event.target.closest('textarea, input:not([type=range]), select, summary') && !String(getSelection())) setTimeout(() => { if (!canvas.current && !holding.current && seat.current?.shown() && !document.querySelector('dialog[open]') && !document.activeElement?.matches('textarea, input:not([type=range])')) seat.current.focus(); }, 60); };
     window.addEventListener('click', give, true); // 누른 단추가 사라지기 전에 듣는다.
-    window.addEventListener('message', hear);
     window.addEventListener('keydown', key);
-    return () => { window.removeEventListener('message', hear); window.removeEventListener('keydown', key); window.removeEventListener('click', give, true); };
+    const focus = () => seat.current?.focus();
+    window.addEventListener('to-game', focus);
+    const closed = () => setTimeout(() => { if (!canvas.current && !holding.current && seat.current?.shown() && !document.querySelector('dialog[open]')) seat.current.focus(); }, 60);
+    document.addEventListener('close', closed, true); // 서랍을 닫으면 바로 게임으로 돌아간다.
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('to-game', focus); document.removeEventListener('close', closed, true); window.removeEventListener('click', give, true); };
   }, []);
   useEffect(() => { setHeld(false); setShot(undefined); setLines([]); setRide(trip ? { at: 'going', done: 0 } : undefined); }, [url, version]);
   // 찍지 않고 놀기만 해도 시작 화면에 그림이 남게, 켜고 조금 뒤에 한 번 담아 둔다.
   useEffect(() => {
     if (!cover) return undefined;
-    const wait = setTimeout(async () => { if (canvas.current || !frame.current || !frame.current.offsetParent || document.querySelector('dialog[open], .trip, .trip-tag, .held')) return; const { left, top, width, height } = frame.current.getBoundingClientRect(); cover(await window.atelio.capture({ x: left, y: top, width, height })).catch(() => {}); }, 8000);
+    const wait = setTimeout(async () => { if (canvas.current || !seat.current?.shown() || document.querySelector('dialog[open], .trip, .trip-tag, .held')) return; cover((await seat.current.shoot()).image).catch(() => {}); }, 8000);
     return () => clearTimeout(wait);
   }, [url, version]);
 
@@ -174,20 +177,19 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
     const middle = (index) => (points.length ? (Math.min(...points.map((point) => point[index])) + Math.max(...points.map((point) => point[index]))) / 2 : undefined);
     let context;
     if (points.length) {
-      const looked = once('looked', 800);
-      talk('look', { x: middle(0), y: middle(1) });
-      context = { x: middle(0), y: middle(1), w: shot.w, h: shot.h, elements: shot.ago ? [] : (await looked)?.elements ?? [], errors: shot.errors, url: shot.url };
+      const looked = seat.current.look(middle(0), middle(1));
+      context = { x: middle(0), y: middle(1), w: shot.w, h: shot.h, elements: shot.ago ? [] : await looked, errors: shot.errors, url: shot.url };
     }
-    await send({ text, image: paper.toDataURL('image/png'), ...(context ? { context } : {}), ...(shot.ago ? { ago: shot.ago } : {}), ...(shot.tape ? { tape: { ...shot.tape, seen: await glance(shot.now), ...(shot.ago ? { ago: shot.ago } : {}) } } : {}), ...(shot.film.length > 3 ? { film: await strip(shot.film) } : {}) });
+    await send({ text, image: paper.toDataURL('image/png'), ...(context ? { context } : {}), ...(shot.ago ? { ago: shot.ago } : {}), ...(shot.tape ? { tape: { ...shot.tape, ...(bent.current ? { bent: true } : {}), seen: await glance(shot.image), ...(shot.ago ? { ago: shot.ago } : {}) } } : {}), ...(shot.film.length > 3 ? { film: await strip(shot.film) } : {}) });
     setShot(undefined);
     setLines([]);
     setHeld(true);
   }
 
-  const go = () => { talk('thaw'); frame.current.focus(); setRide({ at: 'taken' }); };
+  const go = () => { seat.current.thaw(); setRide({ at: 'taken' }); };
   return html`<div class="stage"><div class=${`frame ${look ? 'past' : ''}`}>${look && html`<b class="paused">고치기 전 게임이에요</b>`}<div class="peg" aria-hidden="true"><i></i><i></i><i></i></div>
-      <iframe ref=${frame} key=${`${url} ${version}`} name=${trip ? `atelio ${trip.tape.seed} ${trip.tape.begin}` : ''} src=${url} title="게임" allow="autoplay; gamepad; fullscreen"></iframe>
-      ${ride?.at === 'going' && html`<div class="trip"><p><b>${trip.title ?? '말했던 장면으로 가는 중'}</b></p><progress max="1" value=${ride.done}></progress></div>`}${!shot && ['showing', 'arrived'].includes(ride?.at) && html`<b class="paused trip-tag">${ride.at === 'showing' ? '▶ 아까 한 그대로 다시 하는 중' : ride.other ? '■ 게임이 바뀌어서 그때와 다른 장면이 됐어요' : '■ 여기서부터 직접 해 보세요'}</b>`}${held && !shot && html`<div class="held" onClick=${resume}><b class="paused">■ 멈춰 있어요. 아무 키나 누르면 이어서 해요</b></div>`}
+      <${Seat} seat=${seat} url=${url} version=${version} trip=${trip} hear=${(data) => heard.current?.(data)} />
+      ${ride?.at === 'going' && html`<div class="trip"><p><b>${trip.title ?? '말했던 장면으로 가는 중'}</b></p><progress max="1" value=${ride.done}></progress></div>`}${!shot && ['showing', 'arrived'].includes(ride?.at) && html`<b class="paused trip-tag">${ride.at === 'showing' ? ride.moment ? '▶ 말했던 순간이에요. 천천히 보여 주는 중' : '▶ 아까 한 그대로 다시 하는 중' : ride.other ? '■ 게임이 바뀌어서 그때와 다른 장면이 됐어요' : '■ 여기서부터 직접 해 보세요'}</b>`}${held && !shot && html`<div class="held" onClick=${resume}><b class="paused">■ 멈춰 있어요. 아무 키나 누르면 이어서 해요</b></div>`}
       ${shot && html`<div class="shot-layer"><b class="paused">■ 멈춤. 색연필로 그리세요</b><img src=${shot.image} alt="멈춘 화면" />
         <svg ref=${canvas} viewBox=${`0 0 ${shot.w} ${shot.h}`} preserveAspectRatio="none" onPointerDown=${down} onPointerMove=${move} onPointerUp=${() => { drawing.current = false; }}>
           ${lines.map((line) => html`<path d=${path(line)} fill="none" stroke=${RED} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`)}</svg></div>`}
@@ -231,6 +233,8 @@ export function Slip({ game, item, task, open, replay, tuning }) {
 
 export function Play({ game, state, open, replays, replay, past, setPast, away, trip: going, tryOut, tapeOf, wanted, setWanted }) {
   const [url, setUrl] = useState(() => playing.get(game));
+  const { can } = state.engine;
+  const Seat = useSeat(state.engine.id);
   const [started, setStarted] = useState(Date.now());
   useEffect(() => { setUrl(playing.get(game)); }, [game]);
   useEffect(() => { setStarted(Date.now()); }, [replays]);
@@ -259,9 +263,11 @@ export function Play({ game, state, open, replays, replay, past, setPast, away, 
   const grip = useRef();
   const heldNow = () => board?.numbers?.map((one, index) => ({ ...one, value: board.values[index] }));
   const open_ = async (held) => { const tape = await grip.current?.(); const next = await api(inGame(game, 'board/open'), { held }); setBoard({ ...next, first: next.numbers.map(({ now }) => now) }); replay(tape ? { tape, lead: 0, after: next.values, board: true } : undefined); };
+  const [left, setLeft] = useState(0); // 바꿔 놓고 넣지 않은 숫자
+  useEffect(() => { if (board || tune) setLeft(0); }, [board, tune]);
   const [rest, setRest] = useState(); // 그만 맞춘 뒤에도 하던 판을 그대로 두고 값만 되돌린다.
   const boarding = { numbers: board?.numbers, at: board?.at, values: board?.values, start: () => open_(heldNow() ?? board?.carry ?? touched.get(game)), change: (values) => setBoard((old) => ({ ...old, values })),
-    close: () => { const held = heldNow(); if (held) { touched.set(game, held.filter(({ now, value }) => now !== value)); setRest(board.first); api(inGame(game, 'tune'), {}); } setBoard(undefined); },
+    close: () => { const held = heldNow(); if (held) { const mine = held.filter(({ now, value }) => now !== value); touched.set(game, mine); setLeft(mine.length); setRest(board.first); api(inGame(game, 'tune'), {}); } setBoard(undefined); },
     done: () => { touched.delete(game); setRest(board.values); setBoard(undefined); }, restart: async () => { await api(inGame(game, 'board/open'), { held: heldNow() }); replay(); } };
   const pastShot = past && state.feedback.find(({ task, image, tape }) => task === past.id && image && tape)?.image;
   const tuned = tune && state.feedback.find(({ id }) => id === tune.id);
@@ -274,7 +280,8 @@ export function Play({ game, state, open, replays, replay, past, setPast, away, 
     start: async (item) => { await api(inGame(game, `feedback/${item.id}/tune`), {}); setApplied(undefined);
       const values = item.proposal.knobs.map(({ next, min, max }, index) => { const old = kept.get(item.id)?.[index]; return old >= min && old <= max ? old : next; });
       setTune({ id: item.id, values });
-      if (item.tape) await toScene({ id: item.id, tape: await tapeOf(item), tuning: true }, values); else replay();
+      const tape = item.tape && await tapeOf(item);
+      if (tape && !tape.bent) await toScene({ id: item.id, tape, tuning: true }, values); else replay();
     } };
   /** 맞추는 중이면 그 장면까지는 옛 값으로 가고, 거기서부터 막대의 값으로 */
   const toScene = async (one, values) => { await api(inGame(game, 'tune'), { values, back: true }); replay({ ...one, after: values }); };
@@ -301,15 +308,15 @@ export function Play({ game, state, open, replays, replay, past, setPast, away, 
   const flip = past && html`<span class="flip" role="group" aria-label="비교할 게임">${[[true, '고치기 전'], [false, '지금']].map(([on, name]) => html`<button type="button" class=${past.on === on ? 'on' : ''} aria-pressed=${past.on === on} disabled=${flipping === 'busy'} onClick=${() => flipTo(on)}>${name}</button>`)}</span>${flipping && flipping !== 'busy' && html`<span class="problem" role="alert">${flipping}</span>`}<${Button} run=${leave}>비교 끝내기</${Button}>`;
   const slips = (items) => html`<ul class="fixes">${items.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} task=${byId.get(item.task)} open=${open} replay=${replay} tuning=${tuning} />`)}</ul>`;
   return html`<div class="play"><section class="desk">
-      ${url ? html`<${Stage} url=${past?.on ? past.url : url} look=${Boolean(past?.on)} away=${away} tapes trip=${trip} version=${replays} grip=${grip} tweak=${board || tune || past ? undefined : () => setBoard({})} values=${board?.values ?? tune?.values ?? rest} restart=${board?.numbers ? boarding.restart : tune ? tuning.restart : replay} loaded=${loaded} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="보내기" send=${(body) => api(inGame(game, 'feedback'), body)} cover=${past?.on ? undefined : (image) => keepCover(game, image)}
-          note=${flip || (undone.length > 0 ? html`<span class="fresh"><span class="mark done"><i>↩</i> ${undone[0].title}: 되돌렸어요. 처음부터 다시 켜면 보여요</span></span>` : fresh.length > 0 ? html`<span class="fresh"><span class="mark done"><i>✓</i> ${fresh.length === 1 ? fresh[0].title : `${fresh.length}가지가 게임에 들어갔어요`}</span><${Button} small run=${() => tryOut(latest)}>해 보기</${Button}></span>` : '')} />`
-        : html`<div class="stage"><div class="frame off"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div><div class="start"><h1>${state.name}</h1>${problem ? html`<p class="mark stuck long" role="alert"><i>■</i> ${problem}</p><${Button} kind="main" run=${start}>다시 켜기</${Button}>` : html`<p class="mark run"><i>▶</i> 게임을 켜는 중</p>`}</div></div></div>`}
+      ${url && Seat ? html`<${Stage} seats=${Seat} url=${past?.on ? past.url : url} look=${Boolean(past?.on)} away=${away} tapes=${can.scene} trip=${trip} version=${replays} grip=${grip} tweak=${!can.numbers || board || tune || past ? undefined : () => setBoard({})} values=${board?.values ?? tune?.values ?? rest} moved=${Boolean((board?.numbers && board.values.some((value, index) => value !== board.numbers[index].now)) || (tune && tuned && tune.values.some((value, index) => value !== tuned.proposal.knobs[index]?.now)))} restart=${board?.numbers ? boarding.restart : tune ? tuning.restart : replay} loaded=${loaded} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="보내기" send=${(body) => api(inGame(game, 'feedback'), body)} cover=${past?.on ? undefined : (image) => keepCover(game, image)}
+          note=${flip || (left > 0 ? html`<span class="fresh"><span>바꾼 숫자 ${left}개는 아직 게임에 안 넣었어요</span><${Button} small run=${() => setBoard({})}>이어서 맞추기</${Button}><${Button} small run=${() => { touched.delete(game); setLeft(0); }}>버리기</${Button}></span>` : undone.length > 0 ? html`<span class="fresh"><span class="mark done"><i>↩</i> ${undone[0].title}: 되돌렸어요. 처음부터 다시 켜면 보여요</span></span>` : fresh.length > 0 ? html`<span class="fresh"><span class="mark done"><i>✓</i> ${fresh.length === 1 ? fresh[0].title : `${fresh.length}가지가 게임에 들어갔어요`}</span><${Button} small run=${() => tryOut(latest)}>해 보기</${Button}></span>` : '')} />`
+        : html`<div class="stage"><div class="frame off"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div><div class="start"><h1>${state.name}</h1>${problem ? html`<p class="mark stuck long" role="alert"><i>■</i> ${problem}</p><${Button} kind="main" run=${start}>다시 켜기</${Button}>` : html`<p class="mark run"><i>▶</i> ${state.opening ?? '게임을 켜는 중'}</p>`}</div></div></div>`}
     </section>
     <aside class="paper">${board ? html`<${Board} key="all" game=${game} ...${boarding} />` : tuned ? html`<${Board} key=${tuned.id} game=${game} item=${tuned} said=${saidOf(tuned)} ...${tuning} />` : html`<${Setup} game=${game} setup=${state.setup} />
-      ${past && html`<div class="tip-slip pad"><p class="slip">${pastShot && html`<img src=${flow(game, pastShot)} alt="그때 찍은 장면" />`}<b>${past.title}</b><br />게임 아래에서 ‘고치기 전’과 ‘지금’을 번갈아 눌러 달라진 것을 느껴 보세요.</p></div>`}
+      ${past && html`<div class="tip-slip pad"><p class="slip">${pastShot && html`<img src=${flow(game, pastShot)} alt="그때 찍은 장면" />`}<b>${past.title}</b><br />게임 아래에서 ‘고치기 전’과 ‘지금’을 번갈아 눌러 달라진 것을 느껴 보세요.${past.bent && ' 막대로 숫자를 만지던 판이라 그 장면으로는 못 돌아가고, 처음부터 시작해요.'}</p></div>`}
       ${mine.length > 0 && html`<header><h2>답할 것 ${mine.length}</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>${slips(ruled(mine))}`}
       ${working.length > 0 && html`<header><h2>고치는 중 ${working.length}</h2></header>${slips(working)}`}
-      ${!past && mine.length + working.length === 0 && html`<div class="empty tip-slip"><p class="slip">이상하거나 아쉬우면 <b>F2</b>로 멈추고, 한마디 적거나 직접 맞추세요.<br />방금 지나간 순간도 고를 수 있어요.</p></div>`}
+      ${!past && mine.length + working.length === 0 && html`<div class="empty tip-slip"><p class="slip">이상하거나 아쉬우면 <b>F2</b>로 멈추고, 한마디 적${can.numbers ? '거나 직접 맞추세요' : '으세요'}.<br />방금 지나간 순간도 고를 수 있어요.</p></div>`}
       ${ended.length > 0 && html`<header><h2>게임에 들어간 것 ${ended.length}</h2></header><ul class="ended">${old.map((task) => { return html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status=${task.status} text=${task.title} /><small>${ago(task.revertedAt ?? task.doneAt)}</small></button></li>`; })}</ul>`}
       ${all && removed.length > 0 && html`<header><h2>되돌린 것</h2></header><ul class="ended">${removed.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status="reverted" text=${task.title} /><small>${ago(task.revertedAt)}</small></button></li>`)}</ul>`}
       ${hidden > 0 && html`<div class="row-buttons pad"><${Button} small run=${() => setAll(!all)}>${all ? '접기' : `지난 것 ${hidden}개 더 보기`}</${Button}></div>`}`}

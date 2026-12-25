@@ -20,10 +20,10 @@ function listen(answer: Parameters<typeof createServer>[1]): Promise<string> {
 /** 견본 게임을 켠다. change로 코드를 바꿔 끼울 수 있다. */
 function open(template: string, change: (code: string) => string = (code) => code, script = ''): Promise<string> {
   const root = join(folder, template);
-  if (!existsSync(root)) for (const from of ['_common', template]) cpSync(join(ROOT, 'app/templates/web', from), root, { recursive: true });
+  if (!existsSync(root)) for (const from of ['_common', template]) cpSync(join(ROOT, 'engines/web/templates', from), root, { recursive: true });
   return listen((request, response) => {
     const path = decodeURIComponent(new URL(request.url!, 'http://x').pathname);
-    if (path === '/bridge.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end(readFileSync(process.env.BRIDGE ?? join(ROOT, 'app/web/bridge.js')));
+    if (path === '/bridge.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end(readFileSync(process.env.BRIDGE ?? join(ROOT, 'engines/web/bridge.js')));
     const file = join(root, path === '/' ? 'index.html' : path);
     if (!existsSync(file)) return void response.writeHead(404).end();
     const type = TYPES[extname(file)] ?? 'application/octet-stream';
@@ -91,7 +91,7 @@ test('고친 값은 그 장면부터 들어가고, 켤 때만 읽는 값이면 �
   const tape = await desk.play(['ArrowRight', 'ArrowRight', 'Space', 'ArrowLeft']);
   const world = await desk.world();
   const script = '<script>window.__atelioKnobs=[250];</script>';
-  const { patchKnob } = await import('../server/tune.ts');
+  const { patchKnob } = await import('../../engines/web/tune.ts');
   const live = await open('platformer', (text) => text.replace('speed: 250', () => patchKnob('speed: 250', 250, 0)), script);
   await desk.open(live, `atelio ${tape.seed} ${tape.begin}`);
   await desk.tell({ atelio: 'replay', ...tape, lead: 1, after: [500] });

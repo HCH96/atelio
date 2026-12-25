@@ -32,7 +32,7 @@ export async function compareTask(root: string, config: Config, id: string): Pro
         const result = await execShell(setup.run, { cwd: copy, timeoutMs: setup.timeoutMinutes * 60_000 });
         if (result.code !== 0) throw new Error(`준비 명령 실패: ${tail(outputText(result), 10)}`);
       }
-      const screen = await startScreen(config.screen, copy, join(root, '.workflow/logs', `${id}-비교-${side}.log`));
+      const screen = await startScreen(config, copy, join(root, '.workflow/logs', `${id}-비교-${side}.log`));
       try {
         for (const file of shots) {
           const name = file.replace(/\.json$/, '');

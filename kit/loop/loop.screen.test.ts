@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { AiRequest } from './ai.ts';
-import { ACTIONS, SCREEN_FILE } from './screen.ts';
+import { driverOf } from '../../engines/index.ts';
+import { SCREEN_FILE } from './screen.ts';
 import { codeFile, exists, implemented, loop, project, write } from './testing/helper.ts';
 
 const TASK = { 'F01-01': { grade: '가벼움', marks: ['화면'] } };
@@ -92,8 +93,8 @@ test('새로고침하고, 저장값을 넣은 상태로 열 수 있다', async (
   assert.match(requests[0].prompt, /\[store:키=>값\][^\n]*\[reload\]/);
 });
 
-test('작업 쪼개기 스킬에 화면 도구의 조작이 빠짐없이 적혀 있다', () => {
+test('작업 쪼개기 스킬에 화면 도구의 조작이 빠짐없이 적혀 있다', async () => {
   const skill = readFileSync(join(import.meta.dirname, '../skills/atelio-tasks/SKILL.md'), 'utf8');
   const line = skill.split('\n').find((item) => item.includes('`[화면]`') && item.includes('조작')) ?? '';
-  for (const [, name] of ACTIONS.matchAll(/\[(\w+)/g)) assert.ok(line.includes(`\`${name}\``), name);
+  for (const [, name] of (await driverOf()).actions.matchAll(/\[(\w+)/g)) assert.ok(line.includes(`\`${name}\``), name);
 });

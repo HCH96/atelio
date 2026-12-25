@@ -1,5 +1,5 @@
-// 고칠 값을 플레이하면서 직접 맞춰 본다. 게임 파일은 그대로 두고, 게임에 보내는 코드에서 그 숫자만 바꿔 끼운다.
-import { basename, relative, resolve } from 'node:path';
+// 고칠 값을 플레이하면서 직접 맞춰 본다. 게임 파일은 그대로 둔다. 도는 게임의 숫자를 바꾸는 방법은 엔진마다 다르다(engines/web/tune.ts).
+import { relative, resolve } from 'node:path';
 import { readText } from './files.ts';
 import type { Game } from './projects.ts';
 
@@ -18,22 +18,22 @@ export interface Knob {
 interface Tuning { feedback: string; knobs: Knob[]; values: number[]; applied: Set<number>; from?: number[]; once?: boolean; served?: boolean }
 
 const NUMBER = /(?<![\w.$])-?(?:\d+\.?\d*|\.\d+)(?![\w.])/g;
-const numberAt = (code: string, value: number): RegExpExecArray | undefined => {
+export const numberAt = (code: string, value: number): RegExpExecArray | undefined => {
   const found = [...code.matchAll(NUMBER)].filter(([text]) => Number(text) === value);
   return found.length === 1 ? found[0] : undefined;
 };
 /** 딱 한 번 나오고, 양 끝의 숫자가 더 긴 숫자의 일부가 아니다. */
-const once = (text: string, part: string): boolean => {
+export const once = (text: string, part: string): boolean => {
   const around = part === '' ? [] : text.split(part);
   return around.length === 2 && !(/[\d.]$/.test(part) && /^(?:\d|\.\d)/.test(around[1])) && !(/^[\d.]/.test(part) && /[\d.]$/.test(around[0]));
 };
 
 /** AI가 적은 것 중에 정말로 바꿔 끼울 수 있는 것만 남긴다. */
-export function usable(game: Game, knobs: Knob[], most = 3): Knob[] {
+export function usable(game: Pick<Game, 'root'>, knobs: Knob[], files: RegExp, most = 3): Knob[] {
   return knobs.filter((knob) => {
     const { file, code, now, next, min, max, step } = knob;
     const inside = relative(game.root, resolve(game.root, file));
-    if (inside === '' || inside.startsWith('..') || !/\.(?:[cm]?[jt]sx?|html?)$/.test(file)) return false;
+    if (inside === '' || inside.startsWith('..') || !files.test(file)) return false;
     return once(readText(resolve(game.root, file)) ?? '', code) && numberAt(code, now) !== undefined && step > 0 && min < max && now >= min && now <= max && next >= min && next <= max;
   }).slice(0, most);
 }
@@ -58,12 +58,12 @@ export function startTuning(game: Game, feedback: string, knobs: Knob[], more: {
 }
 
 /** 이미 고친 게임에서 그 숫자를 찾는다. 지금 코드에는 next가 들어 있다. */
-export function settled(game: Game, knobs: Knob[]): Knob[] {
+export function settled(game: Game, knobs: Knob[], files: RegExp): Knob[] {
   return usable(game, knobs.flatMap((knob) => {
     const found = numberAt(knob.code, knob.now);
     if (!found) return [];
     return [{ ...knob, code: `${knob.code.slice(0, found.index)}${knob.next}${knob.code.slice(found.index + found[0].length)}`, now: knob.next }];
-  }));
+  }), files);
 }
 export const stopTuning = (game: Game): void => { tunings.delete(game.id); };
 export function setTuning(game: Game, values: number[], back = false): void {
@@ -78,39 +78,13 @@ export function tuningOf(game: Game): { feedback: string; values: number[]; appl
   return tuning && { feedback: tuning.feedback, values: tuning.values, applied: [...tuning.applied] };
 }
 
-/** 게임보다 먼저 실행될 값. 없으면 빈 글자 */
-export function tuningScript(game: Game): string {
-  const tuning = tunings.get(game.id);
-  if (!tuning) return '';
-  if (tuning.once && tuning.served) { tunings.delete(game.id); return ''; }
+/** 엔진이 도는 게임에 넣을 것 */
+export const knobsFor = (id: string): Tuning | undefined => tunings.get(id);
+/** 게임을 새로 켤 때 넣을 값. 한 번만 쓰기로 한 값은 두 번째부터 버린다. */
+export function valuesFor(id: string): number[] | undefined {
+  const tuning = tunings.get(id);
+  if (!tuning) return undefined;
+  if (tuning.once && tuning.served) { tunings.delete(id); return undefined; }
   tuning.served = true;
-  return `<script>window.__atelioKnobs=${JSON.stringify(tuning.from ?? tuning.values)};</script>`;
-}
-
-/** 숫자 하나를 바깥에서 바꿀 수 있는 코드로 바꾼다. `speed: 320`처럼 이름이 붙은 값은 게임이 읽을 때마다 새 값이 나온다. */
-export function patchKnob(code: string, now: number, index: number): string {
-  const found = numberAt(code, now)!;
-  const read = `(globalThis.__atelioKnobs?.[${index}] ?? ${now})`;
-  const before = code.slice(0, found.index);
-  const after = code.slice(found.index + found[0].length);
-  const [, lead, name] = /^([\s\S]*?)([A-Za-z_$][\w$]*)\s*:\s*$/.exec(before) ?? [];
-  // 묶음 안의 값일 때만. 삼항 연산자의 `a ? b : 3`은 이름이 앞의 물음표에 걸리므로 뺀다.
-  if (name && /^\s*(?:,|\}|$)/.test(after) && !lead.includes('?') && /(?:^|[{,\n])\s*$/.test(lead)) {
-    return `${lead}get ${name}() { return ${read}; }, set ${name}(value) { Object.defineProperty(this, '${name}', { value, writable: true, enumerable: true, configurable: true }); }${after}`;
-  }
-  return `${before}${read}${after}`;
-}
-
-/** 이 주소의 코드에 맞출 값이 있으면 바꿔 끼운다. */
-export function patchCode(game: Game, path: string, text: string): string {
-  const tuning = tunings.get(game.id);
-  if (!tuning) return text;
-  let patched = text;
-  const name = decodeURIComponent(path.split('?')[0]).split('/').at(-1) || 'index.html';
-  tuning.knobs.forEach(({ file, code, now }, index) => {
-    if (basename(file) !== name || !once(patched, code)) return;
-    patched = patched.replace(code, () => patchKnob(code, now, index));
-    tuning.applied.add(index);
-  });
-  return patched;
+  return tuning.from ?? tuning.values;
 }

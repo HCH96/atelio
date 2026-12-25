@@ -89,12 +89,13 @@ function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
   const tapeOf = async (item) => (await fetch(flow(game, item.tape))).json();
   /** 고친 것을 해 본다. 찍은 장면이 있으면 거기서부터, 고치기 전 게임과 번갈아. */
   const tryOut = async (one) => {
-    const item = one.said?.tape ? one.said : state.feedback.find(({ task, tape }) => task === one.id && tape);
+    const item = !state.engine.can.scene ? undefined : one.said?.tape ? one.said : state.feedback.find(({ task, tape }) => task === one.id && tape);
     await api(inGame(game, 'tune'), {});
-    const next = item && { id: item.id, tape: await tapeOf(item), ...await api(inGame(game, `feedback/${item.id}/back`), {}) };
+    const tape = item && await tapeOf(item);
+    const next = tape && !tape.bent && { id: item.id, tape, ...await api(inGame(game, `feedback/${item.id}/back`), {}) };
     setTask(undefined);
-    setPast({ id: one.id, title: one.title, on: false });
-    replay(next);
+    if (state.engine.can.past) setPast({ id: one.id, title: one.title, on: false, bent: tape?.bent });
+    replay(next || undefined);
   };
   return html`${(played || page === 'play') && html`<div class="keep" key="play" hidden=${page !== 'play'}><${Play} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} past=${past} setPast=${setPast} trip=${trip} tryOut=${tryOut} tapeOf=${tapeOf} wanted=${wanted} setWanted=${setWanted} away=${page !== 'play'} /></div>`}${{
     play: () => null, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} home=${home} />`,

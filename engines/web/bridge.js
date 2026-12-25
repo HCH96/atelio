@@ -211,14 +211,19 @@
     tape.at = at;
   }
   /** 적어 둔 판을 end까지 흘린다. 마지막 lead만큼은 보통 빠르기로 보여 준다. */
-  async function replay({ log: old, w, h, end, lead, after }) {
+  async function replay({ log: old, w, h, end, lead, after, moment }) {
     // after가 있으면 그 장면까지는 옛 값으로 가고, 거기서 새 값으로 바꾼다. 그사이 한 번도 읽지 않은 값은 바꿔도 소용이 없으니 처음부터 다시 켜 달라고 한다.
     const read = new Set();
     const values = after && window.__atelioKnobs;
     if (values) window.__atelioKnobs = new Proxy(values, { get: (all, key) => { read.add(String(key)); return all[key]; } });
     tape.after = after;
     let ticks = 0;
-    const from = end - lead;
+    const from = (moment ?? end) - lead;
+    // 고른 순간의 앞뒤는 네 배 천천히 보여 준다. 짧게 지나가는 것도 볼 수 있다.
+    const SLOW = 4;
+    const slowFrom = (moment ?? Infinity) - 350;
+    const real_ = (at) => at - from + Math.max(0, at - slowFrom) * (SLOW - 1);
+    let told = moment === undefined;
     const scale = [innerWidth / w, innerHeight / h];
     tape.fast = true;
     let begun = now();
@@ -236,7 +241,10 @@
         shown = now();
         tell('showing');
       }
-      if (!tape.fast) while (now() - shown < at - from && !tape.take) await frame();
+      if (!tape.fast) {
+        while (now() - shown < real_(at) && !tape.take) await frame();
+        if (!told && at >= moment) { told = true; tell('moment'); await frame(); }
+      }
       else if (now() - begun > 40) { tell('going', { done: at / end }); await frame(); begun = now(); }
       timersUntil(at);
       if (typeof entry === 'number') {

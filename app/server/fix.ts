@@ -7,7 +7,7 @@ import { mergeCommit, revertTask } from '../../kit/loop/revert.ts';
 import { ask, type Reply, type Usage } from './claude.ts';
 import { CAUSE_RULES, checkDraft, cleanCategory, features, fileName, gameBrief, listOf, nextFeature, nextTask, object, SPEC_RULES, splitSpecs, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
 import { commitFiles, Problem, readJson, readText, writeJson, writeText } from './files.ts';
-import { configOf, type Game } from './games.ts';
+import { configOf, engineOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
 import { settings } from './settings.ts';
 import { clamp, setTuning, settled, startTuning, stopTuning, usable, type Knob } from './tune.ts';
@@ -191,7 +191,7 @@ async function think(game: Game, id: string, message: string): Promise<void> {
   if (now.status === 'dropped') return;
   const base = { ...now, progress: undefined, usage, ...(session ? { session } : {}) };
   if (reply.result === 'ok' && !problem) {
-    save(game, { ...base, status: 'ready', proposal: { ...reply.data, knobs: usable(game, reply.data.knobs ?? []) }, readyAt: Date.now(), auto: undefined });
+    save(game, { ...base, status: 'ready', proposal: { ...reply.data, knobs: usable(game, reply.data.knobs ?? [], engineOf(game).code) }, readyAt: Date.now(), auto: undefined });
     if (now.auto) await approveFeedback(game, [id]);
   }
   else {
@@ -267,7 +267,7 @@ export function handleTask(game: Game, task: string, title: string, way: 'out' |
 
 /** 게임을 새로 켜면 권하는 값이 들어가 있고, 막대로 움직일 수 있게 한다. */
 export function tuneFeedback(game: Game, id: string): void {
-  const knobs = usable(game, feedback(game, id).proposal?.knobs ?? []);
+  const knobs = usable(game, feedback(game, id).proposal?.knobs ?? [], engineOf(game).code);
   if (knobs.length === 0) throw new Problem('그사이 코드가 바뀌어 직접 맞춰 볼 수 없어요');
   startTuning(game, id, knobs);
 }
@@ -278,7 +278,7 @@ export function goBack(game: Game, id: string, plain: boolean): { after?: number
   if (!tape) throw new Problem('이 말을 할 때의 플레이는 적혀 있지 않아요');
   stopTuning(game);
   const old = proposal?.knobs ?? [];
-  const knobs = plain ? [] : settled(game, old);
+  const knobs = plain ? [] : settled(game, old, engineOf(game).code);
   if (knobs.length === 0) return {};
   startTuning(game, id, knobs, { from: knobs.map(({ name }) => old.find((knob) => knob.name === name)!.now), once: true });
   return { after: knobs.map(({ now }) => now) };

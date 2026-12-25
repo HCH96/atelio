@@ -1,5 +1,5 @@
 {
   "extends": "./kit/tsconfig.json",
   "compilerOptions": { "typeRoots": ["./kit/node_modules/@types"], "types": ["node"] },
-  "include": ["app/server", "app/tests"]
+  "include": ["app/server", "app/tests", "engines"]
 }

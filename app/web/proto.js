@@ -1,10 +1,11 @@
 // HTML 하나로 만든 아이디어를 해 보고, 고치고, 진짜로 만드는 화면
 import { useEffect, useState } from './vendor/preact.js';
-import { api, Button, go, html, link, Say } from './core.js';
+import { api, Button, go, html, link, Say, useSeat } from './core.js';
 import { ProtoTag as Tag } from './ideas.js';
 import { Stage } from './play.js';
 
 function One({ item, games }) {
+  const Seat = useSeat('web'); // 프로토타입은 어느 게임이든 HTML이다.
   const [url, setUrl] = useState();
   const [version, setVersion] = useState();
   const [naming, setNaming] = useState(false);
@@ -15,7 +16,7 @@ function One({ item, games }) {
   useEffect(() => { if (shown > 0) api(`${path}/play`, { version: shown }).then((made) => setUrl(made.url)); }, [item.id, shown]);
   const real = async (name) => { const made = await api(`${path}/real`, { name }); go(made.game, 'plan', made.talk); };
   const can = item.status === 'ready';
-  return html`<div class="play"><section class="desk">${url && item.version > 0 ? html`<${Stage} url=${url} version=${again} hint="예: 더 빨리 떨어졌으면 좋겠어" sendLabel="고치기" send=${(body) => api(`${path}/say`, body)} note=${html`<${Button} run=${() => setAgain(again + 1)}>처음부터 다시</${Button}><span class="quiet">${item.how}</span>`} />`
+  return html`<div class="play"><section class="desk">${url && Seat && item.version > 0 ? html`<${Stage} seats=${Seat} url=${url} version=${again} hint="예: 더 빨리 떨어졌으면 좋겠어" sendLabel="고치기" send=${(body) => api(`${path}/say`, body)} note=${html`<${Button} run=${() => setAgain(again + 1)}>처음부터 다시</${Button}><span class="quiet">${item.how}</span>`} />`
       : html`<div class="stage"><div class="frame off"><div class="start">${item.status === 'failed' ? html`<p>${item.error}</p><${Button} kind="main" run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}>` : html`<h1>만들고 있어요</h1><p>${item.progress ?? ''}</p><p>보통 1~3분 걸려요</p>`}</div></div></div>`}</section>
     <aside class="paper"><p class="back"><a href=${link(item.game || '-', 'ideas')}>← 아이디어</a></p><header><h2>${item.title}</h2><${Tag} status=${item.status} /></header>
       ${can && html`<div class="decide">${naming ? html`<${Say} rows=${1} focus placeholder="새 게임의 이름" label="만들기" send=${real} />` : html`<div class="row-buttons"><${Button} kind="main" run=${() => (item.game ? real('') : setNaming(true))}>진짜로 만들기</${Button}><${Button} run=${async () => { await api(`${path}/drop`, {}); history.back(); }}>버리기</${Button}></div>`}<p class="quiet">${item.game ? `${games.find(({ id }) => id === item.game)?.name ?? item.game}에 넣을 기획으로 넘어가요` : '새 게임을 만들고 기획으로 넘어가요'}</p></div>`}

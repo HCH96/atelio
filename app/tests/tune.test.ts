@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { splitSpecs } from '../server/docs.ts';
-import { followed, patchKnob, usable, type Knob } from '../server/tune.ts';
+import { patchKnob } from '../../engines/web/tune.ts';
+import { followed, usable, type Knob } from '../server/tune.ts';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +34,7 @@ test('파일에 없거나 두 번 나오거나 폴더 밖이면 쓰지 않는다
   const root = mkdtempSync(join(tmpdir(), 'atelio-tune-'));
   writeFileSync(join(root, 'a.js'), 'const A = { speed: 320, slow: 1, slow2: 1 }; f(7); f(7);');
   const knob: Knob = { name: '빠르기', unit: '', file: 'a.js', code: 'speed: 320', now: 320, next: 360, min: 100, max: 600, step: 10 };
-  const ok = (part: Partial<Knob>): number => usable({ root } as Parameters<typeof usable>[0], [{ ...knob, ...part }]).length;
+  const ok = (part: Partial<Knob>): number => usable({ root } as Parameters<typeof usable>[0], [{ ...knob, ...part }], /\.js$/).length;
   assert.equal(ok({}), 1);
   assert.equal(ok({ code: 'f(7)', now: 7, next: 8, min: 1, max: 9, step: 1 }), 0);
   assert.equal(ok({ code: 'speed: 330', now: 330 }), 0);

@@ -3,6 +3,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
+import { ENGINES } from '../../engines/index.ts';
 import { compareTask } from '../../kit/loop/compare.ts';
 import { ConfigError } from '../../kit/loop/config.ts';
 import { answerTask, approvePlan, StartError } from '../../kit/loop/loop.ts';
@@ -12,7 +13,7 @@ import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
 import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
-import { configOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
+import { configOf, engineIdOf, engineOf, openingOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
@@ -35,7 +36,7 @@ const picture = (value: unknown): Buffer | undefined => (typeof value === 'strin
 function gameState(game: Game) {
   const tasks = taskViews(game);
   return {
-    id: game.id, name: game.name, loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
+    id: game.id, name: game.name, engine: { id: engineIdOf(game), name: engineOf(game).name, can: engineOf(game).can }, opening: openingOf(game), loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
     feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, ...item }) => item),
     talks: talks(game).filter(({ status }) => status !== 'dropped').map(({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made }) => ({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made })),
     names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
@@ -78,7 +79,7 @@ const GET: Record<string, Handler> = {
 
 const again = (game: Game): Promise<void> => ensureLoop(game, () => hasReadyWork(game));
 const POST: Record<string, Handler> = {
-  'projects/new': ({ body }) => createProject({ name: word(body, 'name'), location: word(body, 'location') || undefined, engine: word(body, 'engine') || undefined, template: word(body, 'template') || undefined, options: (body.options ?? {}) as Options }),
+  'projects/new': ({ body }) => createProject({ name: word(body, 'name'), location: word(body, 'location') || undefined, engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined, template: word(body, 'template') || undefined, options: (body.options ?? {}) as Options }),
   'projects/inspect': ({ body }) => inspect(word(body, 'folder')),
   'projects/open': ({ body }) => openProject(word(body, 'folder'), (body.options ?? {}) as Options),
   'projects/forget': ({ body }) => forget(word(body, 'id')),
@@ -203,7 +204,9 @@ const server = createServer(async (request, response) => {
       return json(200, value);
     }
     if (parts[0] === 'flow') return sendFile(response, join(findGame(decodeURIComponent(parts[1])).root, '.workflow'), parts.slice(2).map(decodeURIComponent).join('/'));
-    if (parts[0] === 'template') return sendFile(response, join(ROOT, 'app/templates'), `${parts.slice(1, 3).map(decodeURIComponent).join('/')}/cover.png`);
+    if (parts[0] === 'template') return sendFile(response, ENGINES, `${decodeURIComponent(parts[1])}/templates/${decodeURIComponent(parts[2])}/cover.png`);
+    // 게임이 보이는 자리는 엔진마다 다르다. 화면에 보낼 것은 이 파일 하나뿐이다.
+    if (parts[0] === 'engine' && /^\w+$/.test(parts[1] ?? '')) return sendFile(response, ENGINES, `${parts[1]}/seat.js`);
     if (parts[0] === 'proto-file') return sendFile(response, PROTOS, parts.slice(1).map(decodeURIComponent).join('/'));
     return sendFile(response, WEB, url.pathname === '/' ? 'index.html' : url.pathname);
   } catch (error) {

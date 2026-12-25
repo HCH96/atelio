@@ -1,7 +1,7 @@
 // 프로젝트의 workflow.config.json을 읽고 검사한다. 틀린 곳은 한 번에 모두 알린다.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathProblem } from './paths.ts';
 
 export const CONFIG_FILE = 'workflow.config.json';
@@ -36,6 +36,8 @@ export type NotifyConfig = { type: 'none' } | { type: 'windows' } | { type: 'dis
 
 export interface Config {
   version: 1;
+  /** engines/ 아래의 폴더 이름. 비우면 웹 */
+  engine?: string;
   mainBranch: string;
   docs: { design: string; specs: string; tasks: string };
   paths: {
@@ -47,6 +49,8 @@ export interface Config {
     tests: string[];
     /** 건드리면 무거움이 되는 경로 */
     heavy: string[];
+    /** 두 갈래를 합칠 수 없는 파일. 이것끼리는 어느 파일이든 한 작업씩만 바꾼다. */
+    exclusive?: string[];
   };
   commands: {
     /** 새 워크트리에서 한 번 실행한다. */
@@ -170,6 +174,10 @@ function readNotify(reader: Reader, value: unknown): NotifyConfig {
   return { type: 'discord', webhookEnv };
 }
 
+const ENGINES = join(dirname(dirname(import.meta.dirname)), 'engines');
+/** 명령에 적은 {engine}은 그 엔진의 폴더다. 컴퓨터마다 다른 경로를 설정에 남기지 않는다. */
+const inEngine = (command: Command, engine = 'web'): Command => ({ ...command, run: command.run.replaceAll('{engine}', join(ENGINES, engine).replaceAll('\\', '/')) });
+
 export function parseConfig(text: string): Config {
   let json: unknown;
   try {
@@ -180,15 +188,19 @@ export function parseConfig(text: string): Config {
     throw new ConfigError([`JSON 형식이 아님${place ? ` (${place})` : ''}`]);
   }
   const reader = new Reader();
-  const root = reader.object(json, CONFIG_FILE, ['version', 'mainBranch', 'docs', 'paths', 'commands', 'screen', 'roles', 'slots', 'maxAttempts', 'notify']);
+  const root = reader.object(json, CONFIG_FILE, ['version', 'engine', 'mainBranch', 'docs', 'paths', 'commands', 'screen', 'roles', 'slots', 'maxAttempts', 'notify']);
   if (root.version !== 1) reader.add('version', '1이어야 함');
   const docs = reader.object(root.docs, 'docs', ['design', 'specs', 'tasks']);
-  const paths = reader.object(root.paths, 'paths', ['editable', 'protected', 'tests', 'heavy']);
+  const paths = reader.object(root.paths, 'paths', ['editable', 'protected', 'tests', 'heavy', 'exclusive']);
   const commands = reader.object(root.commands, 'commands', ['setup', 'runTests', 'checks']);
   const roles = reader.object(root.roles, 'roles', [...ROLES]);
 
+  const engine = root.engine === undefined ? undefined : reader.text(root.engine, 'engine');
+  if (engine && !(/^\w+$/.test(engine) && existsSync(join(ENGINES, engine)))) reader.add('engine', '모르는 엔진임');
+
   const config: Config = {
     version: 1,
+    ...(engine === undefined ? {} : { engine }),
     mainBranch: reader.text(root.mainBranch, 'mainBranch'),
     docs: {
       design: reader.path(docs.design, 'docs.design'),
@@ -200,6 +212,7 @@ export function parseConfig(text: string): Config {
       protected: reader.paths(paths.protected, 'paths.protected'),
       tests: reader.paths(paths.tests, 'paths.tests'),
       heavy: reader.paths(paths.heavy, 'paths.heavy'),
+      ...(paths.exclusive === undefined ? {} : { exclusive: reader.paths(paths.exclusive, 'paths.exclusive') }),
     },
     commands: {
       ...(commands.setup === undefined ? {} : { setup: readCommand(reader, commands.setup, 'commands.setup') }),
@@ -231,6 +244,8 @@ export function parseConfig(text: string): Config {
   if (Array.isArray(paths.editable) && paths.editable.length === 0) reader.add('paths.editable', '하나 이상 필요함');
   if (Array.isArray(commands.checks) && commands.checks.length === 0) reader.add('commands.checks', '하나 이상 필요함. 검사 없이 합치지 않는다');
   if (reader.problems.length > 0) throw new ConfigError(reader.problems);
+  const { setup, runTests, checks } = config.commands;
+  config.commands = { ...(setup ? { setup: inEngine(setup, engine) } : {}), ...(runTests ? { runTests: inEngine(runTests, engine) } : {}), checks: checks.map((check) => inEngine(check, engine)) };
   return config;
 }
 

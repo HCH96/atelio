@@ -1,4 +1,4 @@
-// 템플릿을 실제로 띄워 고를 때 보일 그림을 다시 찍는다. 사용법: node app/templates/covers.mjs
+// 템플릿을 실제로 띄워 고를 때 보일 그림을 다시 찍는다. 사용법: node engines/web/covers.mjs
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,7 @@ const PLAY = {
   puzzle: async (page) => { await page.evaluate(() => { window.__game.puzzle.solved = true; }); await page.keyboard.press('Space'); await page.waitForTimeout(400); },
   empty: async () => {},
 };
-const here = join(import.meta.dirname, 'web');
+const here = join(import.meta.dirname, 'templates');
 const browser = await chromium.launch({ channel: 'msedge' });
 let port = 4890;
 for (const name of readdirSync(here).filter((entry) => existsSync(join(here, entry, 'template.json')))) {
