@@ -35,7 +35,7 @@ let tray;
 let server;
 let address;
 let quitting = false;
-const shown = new Set(); // 떠 있는 알림. 놓치면 눌러도 반응하지 않는다.
+const shown = new Set(); // 보낸 알림. 놓아 버리면 나중에 알림 센터에서 눌러도 반응하지 않는다.
 const icon = () => nativeImage.createFromPath(join(import.meta.dirname, 'icon.png'));
 
 function fail(message) {
@@ -135,20 +135,21 @@ function open(to = '') {
 }
 
 function toast({ title, body, to, folder }) {
-  if (window?.isFocused()) return; // 보고 있으면 화면에 이미 나온다.
+  if (window?.isFocused() && window.isVisible() && !window.isMinimized()) return; // 보고 있으면 화면에 이미 나온다. 내려 둔 창도 isFocused가 참일 때가 있다.
   const note = new Notification({ title, body, icon: icon() });
   shown.add(note);
+  if (shown.size > 30) shown.delete(shown.values().next().value);
   note.on('click', async () => { shown.delete(note); open(to ?? (folder ? await placeOf(folder).catch(() => '') : '')); });
-  note.on('close', () => shown.delete(note));
   note.show();
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// 두 번째 실행의 argv는 순서가 바뀔 수 있어서 읽은 값을 따로 넘긴다.
+if (!app.requestSingleInstanceLock({ note: toastOf(process.argv) })) app.quit();
 else if (!root) app.whenReady().then(() => fail('Atelio 폴더를 찾을 수 없어요. exe는 Atelio 폴더 안에 두어야 해요.'));
 else {
-  app.on('second-instance', (_, argv) => {
-    const note = toastOf(argv);
-    if (note) toast(note);
+  app.on('second-instance', (_, _argv, _folder, { note } = {}) => {
+    // 이 신호는 윈도우 메시지를 처리하는 도중에 온다. 그 안에서 띄운 알림은 오류도 없이 사라져서 한 박자 뒤에 띄운다.
+    if (note) setTimeout(toast, 50, note);
     else if (address) open();
   });
   // 화면을 확대했으면 화면의 좌표와 창의 좌표가 다르다.

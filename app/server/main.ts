@@ -11,7 +11,7 @@ import { runningLoop } from '../../kit/loop/store.ts';
 import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
-import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
+import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
 import { configOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
@@ -107,7 +107,14 @@ const POST: Record<string, Handler> = {
     approvePlan(game.root, id);
     await again(game);
   }),
-  'game/*/task/*/revert': inGame((game, body, [id]) => revertTask(game.root, configOf(game), id, word(body, 'reason'))),
+  'game/*/task/*/revert': inGame((game, body, [id]) => {
+    try { revertTask(game.root, configOf(game), id, word(body, 'reason')); return {}; } catch (error) {
+      // 뒤의 작업과 겹치면 막다른 길로 두지 않고, AI가 골라 뺄지 묻는다.
+      if (/같은 곳을 고쳐서/.test((error as Error).message)) return { overlaps: true };
+      throw error;
+    }
+  }),
+  'game/*/task/*/handle': inGame((game, body, [id]) => { handleTask(game, id, taskDetail(game, id)?.title ?? id, body.way === 'in' ? 'in' : 'out', word(body, 'reason')); }),
   'game/*/talk': inGame((game, body) => ({ id: startTalk(game, word(body, 'text')).id })),
   'game/*/talk/*/say': inGame((game, body, [id]) => sayTalk(game, id, word(body, 'text'))),
   'game/*/talk/*/retry': inGame((game, _, [id]) => retryTalk(game, id)),

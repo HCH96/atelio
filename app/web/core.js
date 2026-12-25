@@ -58,8 +58,11 @@ export function Button({ run, kind = '', small, disabled, children, title }) {
   return html`<span class="button-box"><button type="button" class=${`btn ${kind} ${small ? 'small' : ''}`} disabled=${busy || disabled} aria-busy=${busy} title=${title} onClick=${click}>${children}</button>${error && html`<span class="problem" role="alert">${error}</span>`}</span>`;
 }
 
+/** 명세의 번호(F03 R13)를 사람이 읽는 이름으로 바꾼다. */
+export const named = (text, names = {}) => text.replace(/\s*\((?:F\d+\s*)?R\d+(?:[,~ ]+(?:F\d+\s*)?R\d+)*\)/g, '').replace(/\b(F\d{2,})(?:-\d+)?\b(?: ?R\d+)?/g, (whole, id) => (names[id] ? `「${names[id].name}」` : whole));
+
 /** 엔터로 보내고, 줄을 바꾸려면 시프트와 엔터를 누른다. */
-export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep }) {
+export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep, empty }) {
   const [text, setText] = useState(() => (keep && sessionStorage.getItem(keep)) || '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -67,7 +70,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
   useEffect(() => { if (focus) box.current?.focus(); }, []);
   const type = (value) => { setText(value); if (keep) sessionStorage.setItem(keep, value); };
   const submit = async () => {
-    if (busy || disabled || !text.trim()) return void box.current?.focus();
+    if (busy || disabled || (!empty && !text.trim())) return void box.current?.focus();
     setBusy(true);
     setError('');
     try { await send(text); type(''); } catch (problem) { setError(problem.message); }
@@ -76,7 +79,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
   return html`<form class="say" onSubmit=${(event) => { event.preventDefault(); submit(); }}>
     <textarea ref=${box} rows=${rows} value=${text} placeholder=${placeholder} aria-label=${placeholder} onInput=${(event) => type(event.target.value)}
       onKeyDown=${(event) => { event.stopPropagation(); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } }}></textarea>
-    <button class=${`btn ${kind}`} aria-busy=${busy} disabled=${busy || disabled || !text.trim()}>${label}</button>
+    <button class=${`btn ${kind}`} aria-busy=${busy} disabled=${busy || disabled || (!empty && !text.trim())}>${label}</button>
     ${error && html`<p class="problem" role="alert">${error}</p>`}
   </form>`;
 }
@@ -174,7 +177,7 @@ export function inOrder(tasks) {
 }
 
 /** 키트가 쓰는 원인 이름을 풀어 쓴 말 */
-export const causeText = (cause = '') => ({ '모호한 명세': '규칙이 모호하게 적혀 있었어요', '구현 실수': '만들 때 실수가 있었어요', '테스트가 못 잡음': '자동 검사가 놓쳤어요', '처음에 생각하지 못함': '미리 정해 두지 않은 부분이었어요', '실제 환경 문제': '이 컴퓨터나 브라우저에서만 생기는 문제였어요' }[cause] ?? cause);
+export const causeText = (cause = '') => ({ '모호한 명세': '규칙이 모호하게 적혀 있었어요', '구현 실수': '만들 때 실수가 있었어요', '테스트가 못 잡음': '자동 검사가 놓쳤어요', '처음에 생각하지 못함': '해 보고 나서야 알게 된 것이에요', '실제 환경 문제': '이 컴퓨터나 브라우저에서만 생기는 문제였어요' }[cause] ?? cause);
 
 export const Usage = ({ usage }) => {
   const parts = [['5시간 한도', usage?.fiveHour], ['7일 한도', usage?.week]].filter(([, value]) => value);

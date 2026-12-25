@@ -32,6 +32,8 @@ export function TaskSheet({ game, id, close, replay, compare }) {
   const { data: task, error } = useData(inGame(game, `task/${id}`));
   const [asking, setAsking] = useState(false);
   const [big, setBig] = useState(false);
+  const [overlap, setOverlap] = useState();
+  const [handed, setHanded] = useState('');
   if (!task) return html`<${Sheet} title=${id} close=${close}><p class="quiet">${error ?? '읽는 중'}</p></${Sheet}>`;
   if (task.missing) return html`<${Sheet} title=${id} close=${close}><p>이 작업은 지금 없어요.</p></${Sheet}>`;
   const said = task.said;
@@ -44,15 +46,18 @@ export function TaskSheet({ game, id, close, replay, compare }) {
     ${task.status === 'done' && html`<section class="row-buttons">
       ${replay && html`<${Button} kind="main" run=${() => { close(); replay(); }}>다시 해 보기</${Button}>`}
       ${compare && html`<${Button} run=${() => compare(task)}>고치기 전과 비교해 보기</${Button}>`}
-      ${asking ? html`<${Say} kind="" rows=${1} focus placeholder="되돌리는 까닭" label="이 작업만 되돌리기" send=${async (reason) => { await api(`${inGame(game, `task/${id}`)}/revert`, { reason }); setAsking(false); }} />` : html`<${Button} run=${() => setAsking(true)}>되돌리기</${Button}>`}</section>`}
+      ${asking ? html`<${Say} kind="" rows=${1} focus empty placeholder="되돌리는 까닭 (안 적어도 돼요)" label="이 작업만 되돌리기" send=${async (reason) => { const { overlaps } = await api(`${inGame(game, `task/${id}`)}/revert`, { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />` : overlap === undefined && !handed && html`<${Button} run=${() => setAsking(true)}>되돌리기</${Button}>`}</section>`}
+    ${overlap !== undefined && html`<section><p>이 뒤에 고친 것이 같은 곳을 또 바꿔서, 그냥 되돌리면 그것까지 사라져요. AI가 이 작업만 골라 뺄 수 있어요. 1~5분 걸려요.</p><div class="row-buttons"><${Button} kind="main" run=${async () => { await api(`${inGame(game, `task/${id}`)}/handle`, { way: 'out', reason: overlap }); setOverlap(undefined); setHanded('이 작업만 빼는 중이에요. 다 되면 알려 줄게요'); }}>AI가 이것만 빼기</${Button}><${Button} run=${() => setOverlap(undefined)}>그대로 두기</${Button}></div></section>`}
+    ${task.status === 'reverted' && !handed && html`<section class="row-buttons">${replay && html`<${Button} kind="main" run=${() => { close(); replay(); }}>새로 켜서 해 보기</${Button}>`}<${Button} run=${async () => { await api(`${inGame(game, `task/${id}`)}/handle`, { way: 'in', reason: '' }); setHanded('다시 넣는 중이에요. 다 되면 알려 줄게요'); }}>다시 넣기</${Button}></section>`}
+    ${handed && html`<p class="mark run"><i>▶</i> ${handed}</p>`}
     ${needs && html`<section><${Needs} game=${game} task=${task} /></section>`}
     ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} /></section>`}
-    ${task.notes.length > 0 && html`<section><h3>바뀐 것</h3><ul>${task.notes.map((line) => html`<li>${line}</li>`)}</ul></section>`}
-    <section><h3>다 됐다고 보는 기준</h3><ul class="conditions">${task.conditions.map(({ id: number, mark, text }) => html`<li><span class="no">${mark}</span>${text}<span class="sr"> ${number}</span></li>`)}</ul></section>
     ${task.answered.length > 0 && html`<section><h3>도중에 정한 것</h3><ul>${task.answered.map(({ content, answer, by }) => html`<li>${content}<br /><b>${by === 'me' ? '나' : '다른 AI'}</b>: ${answer}</li>`)}</ul></section>`}
     <details><summary>자세한 기록</summary>
       <p>${GRADES[task.grade]}: ${task.gradeReason}</p>
       ${task.depends.length > 0 && html`<p>먼저 끝나야 하는 작업: ${task.depends.join(', ')}</p>`}
+      <h3>다 됐다고 보는 기준</h3><ul class="conditions">${task.conditions.map(({ id: number, mark, text }) => html`<li><span class="no">${mark}</span>${text}<span class="sr"> ${number}</span></li>`)}</ul>
+      ${task.notes.length > 0 && html`<h3>만든 AI가 남긴 기록</h3><ul>${task.notes.map((line) => html`<li>${line}</li>`)}</ul>`}
       <h3>맡긴 내용</h3><p class="long">${task.scope}</p>
       ${task.approvedPlan && html`<h3>승인한 계획</h3><p class="long">${task.approvedPlan}</p>`}
       ${task.steps.length > 0 && html`<h3>거친 단계</h3><ul>${task.steps.map(({ step, ok, at, reason }) => html`<li>${ok ? '✓' : '×'} ${step} · ${ago(at)}${!ok && reason ? html`<br /><span class="quiet long">${reason.slice(0, 600)}</span>` : ''}</li>`)}</ul>`}

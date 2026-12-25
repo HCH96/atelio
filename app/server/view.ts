@@ -25,7 +25,7 @@ export interface TaskView {
   stages: Stage[];
   /** 먼저 끝나야 하는 작업 */
   waits: string[];
-  since?: number; doneAt?: number; attempts: number;
+  since?: number; doneAt?: number; revertedAt?: number; attempts: number;
   shots: { name: string; before?: string; after: string }[];
 }
 
@@ -61,7 +61,7 @@ export function remember<T>(key: string, stamp: string, make: () => T): T {
 export const eventsOf = (game: Game): WorkflowEvent[] => remember(`events ${game.root}`, stat(join(game.root, '.workflow/events.jsonl')), () => readEvents(game.root).events);
 
 interface Merged { commit: string; at: number; notes: string[] }
-interface Committed { tasks: Task[]; problem: string; merged: Map<string, Merged>; reverted: Set<string>; added: Map<string, number> }
+interface Committed { tasks: Task[]; problem: string; merged: Map<string, Merged>; reverted: Map<string, number>; added: Map<string, number> }
 
 /** 메인에 커밋된 작업과, 합쳐지고 되돌려진 기록 */
 export function committed(game: Game): Committed {
@@ -76,11 +76,11 @@ export function committed(game: Game): Committed {
       problem = error.message;
     }
     const merged = new Map<string, Merged>();
-    const reverted = new Set<string>();
+    const reverted = new Map<string, number>();
     const log = git(game.root, 'log', '--format=%x01%H%x02%ct%x02%(trailers:key=Atelio-Task,valueonly)%x02%(trailers:key=Atelio-Revert,valueonly)%x02%b', `refs/heads/${config.mainBranch}`);
     for (const part of log.split('\x01').slice(1)) {
       const [commit, at, task, revert, body] = part.split('\x02');
-      if (revert.trim()) reverted.add(revert.trim());
+      if (revert.trim() && !reverted.has(revert.trim())) reverted.set(revert.trim(), Number(at) * 1000);
       if (task.trim() && !merged.has(task.trim())) merged.set(task.trim(), { commit, at: Number(at) * 1000, notes: body.split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2)) });
     }
     const added = new Map<string, number>();
@@ -168,7 +168,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   const before = waiting.map((id) => `「${done.tasks.find((item) => item.id === id)?.title ?? id}」`);
   const line = {
     running: DOING[state?.step ?? 'implement'] ?? '일하는 중',
-    queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive ? (record.prepared ? '멈춰 있어요. 루프를 켜면 이어서 해요' : '루프를 켜면 시작해요')
+    queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive ? (record.prepared ? '멈춰 있어요. 이어서 만들기를 누르면 계속해요' : '이어서 만들기를 누르면 시작해요')
       : state?.state === 'merge-wait' ? '다 됐고, 합칠 차례를 기다려요' : state?.reason?.includes('기다림') ? '같은 파일을 고치는 작업이 끝나길 기다려요' : '차례를 기다려요',
     ask: '정해 주실 것이 있어요', plan: '계획을 보고 승인해 주세요', stuck: record.questions.some(({ aiError, answer }) => aiError && !answer) ? 'AI가 오류로 멈췄어요' : '여러 번 해 봤지만 되지 않았어요',
     done: '게임에 들어갔어요', reverted: '되돌렸어요',
@@ -176,7 +176,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   return {
     id: task.id, title: task.title, category: task.category, feature: task.feature, grade: record.raised ? 'heavy' : task.grade, gradeReason: record.raised ?? task.gradeReason,
     ...(record.raised ? { raised: record.raised } : {}), ...(task.cause ? { cause: CAUSE_NAMES[task.cause] } : {}),
-    status, line, waits: waiting, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), attempts: record.totalAttempts,
+    status, line, waits: waiting, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), ...(done.reverted.has(task.id) ? { revertedAt: done.reverted.get(task.id)! } : {}), attempts: record.totalAttempts,
     shots: shotsOf(game, task.id),
   };
 }

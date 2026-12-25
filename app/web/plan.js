@@ -19,7 +19,7 @@ function Questions({ questions, send }) {
   const pick = (index, value) => setPicks(picks.map((old, at) => (at === index ? value : old)));
   return html`<div class="questions" ref=${box}>${questions.map(({ question, why, options, recommended }, index) => html`<fieldset key=${question} data-n=${index}><legend>${questions.length > 1 && html`<span class="nth">${index + 1}/${questions.length}</span>`}${question}</legend><p class="quiet">${why}</p>
       ${options.map(({ label, result }, at) => html`<label class=${picks[index] === at ? 'on' : ''}><input type="radio" name=${`q${index}`} checked=${picks[index] === at} onChange=${() => pick(index, at)} /><span><b>${label}</b>${at === recommended && html` <em>추천</em>`}<br />${result}</span></label>`)}
-      <label class=${picks[index] < 0 ? 'on' : ''}><input type="radio" name=${`q${index}`} checked=${picks[index] < 0} onChange=${() => pick(index, -1)} /><span class="own"><b>직접 적기</b>${picks[index] < 0 && html`<input type="text" aria-label="직접 적은 답" value=${words[index]} onInput=${(event) => setWords(words.map((old, spot) => (spot === index ? event.target.value : old)))} />`}</span></label></fieldset>`)}
+      <label class=${picks[index] < 0 ? 'on' : ''}><input type="radio" name=${`q${index}`} checked=${picks[index] < 0} onChange=${() => pick(index, -1)} /><span class="own"><b>직접 적기</b>${picks[index] < 0 && html`<input type="text" aria-label="직접 적은 답" ref=${(one) => { if (one && !one.dataset.seen) { one.dataset.seen = '1'; if (!words[index]) one.focus(); } }} value=${words[index]} onInput=${(event) => setWords(words.map((old, spot) => (spot === index ? event.target.value : old)))} />`}</span></label></fieldset>`)}
     <footer class="decision"><${Button} kind="main" run=${answer}>${questions.length > 1 ? `${questions.length}개 모두 이렇게 답하기` : '이렇게 답하기'}</${Button}>${unseen.size > 0 ? html`<button type="button" class="text-button" onClick=${() => box.current.querySelector(`[data-n="${Math.min(...unseen)}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' })}>아래에 안 본 질문이 ${unseen.size}개 있어요 ↓</button>` : html`<span class="quiet">추천을 미리 골라 뒀어요. 다르게 하고 싶은 것만 바꾸세요</span>`}</footer></div>`;
 }
 
@@ -56,7 +56,23 @@ function Draft({ game, talk, tasks, say }) {
           ${draft.tasks.some(({ grade }) => GRADES[grade] === '무거움') && html`<p class="quiet">${talk.reviewed ? '무거운 작업의 계획은 다른 AI가 미리 검토했어요.' : '다른 AI의 검토를 받지 못했어요. 무거움 작업의 구현 계획을 한 번 읽어 봐 주세요.'}</p>`}</section>`}
     <details class="papers"><summary>고른 이유와 규칙 전체 보기</summary>${draft.features.map(({ id, name, spec, design }) => html`<section key=${id}><h3>${name}</h3>${design && html`<${Text} source=${design} skipTitle />`}<${Text} source=${spec} skipTitle /></section>`)}
       ${draft.leftOut.length > 0 && html`<section><h3>이번에 뺀 것</h3><div class="text"><ul>${draft.leftOut.map((line) => html`<li>${line}</li>`)}</ul></div></section>`}</details>
-    ${ready && html`<footer class="decision">${changes.length > 0 ? html`<${Button} kind="main" run=${send}>바꿀 것 ${changes.length}개 보내기</${Button}><span class="quiet">반영한 초안을 다시 보여 줘요</span>` : html`<${Button} kind="main" run=${approve}>승인하고 만들기 시작</${Button}><span class="quiet">다 될 때까지 되도록 부르지 않아요</span>`}</footer>`}</div>`;
+    ${ready && html`<footer class="decision">${changes.length > 0 ? html`<${Button} kind="main" run=${send}>바꿀 것 ${changes.length}개 보내기</${Button}><span class="quiet">반영한 초안을 다시 보여 줘요</span>` : html`<${Button} kind="main" run=${approve}>승인하고 만들기 시작</${Button}><span class="quiet">작업 하나에 보통 2~6분, 모두 ${draft.tasks.length * 2}~${draft.tasks.length * 6}분쯤 걸려요. 창을 닫아도 돼요</span>`}</footer>`}</div>`;
+}
+
+/** 기획이 어디까지 왔는지. 얼마나 기다릴지 짐작할 수 있게 걸린 시간도 같이 보여 준다. */
+function Working({ game, talk }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const beat = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(beat); }, []);
+  const asked = talk.said.some(({ who }) => who === 'ai');
+  const checking = /검토하는 중/.test(talk.progress ?? '');
+  const at = !asked ? 0 : checking ? 3 : talk.draft ? 4 : 2;
+  const names = ['게임 읽기', '정할 것 묻기', '초안 쓰기', '다른 AI가 검토', '고쳐 쓰기'];
+  const minutes = Math.floor((Date.now() - (talk.said.findLast(({ who }) => who === 'me')?.at ?? talk.startedAt)) / 60_000);
+  const shown = /줄째/.test(talk.progress ?? '') ? '문서를 쓰는 중' : talk.progress;
+  return html`<div class="working"><h1>${['게임을 읽고 있어요', '', '초안을 쓰고 있어요', '다른 AI가 검토하고 있어요', '검토한 것을 반영하고 있어요'][at]}</h1>
+    <ol class="stages">${names.map((name, index) => html`<li key=${name} class=${index < at ? 'done' : index === at ? 'now' : 'todo'}><i></i><span>${name}</span></li>`)}</ol>
+    <p><span class="mark run"><i>▶</i> ${shown}</span> <span class="quiet">${minutes > 0 ? `${minutes}분째 · ` : ''}${asked ? '보통 2~8분 걸려요' : '보통 1분 안에 물어봐요'}</span></p>
+    <p class="row-buttons"><a class="btn main" href=${link(game, 'play')}>기다리는 동안 플레이하기</a><span class="quiet">다 되면 위의 ‘답할 것’과 윈도우 알림으로 알려 줘요</span></p></div>`;
 }
 
 export function Plan({ game, state, id }) {
@@ -73,7 +89,7 @@ export function Plan({ game, state, id }) {
   const story = talk.status === 'asking' ? talk.said.slice(0, -1) : talk.said;
   return html`<div class=${`plan-page ${talk.status}`}><article>
       <header><a href=${link(game, 'ideas')}>← 아이디어</a><${TalkTag} status=${talk.status} /></header>
-      ${talk.status === 'thinking' && html`<div class="working"><h1>${talk.draft ? '고쳐 쓰고 있어요' : lines > 1 ? '초안을 쓰고 있어요' : '게임을 읽고 있어요'}</h1><p class="mark run"><i>▶</i> ${talk.progress}</p><p class="quiet">몇 분 걸려요. 다른 것을 하고 있으면 알려 줄게요.</p></div>`}
+      ${talk.status === 'thinking' && html`<${Working} game=${game} talk=${talk} />`}
       ${talk.status === 'failed' && html`<div class="working"><h1>기획하다가 멈췄어요</h1><p class="mark stuck long"><i>■</i> ${talk.error}</p><${Button} kind="main" run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}></div>`}
       ${talk.status === 'asking' && html`<h1>${asks.length > 0 ? `${asks.length}가지만 정해 주세요` : '더 알려 주세요'}</h1><p class="long">${last.text}</p>`}
       ${asks.length > 0 && html`<${Questions} key=${lines} questions=${asks} send=${say} />`}

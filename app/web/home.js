@@ -68,7 +68,7 @@ export function NewProject() {
   const set = (part) => setForm({ ...form, ...part });
   const engine = data.engines.find(({ id }) => id === form.engine);
   const make = async () => { const made = await api('projects/new', { ...form, options: clean(form.options) }); go(made.id, 'play'); };
-  return html`<form class="page new" onSubmit=${(event) => event.preventDefault()}><h1>무엇에서 시작할까요?</h1>
+  return html`<form class="page new" onSubmit=${(event) => event.preventDefault()} onKeyDown=${(event) => { if (event.key === 'Escape') location.hash = '#/'; }}><p><a href="#/">← 프로젝트</a></p><h1>무엇에서 시작할까요?</h1>
     ${data.engines.length > 1 && html`<fieldset class="into"><legend class="sr">엔진</legend>${data.engines.map(({ id, name }) => html`<label class=${form.engine === id ? 'on' : ''}><input type="radio" name="engine" checked=${form.engine === id} onChange=${() => set({ engine: id, template: data.engines.find((one) => one.id === id).templates[0].id })} />${name}</label>`)}</fieldset>`}
     <fieldset class="templates"><legend class="sr">시작 템플릿</legend>${engine.templates.map(({ id, name, about, cover }) => html`<label class=${form.template === id ? 'on' : ''}><input type="radio" class="sr" name="template" checked=${form.template === id} onChange=${() => set({ template: id })} />
       <span class="cover">${cover && html`<img src=${`/template/${form.engine}/${id}`} alt="" />`}</span><span class="about"><b>${name}</b><small>${about}</small></span></label>`)}</fieldset>

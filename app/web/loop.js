@@ -4,7 +4,7 @@ import { ago, api, Button, clock, flow, GRADES, html, inGame, inOrder, link, Mar
 import { useDiff, Zoomed } from './diff.js';
 import { Needs } from './task.js';
 
-function headline(loop, tasks) {
+function headline(loop, tasks, talks, feedback) {
   const count = (...kinds) => tasks.filter(({ status }) => kinds.includes(status)).length;
   const running = count('running');
   const needs = count('ask', 'plan', 'stuck');
@@ -17,6 +17,10 @@ function headline(loop, tasks) {
   if (needs > 0) return ['ask', '?', `답을 기다리는 것이 ${needs}개 있어요`, ''];
   if (loop.running) return ['run', '▶', '다음 작업을 고르는 중이에요', ''];
   if (left > 0) return ['wait', '·', `할 일이 ${left}개 있어요`, '이어서 만들기를 누르면 시작해요'];
+  const finding = feedback.filter(({ status }) => status === 'thinking').length;
+  if (finding > 0) return ['run', '▶', '고칠 방법을 찾고 있어요', '찾으면 답할 것으로 알려 줘요'];
+  const planning = talks.find(({ status }) => status === 'thinking');
+  if (planning) return ['run', '▶', '기획하고 있어요', planning.title];
   return tasks.length > 0 ? ['done', '✓', '다 만들었어요', '플레이해 보고 이상한 곳을 찍어 주세요'] : ['wait', '·', '아직 만들 것이 없어요', ''];
 }
 
@@ -41,12 +45,12 @@ export function Loop({ game, state, open, replay, home }) {
   const { tasks, loop, names } = state;
   const [all, setAll] = useState(false);
   const [allDone, setAllDone] = useState(false);
-  const [tone, sign, title, line] = headline(loop, tasks);
+  const [tone, sign, title, line] = headline(loop, tasks, state.talks, state.feedback);
   const pick = (...kinds) => tasks.filter(({ status }) => kinds.includes(status));
   const needs = pick('ask', 'plan', 'stuck');
   const running = pick('running');
   const queued = inOrder(pick('queued'));
-  const done = pick('done', 'reverted').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+  const done = pick('done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
   const said = new Map(state.feedback.filter(({ task }) => task).map((item) => [item.task, item]));
   // 해 본 것에서 나온 작업은 그 그림을 보여 준다.
   const proto = (id) => { const talk = state.talks.find(({ tasks: made }) => made?.includes(id)); const item = home.protos.find((one) => one.cover && one.talk?.id === talk?.id && talk); return item && `/proto-file/${item.id}/.workflow/screens/cover.png?${item.cover}`; };
@@ -56,9 +60,11 @@ export function Loop({ game, state, open, replay, home }) {
   const plain = done.filter((task) => task.shots.length === 0 && !said.get(task.id)?.proposal?.changes?.length);
   const seen = done.filter((task) => !plain.includes(task));
   const madeAll = allDone ? seen : seen.slice(0, 9);
+  const undone = pick('reverted').sort((a, b) => b.revertedAt - a.revertedAt);
   const plainAll = allDone ? plain : plain.slice(0, 6);
   const idle = !loop.running && queued.length + running.length + needs.length === 0;
   if (tasks.length === 0 && state.problem) return html`<div class="blank"><h1 class="mark stuck"><i>■</i> 작업 문서를 읽지 못했어요</h1><p>틀린 곳을 고쳐 커밋하면 바로 다시 읽어요. 하나라도 틀리면 루프가 시작하지 않아요.</p><p class="long">${state.problem.split('\n').slice(0, 8).join('\n')}${state.problem.split('\n').length > 8 ? `\n… 그 밖에 ${state.problem.split('\n').length - 8}곳` : ''}</p></div>`;
+  if (tasks.length === 0 && tone === 'run') return html`<div class="blank"><h1 class="mark run"><i>▶</i> ${title}</h1><p>${line}</p><p class="row-buttons"><a class="btn main" href=${link(game, 'play')}>기다리는 동안 플레이하기</a></p></div>`;
   if (tasks.length === 0) return html`<div class="blank"><h1>아직 만들 것이 없어요</h1><p>플레이하다가 찍은 것과, 아이디어에서 승인한 것이 여기서 만들어져요.</p><p class="row-buttons"><a class="btn main" href=${link(game, 'play')}>플레이하러 가기</a><a class="btn" href=${link(game, 'ideas')}>아이디어 적기</a></p></div>`;
   return html`<div class="making"><header class="top"><div><h1 class=${`mark ${tone}`}><i aria-hidden="true">${sign}</i> ${title}</h1>${line && html`<p>${line}</p>`}${state.problem && html`<p class="problem long">작업 문서에 틀린 곳이 있어요. ${state.problem}</p>`}</div>
       <div class="row-buttons">${loop.limit && html`<${Button} run=${() => api(inGame(game, 'loop/now'), {})}>지금 해 보기</${Button}>`}
@@ -71,5 +77,6 @@ export function Loop({ game, state, open, replay, home }) {
     ${done.length > 0 && html`<section class="shelf"><h2>게임에 들어간 것 ${pick('done').length}</h2><ul>${madeAll.map((task) => html`<${Made} key=${task.id} ...${more(task)} />`)}</ul>
       ${plainAll.length > 0 && html`<h3>화면에 바로 안 보이는 것</h3><ul class="plain">${plainAll.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><b>${task.title}</b><small>${names[task.feature]?.name ?? ''} · ${task.status === 'reverted' ? '되돌림' : ago(task.doneAt)}</small></button></li>`)}</ul>`}
       ${done.length > madeAll.length + plainAll.length && html`<${Button} small run=${() => setAllDone(true)}>${done.length - madeAll.length - plainAll.length}개 더 보기</${Button}>`}</section>`}
+    ${undone.length > 0 && html`<section class="shelf"><h2>되돌린 것 ${undone.length}</h2><ul class="plain">${undone.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><b>${task.title}</b><small>${ago(task.revertedAt)}</small></button></li>`)}</ul></section>`}
   </div>`;
 }

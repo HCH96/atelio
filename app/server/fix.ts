@@ -1,7 +1,9 @@
 // 플레이하다가 찍고 한 말을 원인과 등급이 붙은 수정 작업으로 바꾼다. 기준은 키트의 atelio-fix, atelio-tasks 스킬에서 가져온다.
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { eventWriter, type Step } from '../../kit/loop/events.ts';
+import { mergeCommit } from '../../kit/loop/revert.ts';
 import { ask, type Reply, type Usage } from './claude.ts';
 import { CAUSE_RULES, checkDraft, cleanCategory, features, fileName, gameBrief, listOf, nextFeature, nextTask, object, SPEC_RULES, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
 import { commitFiles, Problem, readJson, readText, writeJson, writeText } from './files.ts';
@@ -39,6 +41,9 @@ export interface Feedback {
   context?: { x: number; y: number; w: number; h: number; elements: string[]; errors: string[]; url: string };
   /** 찍은 화면이 멈추기 몇 초 전인지. 없으면 멈춘 순간이다. */
   ago?: number;
+  /** 빼거나 다시 넣을 작업이 바꾼 내용 */
+  diff?: string;
+  way?: 'out' | 'in';
   /** 멈추기 전 4초를 차례로 늘어놓은 그림 */
   film?: string;
   status: 'thinking' | 'ready' | 'approved' | 'failed' | 'dropped';
@@ -90,7 +95,7 @@ ${item.image ? `\n찍은 화면: \`${item.image}\` 를 먼저 연다. 빨간 색
 ${item.film ? `멈추기 전 4초의 흐름: \`${item.film}\` 에 차례로 있다. 움직임, 타이밍, 잠깐 나타난 것에 대한 말이면 꼭 연다. 값이나 글자에 대한 말이면 열지 않아도 된다.` : ''}
 ${context?.elements.length ? `찍은 자리의 화면 요소: ${context.elements.join(' > ')}` : ''}
 ${context?.errors.length ? `그때까지 난 오류:\n${context.errors.map((line) => `- ${line}`).join('\n')}` : ''}
-
+${item.diff ? `\n그 작업이 바꾼 내용: \`${item.diff}\` 를 먼저 읽는다. ${item.way === 'out' ? '그 뒤에 다른 작업이 같은 곳을 또 고쳤을 수 있다. 이 작업이 만든 결과만 없애고 나중에 한 것은 모두 그대로 살린다.' : '한 번 넣었다가 되돌린 것이다. 지금 코드에 맞게 같은 결과를 다시 만든다.'} 종류는 반드시 fix로 하고 되묻지 않는다. \`knobs\`는 비운다.\n` : ''}
 ${gameBrief(game)}
 
 # 하는 일
@@ -223,6 +228,22 @@ export function sayFeedback(game: Game, id: string, text: string): void {
   save(game, { ...item, said: [...item.said, text.trim()] });
   if (!item.session) return retryFeedback(game, id);
   run(game, id, `제안을 보고 이렇게 말했다. 반영해서 전체를 다시 답한다. 코드를 다시 읽어야 할 때만 읽는다.\n\n${text.trim()}`);
+}
+
+/** 단순히 되돌릴 수 없는 작업을 빼거나, 되돌린 작업을 다시 넣는다. 원인을 묻지 않아도 되므로 준비되는 대로 승인한다. */
+export function handleTask(game: Game, task: string, title: string, way: 'out' | 'in', reason: string): Feedback {
+  const commit = mergeCommit(game.root, configOf(game).mainBranch, task);
+  if (!commit) throw new Problem('아직 게임에 들어가지 않은 작업이에요');
+  const id = `n${Date.now().toString(36)}`;
+  const { stdout } = spawnSync('git', ['-c', 'core.quotepath=false', 'show', '--format=%B', commit], { cwd: game.root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  writeText(join(folder(game), `${id}.diff`), stdout);
+  const item: Feedback = {
+    id, at: Date.now(), text: `「${title}」${way === 'out' ? '에서 바꾼 것만 빼 줘' : '를 다시 넣어 줘'}${reason.trim() ? `. ${reason.trim()}` : ''}`, status: 'thinking', progress: '바꾼 곳을 읽는 중', said: [], usage: [], auto: true,
+    diff: `.workflow/feedback/${id}.diff`, way,
+  };
+  save(game, item);
+  run(game, id, prompt(game, item));
+  return item;
 }
 
 /** 게임을 새로 켜면 권하는 값이 들어가 있고, 막대로 움직일 수 있게 한다. */
