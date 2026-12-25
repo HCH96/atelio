@@ -114,7 +114,7 @@ function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
     play: () => null, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} home=${home} />`,
     ideas: () => html`<${Ideas} game=${game} state=${state} home=${home} />`, plan: () => html`<${Plan} key=${id} game=${game} state=${state} id=${id} />`, proto: () => html`<${Proto} home=${home} id=${id} />`,
     features: () => html`<${Tree} game=${game} state=${state} id=${id} open=${setTask} />`, time: () => html`<${Time} key=${game} game=${game} />`, settings: () => html`<${Settings} key=${game} game=${game} />`,
-  }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} tryOut=${tryOut} />`}${inbox && html`<${Inbox} game=${game} state=${state} close=${closeInbox} tune=${(item) => { setWanted(item); go(game, 'play'); }} open=${(one) => { closeInbox(); setTask(one); }} />`}`;
+  }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} tryOut=${tryOut} can=${state.engine.can} />`}${inbox && html`<${Inbox} game=${game} state=${state} close=${closeInbox} tune=${(item) => { setWanted(item); go(game, 'play'); }} open=${(one) => { closeInbox(); setTask(one); }} />`}`;
 }
 
 function App() {
