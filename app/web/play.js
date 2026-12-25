@@ -248,13 +248,13 @@ function JustDropped({ game, dropped }) {
 }
 
 /** 새 기능이 다 만들어지면 바란 대로 됐는지 하나씩 해 본다. 아쉬우면 그 자리에서 말한다. */
-function ToTry({ game, plan, old, replay, show, folded }) {
+function ToTry({ game, plan, old, replay, show }) {
   const [saying, setSaying] = useState();
   const path = inGame(game, `talk/${plan.id}/tried`);
-  return html`<section class="to-try"><header><h2>해 보세요: ${plan.name}</h2><button type="button" class="link" onClick=${() => api(path, {})}>다 봤어요</button></header>${!folded && html`${old && html`<div class="row-buttons"><p>지금 켜진 것은 이것이 들어가기 전 게임이에요.</p><${Button} kind="main" small run=${() => replay()}>새로 켜서 해 보기</${Button}></div>`}${show && html`<div class="row-buttons"><${Button} small run=${show}>달라진 장면 바로 보기</${Button}></div>`}
+  return html`<section class="to-try"><header><h2>해 보세요: ${plan.name}</h2><button type="button" class="link" onClick=${() => api(path, {})}>다 봤어요</button></header>${old && html`<div class="row-buttons"><p>지금 켜진 것은 이것이 들어가기 전 게임이에요.</p><${Button} kind="main" small run=${() => replay()}>새로 켜서 해 보기</${Button}></div>`}${show && html`<div class="row-buttons"><${Button} small run=${show}>달라진 장면 바로 보기</${Button}></div>`}
     <ol>${plan.items.map(({ text, state }, index) => html`<li key=${index} class=${state ? 'seen' : ''}><p>${state && html`<span class="mark done"><${Icon} of="✓" /></span> `}${text}</p>
       ${!state && (saying === index ? html`<${Say} kind="main" rows=${2} focus placeholder="어떤 점이 아쉬운가요?" label="고쳐 달라고 하기" cancel=${() => setSaying(undefined)} send=${async (said) => { await api(inGame(game, 'feedback'), { text: `${said} (확인하던 것: ${text})` }); await api(path, { index, state: 'said' }); setSaying(undefined); }} />`
-        : html`<div class="row-buttons"><${Button} small run=${() => api(path, { index })}>좋아요</${Button}><${Button} small run=${() => setSaying(index)}>아쉬워요</${Button}></div>`)}</li>`)}</ol>`}</section>`;
+        : html`<div class="row-buttons"><${Button} small run=${() => api(path, { index })}>좋아요</${Button}><${Button} small run=${() => setSaying(index)}>아쉬워요</${Button}></div>`)}</li>`)}</ol></section>`;
 }
 
 export function Play({ game, state, open, trying, stopTrying, scene, showScene, replays, replay, past, setPast, away, trip: going, tryOut, tapeOf, wanted, setWanted }) {
@@ -340,11 +340,11 @@ export function Play({ game, state, open, trying, stopTrying, scene, showScene, 
     </section>
     <aside class="paper">${board ? html`<${Board} key="all" game=${game} ...${boarding} />` : tuned ? html`<${Board} key=${tuned.id} game=${game} item=${tuned} said=${saidOf(tuned)} ...${tuning} />` : html`<${Setup} game=${game} setup=${state.setup} />
       ${!past && trying && html`<div class="tip-slip pad"><p class="slip"><b>${trying.title}</b><br />${trying.check}<br /><button type="button" class="link" onClick=${stopTrying}>봤어요</button></p></div>`}
-      ${past && html`<div class="tip-slip pad"><p class="slip">${pastShot && html`<img src=${flow(game, pastShot)} alt="그때 찍은 장면" />`}<b>${past.title}</b><br />${past.check && html`${past.check}<br /><br />`}게임 아래에서 ‘고치기 전’과 ‘지금’을 번갈아 눌러 달라진 것을 느껴 보세요.${past.scene && html`<br /><${Button} small run=${() => showScene(past)}>달라진 장면 바로 보기</${Button}>`}${past.bent && ' 막대로 숫자를 만지던 판이라 그 장면으로는 못 돌아가고, 처음부터 시작해요.'}</p></div>`}
+      ${past && html`<div class="tip-slip pad"><div class="slip">${pastShot && html`<img src=${flow(game, pastShot)} alt="그때 찍은 장면" />`}<b>${past.title}</b>${past.check && html`<p>${past.check}</p>`}<p class="quiet">게임 아래에서 ‘고치기 전’과 ‘지금’을 번갈아 눌러 보세요.${past.bent && ' 막대로 숫자를 만지던 판이라 그 장면으로는 못 돌아가고, 처음부터 시작해요.'}</p>${past.scene && html`<${Button} small run=${() => showScene(past)}>달라진 장면 바로 보기</${Button}>`}</div></div>`}
       <${JustDropped} game=${game} dropped=${state.dropped} />
       ${mine.length > 0 && html`<header><h2>답할 것 ${mine.length}</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>${slips(ruled(mine))}`}
       ${working.length > 0 && html`<header><h2>고치는 중 ${working.length}</h2></header>${slips(working)}`}
-      ${(state.toTry ?? []).slice(0, 1).map((plan) => html`<${ToTry} key=${plan.id} game=${game} plan=${plan} replay=${replay} folded=${Boolean(past)} show=${((one) => one && (() => showScene(one)))(plan.tasks.map((id) => byId.get(id)).findLast((task) => task?.scene))} old=${!past && fresh.some(({ id }) => plan.tasks.includes(id))} />`)}
+      ${(past ? [] : state.toTry ?? []).slice(0, 1).map((plan) => html`<${ToTry} key=${plan.id} game=${game} plan=${plan} replay=${replay} show=${((one) => one && (() => showScene(one)))(plan.tasks.map((id) => byId.get(id)).findLast((task) => task?.scene))} old=${fresh.some(({ id }) => plan.tasks.includes(id))} />`)}
       ${!past && !state.toTry?.length && mine.length + working.length === 0 && html`<div class="empty tip-slip"><p class="slip">이상하거나 아쉬우면 <b>F2</b>로 멈추고, 한마디 적${can.numbers ? '거나 직접 맞추세요' : '으세요'}.<br />방금 지나간 순간도 고를 수 있어요.</p></div>`}
       ${ended.length > 0 && html`<header><h2>게임에 들어간 것 ${ended.length}</h2></header><ul class="ended">${old.map((task) => { return html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status=${task.status} text=${task.title} /><small>${ago(task.revertedAt ?? task.doneAt)}</small></button></li>`; })}</ul>`}
       ${all && removed.length > 0 && html`<header><h2>되돌린 것</h2></header><ul class="ended">${removed.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status="reverted" text=${task.title} /><small>${ago(task.revertedAt)}</small></button></li>`)}</ul>`}

@@ -84,9 +84,9 @@ export function saveCover(game: Game, image: Buffer): void {
 
 // ---- 템플릿과 설정 ----
 
-export interface EngineView { id: string; name: string; can: Can; versions: Version[]; missing?: string; note?: string; options: Required<Options>; templates: { id: string; name: string; about: string; how: string; order: number; cover: boolean }[] }
+export interface EngineView { id: string; name: string; hint: string; can: Can; versions: Version[]; missing?: string; note?: string; options: Required<Options>; templates: { id: string; name: string; about: string; how: string; order: number; cover: boolean }[] }
 export const templates = (): EngineView[] => [...engines].map(([id, engine]) => ({
-  id, name: engine.name, can: engine.can, versions: engine.versions(), ...(engine.missing ? { missing: engine.missing } : {}), ...(engine.note ? { note: engine.note } : {}), options: optionsOf(commonConfig(id)),
+  id, name: engine.name, hint: engine.hint, can: engine.can, versions: engine.versions(), ...(engine.missing ? { missing: engine.missing } : {}), ...(engine.note ? { note: engine.note } : {}), options: optionsOf(commonConfig(id)),
   templates: readdirSync(templatesOf(id)).flatMap((template) => {
     const about = readJson<{ name: string; about: string; how: string; order: number }>(join(templatesOf(id), template, 'template.json'));
     return about ? [{ id: template, ...about, cover: existsSync(join(templatesOf(id), template, 'cover.png')) }] : [];

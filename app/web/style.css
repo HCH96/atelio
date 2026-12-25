@@ -160,7 +160,8 @@ h1.mark.run .ico { color: var(--run); } h1.mark.done .ico { color: var(--done); 
 /* 어느 화면이든 왼쪽 24px, 큰 제목은 위에서 48px. 화면을 옮겨도 제목이 제자리에 있다. */
 .page { max-width: 1168px; padding: var(--g7) var(--g5); display: grid; gap: var(--g5); }
 .page:has(> p:first-child > a), .ideas:has(> p:first-child) { padding-top: var(--g4) !important; }
-.page > p:first-child, .ideas > p:first-child, .plan-page > article > header { margin-bottom: calc(-1 * var(--g4)); }
+.page > p:first-child, .ideas > p:first-child, .plan-page > article > header { height: 24px; margin-bottom: calc(-1 * var(--g4)); }
+.ideas > p:first-child { margin-bottom: calc(-1 * var(--g5)); }
 .page > .paper > h2 { padding: 20px var(--g5) var(--g3); }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--g4); }
 .top > div:first-child { flex: 1 1 320px; }
@@ -198,6 +199,7 @@ h1.mark.run .ico { color: var(--run); } h1.mark.done .ico { color: var(--done); 
 .trip progress { appearance: none; width: 320px; height: 12px; }
 .trip progress::-webkit-progress-bar { border-radius: 3px; background: var(--s3); }
 .trip progress::-webkit-progress-value { border-radius: 3px; background: var(--run); }
+.under > .quiet { order: 1; }
 .rewind { display: flex; align-items: center; gap: var(--g3); flex: 1; min-width: 280px; max-width: 760px; font-weight: 600; }
 .rewind input { flex: 1; min-width: 80px; }
 .rewind output { min-width: 72px; font-variant-numeric: tabular-nums; }
@@ -263,7 +265,7 @@ aside > .pad, aside .links.pad { padding-inline: 0; }
 .just .btn { flex: none; }
 .tip-slip { height: auto; min-height: 0; padding: var(--g2) 0 var(--g4); text-align: left; }
 .tip-slip.empty { display: block; }
-.tip-slip .slip { display: grid; gap: 6px; border-radius: var(--r2); background: var(--s1); color: var(--text); }
+.tip-slip .slip { display: grid; gap: var(--g3); border-radius: var(--r2); background: var(--s1); color: var(--text); }
 .tip-slip .slip > b:first-of-type { font-size: var(--t3); }
 .tip-slip.empty .slip { display: block; }
 .tip-slip.empty .slip > b { padding: 0 7px 1px; border-radius: 4px; background: var(--s4); color: var(--text); font-size: var(--t2); }
@@ -276,6 +278,7 @@ aside > .pad, aside .links.pad { padding-inline: 0; }
 .to-try li { display: grid; gap: var(--g2); padding: var(--g3) var(--g4); }
 .to-try li + li { border-top: 1px solid var(--edge); }
 .to-try .seen { color: var(--text2); }
+.to-try .seen p { display: grid; grid-template-columns: 16px 1fr; gap: 6px; }
 .setup { display: grid; justify-items: start; gap: var(--g2); }
 .setup ul { display: grid; gap: var(--g1); }
 aside .setup { margin-bottom: 10px; padding: var(--g4); border-radius: var(--r2); background: var(--s1); }
@@ -298,15 +301,15 @@ aside .setup { margin-bottom: 10px; padding: var(--g4); border-radius: var(--r2)
 .numbers .one:has(.picks) .number input { width: 4.2em; min-height: 52px; font-size: 32px; letter-spacing: -.02em; }
 .numbers .one input[type=range] { grid-column: 1 / -1; width: 100%; }
 .numbers .one .link { font-size: var(--t1); }
-.number { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; }
+/* 단위가 있든 없든 숫자 칸의 끝을 맞춘다. */
+.number { display: inline-grid; grid-template-columns: auto 36px; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; }
 .number input { width: 5.4em; min-height: 34px; padding: 2px 8px; color: var(--text); font-size: var(--t3); font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; }
 .number input::-webkit-inner-spin-button { display: none; }
 .numbers .range { visibility: hidden; grid-column: 1 / -1; line-height: 1.2; }
 .numbers .one:focus-within .range { visibility: visible; }
 .picks { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: var(--g2); }
 .picks [aria-pressed=true] { color: var(--text); font-weight: 700; text-decoration: none; }
-.board-foot { position: sticky; bottom: calc(-1 * var(--g5)); display: grid; gap: var(--g2); margin-bottom: calc(-1 * var(--g5)); padding: var(--g2) 0 var(--g5); background: var(--bg); }
-.board-foot::before { content: ''; position: absolute; inset: -32px 0 100%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+.board-foot { position: sticky; bottom: calc(-1 * var(--g5)); display: grid; gap: var(--g2); margin-bottom: calc(-1 * var(--g5)); padding: var(--g3) 0 var(--g5); border-top: 1px solid var(--edge); background: var(--bg); }
 .board-foot .btn, .board-foot .button-box { width: 100%; }
 
 /* ---- 옆에서 나오는 종이 ---- */
@@ -423,7 +426,7 @@ dialog.side { margin: 0 0 0 auto; width: min(760px, 100vw); height: 100dvh; max-
 .settings { grid-template-columns: minmax(0, 720px) minmax(0, 1fr); column-gap: var(--g7); align-items: start; }
 .settings > h1, .settings > .make { grid-column: 1; }
 .settings > .which { grid-area: 2 / 2; width: 100%; max-width: 360px; border-radius: var(--r2); box-shadow: 0 0 0 1px var(--s4); }
-.settings > .make > .row-buttons { position: sticky; bottom: 0; z-index: 1; padding-block: var(--g3); background: var(--bg); box-shadow: 0 -16px 16px -8px var(--bg); }
+.settings > .make > .row-buttons { position: sticky; bottom: 0; z-index: 1; padding-block: var(--g3); border-top: 1px solid var(--edge); background: var(--bg); }
 .settings .options { gap: var(--g6); }
 .settings .options fieldset { padding: var(--g6) 0; }
 .make :is(input, select, textarea) { font-weight: 500; }
@@ -440,6 +443,10 @@ details > .options { padding-top: var(--g4); }
 .facts { display: grid; grid-template-columns: 120px 1fr; gap: var(--g1) var(--g3); }
 .facts dt { color: var(--text2); } .facts dd { margin: 0; }
 .real { display: grid; gap: var(--g3); }
+.kinds { display: grid; gap: var(--g4); padding-top: var(--g5); }
+.kinds ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.kinds li { display: grid; gap: 10px; }
+.kinds .cover { aspect-ratio: 16 / 9; }
 
 /* ---- 만드는 중 ---- */
 .making { padding: var(--g7) var(--g5); display: grid; align-content: start; gap: var(--g6); }
@@ -548,7 +555,9 @@ details > .options { padding-top: var(--g4); }
 .plan-page aside { display: flex; flex-direction: column; }
 .plan-page aside > .said { flex: 1; padding-inline: 0; }
 .plan-page aside > footer { padding: var(--g3) 0; }
-.plan-page aside .slip { font-size: var(--t1); }
+.asked { color: var(--text2); font-size: var(--t1); }
+.picked { font-weight: 650; }
+.picked + .asked { margin-top: 2px; }
 .working .scene { width: 100%; max-width: 680px; aspect-ratio: 16 / 9; margin-top: var(--g4); border-radius: var(--r2); object-fit: cover; object-position: top; box-shadow: 0 0 0 1px var(--s4); }
 .said details { width: 100%; }
 .said details[open] > .said { margin-top: var(--g3); }
@@ -604,7 +613,7 @@ ol.steps .mark { white-space: nowrap; }
 ol.steps details > :not(summary) { margin: var(--g2) 0 0 20px; }
 .papers > :not(summary) { margin-top: var(--g4); }
 .papers section { display: grid; gap: var(--g2); }
-.decision { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--g4); padding: var(--g4) 0 20px; background: var(--bg); box-shadow: 0 -20px 20px -8px var(--bg); }
+.decision { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--g4); padding: var(--g4) 0 20px; border-top: 1px solid var(--edge); background: var(--bg); }
 .decision .btn { min-height: 52px; padding-inline: 28px; font-size: var(--t3); }
 
 .text { display: grid; gap: var(--g2); }

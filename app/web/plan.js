@@ -81,6 +81,9 @@ function Working({ game, talk }) {
     <img class="scene" src=${talk.proto ? `/proto-file/${talk.proto.id}/.workflow/screens/cover.png` : flow(game, '.workflow/cover.png')} alt="" onError=${(event) => { event.target.hidden = true; }} /></div>`;
 }
 
+/** 물음에 한꺼번에 답한 말은 물음은 흐리게, 답은 굵게. */
+const Answers = ({ text }) => (/^→ /m.test(text) ? text.split('\n').map((line) => html`<p class=${line.startsWith('→ ') ? 'picked' : 'asked'}>${line.replace(/^→ /, '')}</p>`) : text);
+
 export function Plan({ game, state, id }) {
   const { data: talk, error } = useData(inGame(game, `talk/${id}`));
   const end = useRef();
@@ -95,7 +98,7 @@ export function Plan({ game, state, id }) {
   const story = talk.status === 'asking' ? talk.said.slice(0, -1) : talk.said;
   // 승인할 때는 초안이 먼저다. 이미 답한 것은 접고 마지막 말만 둔다.
   const early = talk.status === 'ready' ? story.slice(0, -1) : [];
-  const tell = (line, index) => (line.who === 'me' ? html`<blockquote class="slip long" key=${index}>${line.text}</blockquote>` : html`<div class="ai" key=${index}><p class="long">${line.text}</p>${line.questions.length > 0 && html`<p class="quiet">질문 ${line.questions.length}개를 물었어요</p>`}</div>`);
+  const tell = (line, index) => (line.who === 'me' ? html`<blockquote class="slip long" key=${index}><${Answers} text=${line.text} /></blockquote>` : html`<div class="ai" key=${index}><p class="long">${line.text}</p>${line.questions.length > 0 && html`<p class="quiet">질문 ${line.questions.length}개를 물었어요</p>`}</div>`);
   return html`<div class=${`plan-page ${talk.status}`}><article>
       <header><a href=${link(game, 'ideas')}><${Icon} of="←" /> 아이디어</a><${TalkTag} status=${talk.status} /></header>
       ${talk.status === 'thinking' && html`<${Working} game=${game} talk=${talk} />`}
