@@ -84,9 +84,9 @@ export function saveCover(game: Game, image: Buffer): void {
 
 // ---- 템플릿과 설정 ----
 
-export interface EngineView { id: string; name: string; can: Can; versions: Version[]; missing?: string; options: Required<Options>; templates: { id: string; name: string; about: string; how: string; order: number; cover: boolean }[] }
+export interface EngineView { id: string; name: string; can: Can; versions: Version[]; missing?: string; note?: string; options: Required<Options>; templates: { id: string; name: string; about: string; how: string; order: number; cover: boolean }[] }
 export const templates = (): EngineView[] => [...engines].map(([id, engine]) => ({
-  id, name: engine.name, can: engine.can, versions: engine.versions(), ...(engine.missing ? { missing: engine.missing } : {}), options: optionsOf(commonConfig(id)),
+  id, name: engine.name, can: engine.can, versions: engine.versions(), ...(engine.missing ? { missing: engine.missing } : {}), ...(engine.note ? { note: engine.note } : {}), options: optionsOf(commonConfig(id)),
   templates: readdirSync(templatesOf(id)).flatMap((template) => {
     const about = readJson<{ name: string; about: string; how: string; order: number }>(join(templatesOf(id), template, 'template.json'));
     return about ? [{ id: template, ...about, cover: existsSync(join(templatesOf(id), template, 'cover.png')) }] : [];
@@ -143,12 +143,19 @@ export function freeName(location: string, name: string): string {
   return free;
 }
 
+const ASCII = /^[\x20-\x7e]*$/;
+
 export function createProject({ name, location = defaults().location, engine: engineId = DEFAULT, version, template = 'empty', options = {} }: { name: string; location?: string; engine?: string; version?: string; template?: string; options?: Options }): Game {
-  const folder = folderName(name);
+  let folder = folderName(name);
   if (!folder || RESERVED.test(folder)) throw new Problem('프로젝트 이름을 적어 주세요');
   if (!isAbsolute(location)) throw new Problem('만들 위치를 전체 경로로 적어 주세요. 예: C:\\게임');
   const engine = engines.get(engineId);
   if (!engine) throw new Problem('모르는 엔진이에요');
+  if (engine.latin && !ASCII.test(location)) throw new Problem(`${engine.name}은 한글이 든 폴더에서 빌드하지 못해요. 만들 위치를 영어로만 된 폴더로 바꿔 주세요. 예: C:\\Games`);
+  if (engine.latin && !ASCII.test(folder)) {
+    folder = engine.latin;
+    for (let count = 2; existsSync(join(location, folder)); count += 1) folder = `${engine.latin}-${count}`;
+  }
   const known = engine.versions();
   if (engine.missing && known.length === 0) throw new Problem(engine.missing);
   const picked = known.find(({ id }) => id === version) ?? known.at(0);

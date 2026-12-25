@@ -1,0 +1,6 @@
+{
+	"FileVersion": 3,
+	"Description": "다리를 빌드할 때만 쓰는 빈 프로젝트. 중간 파일이 엔진 폴더에 생기지 않게 한다.",
+	"Modules": [{ "Name": "AtelioHost", "Type": "Runtime", "LoadingPhase": "Default" }],
+	"Plugins": [{ "Name": "AtelioBridge", "Enabled": true }]
+}

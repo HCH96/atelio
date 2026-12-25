@@ -2,7 +2,7 @@
 import { useState } from './vendor/preact.js';
 import { Button, clock, count, html, inGame, link, span, useData } from './core.js';
 
-const STEPS = { design: '기획', spec: '명세 쓰기', split: '작업 나누기', plan: '계획', 'write-tests': '테스트 쓰기', 'check-tests': '테스트 점검', implement: '만들기', checks: '자동 검사', review: '검토', merge: '합치기', answer: '질문에 답하기' };
+const STEPS = { design: '기획', spec: '명세 쓰기', split: '작업 나누기', prepare: '준비', plan: '계획', 'write-tests': '테스트 쓰기', 'check-tests': '테스트 점검', implement: '만들기', checks: '자동 검사', review: '검토', merge: '합치기', answer: '질문에 답하기' };
 const KINDS = { ai: ['AI가 일함', 'k-ai'], script: ['자동 검사', 'k-script'], human: ['나를 기다림', 'k-human'], wait: ['차례를 기다림', 'k-wait'] };
 const kindOf = (kind) => (kind === 'talk' ? 'ai' : ['ready', 'merge-wait'].includes(kind) ? 'wait' : kind);
 const total = (tokens) => (tokens ? tokens.input + tokens.output : undefined);

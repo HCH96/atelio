@@ -462,6 +462,7 @@ class Loop {
     const { setup } = this.config.commands;
     if (setup) {
       this.tools.log(`${task.id} 준비: ${setup.name}`);
+      this.state(task, 'running', 'prepare');
       const result = await execShell(setup.run, { cwd: path, timeoutMs: setup.timeoutMinutes * 60_000 });
       if (result.code !== 0) throw new StopLoop(`준비 명령 실패: ${setup.run}\n${tail(outputText(result), 20)}`);
     }

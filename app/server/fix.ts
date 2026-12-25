@@ -129,7 +129,7 @@ ${SPEC_RULES()}
 - \`task.plan\`: 무거움일 때만. \`task.testChanges\`: 기대값이 바뀌는 기존 테스트가 있을 때만
 - \`spec\`: 명세에 적힌 규칙이나 숫자가 바뀌거나, 명세가 없는 새 기능이면 그 명세 문서 전체를 고친 내용. 기능 여러 개의 명세가 바뀌면 \`# F01 이름\`으로 시작하는 문서를 차례로 이어 적는다. 바뀌지 않으면 빈 글자
 - \`others\`: 말하지 않은 다른 문제를 봤으면 한 줄씩. 고치지는 않는다. 없으면 빈 목록
-- \`knobs\`: 바꿀 것이 코드의 숫자 하나로 정해지고, 그 숫자를 움직이면 플레이 느낌이 바로 달라질 때만. 사람이 게임을 하면서 막대로 직접 맞춰 본다. 3개까지, 없으면 빈 목록
+- \`knobs\`: 바꿀 것이 코드의 숫자 하나로 정해지고, 그 숫자를 움직이면 플레이 느낌이 바로 달라질 때만. 사람이 게임을 하면서 막대로 직접 맞춰 본다. 3개까지, 없으면 빈 목록${engineOf(game).knob ? `. ${engineOf(game).knob!.guide}` : ''}
   - \`name\`은 쉬운 말로 짧게, \`unit\`은 초나 칸처럼 숫자 뒤에 괄호 없이 붙일 짧은 말(없으면 빈 글자). \`file\`은 그 숫자가 있는 파일
   - \`code\`는 파일에서 그대로 옮긴, 파일 전체에 딱 한 번만 나오는 짧은 조각이고 그 안에 \`now\`가 한 번만 있다. 예: \`speed: 260\`
   - \`now\`는 코드에 적힌 지금 숫자, \`next\`는 네가 권하는 숫자. \`min\`과 \`max\`는 확실히 작다, 확실히 크다고 느낄 만큼 넓게, \`step\`은 달라진 것을 느낄 만한 작은 단위`;
@@ -191,7 +191,7 @@ async function think(game: Game, id: string, message: string): Promise<void> {
   if (now.status === 'dropped') return;
   const base = { ...now, progress: undefined, usage, ...(session ? { session } : {}) };
   if (reply.result === 'ok' && !problem) {
-    save(game, { ...base, status: 'ready', proposal: { ...reply.data, knobs: usable(game, reply.data.knobs ?? [], engineOf(game).code) }, readyAt: Date.now(), auto: undefined });
+    save(game, { ...base, status: 'ready', proposal: { ...reply.data, knobs: usable(game, (reply.data.knobs ?? []).filter((item) => engineOf(game).knob?.fits(game.root, item) ?? true), engineOf(game).code) }, readyAt: Date.now(), auto: undefined });
     if (now.auto) await approveFeedback(game, [id]);
   }
   else {

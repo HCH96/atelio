@@ -17,7 +17,9 @@ export interface Knob {
 }
 interface Tuning { feedback: string; knobs: Knob[]; values: number[]; applied: Set<number>; from?: number[]; once?: boolean; served?: boolean }
 
-const NUMBER = /(?<![\w.$])-?(?:\d+\.?\d*|\.\d+)(?![\w.])/g;
+/** C++의 `1800.f`, `0.45f`는 글자 앞까지만 숫자로 본다. */
+const TAIL = '(?=\\.?[fF]?(?![\\w.]))';
+const NUMBER = new RegExp(`(?<![\\w.$])-?(?:\\d+\\.\\d+|\\d+|\\.\\d+)${TAIL}`, 'g');
 export const numberAt = (code: string, value: number): RegExpExecArray | undefined => {
   const found = [...code.matchAll(NUMBER)].filter(([text]) => Number(text) === value);
   return found.length === 1 ? found[0] : undefined;
@@ -44,7 +46,7 @@ export function followed<T extends Knob>(text: string, knob: T): T[] {
   const found = numberAt(knob.code, knob.now);
   if (!found || !/[\w$\])'"]\s*[:=]\s*$/.test(knob.code.slice(0, found.index))) return [];
   const plain = (part: string): string => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const seen = [...text.matchAll(new RegExp(`${plain(knob.code.slice(0, found.index))}(-?(?:\\d+\\.?\\d*|\\.\\d+))(?![\\w.])${plain(knob.code.slice(found.index + found[0].length))}`, 'g'))];
+  const seen = [...text.matchAll(new RegExp(`${plain(knob.code.slice(0, found.index))}(-?(?:\\d+\\.\\d+|\\d+|\\.\\d+))${TAIL}${plain(knob.code.slice(found.index + found[0].length))}`, 'g'))];
   if (seen.length !== 1) return [];
   const now = Number(seen[0][1]);
   return [{ ...knob, code: seen[0][0], now, next: now, min: Math.min(knob.min, now), max: Math.max(knob.max, now) }];

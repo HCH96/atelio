@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron';
 
 /** exe가 어디 있든, 위로 올라가며 서버가 있는 폴더를 찾는다. */
 function findRoot() {
@@ -125,6 +125,8 @@ function open(to = '') {
       event.preventDefault();
     } else if (input.key === 'F11') window.setFullScreen(!window.isFullScreen());
   });
+  // 창이 따로 뜨는 게임을 게임 자리에 붙여 두려고, 앱 창이 움직이면 화면에 알린다.
+  for (const name of ['move', 'resize', 'show', 'hide', 'minimize', 'restore', 'focus', 'enter-full-screen', 'leave-full-screen']) window.on(name, () => { if (!window.isDestroyed()) window.webContents.send('window', name); });
   window.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
@@ -157,6 +159,15 @@ else {
     const zoom = window.webContents.getZoomFactor();
     return (await window.webContents.capturePage(Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, Math.round(value * zoom)])))).toDataURL();
   });
+  /** 화면의 한 부분이 모니터의 어디인지와 이 창의 번호. 진짜 픽셀로 준다. */
+  ipcMain.handle('place', (_, rect) => {
+    const zoom = window.webContents.getZoomFactor();
+    const content = window.getContentBounds();
+    const { x, y, width, height } = screen.dipToScreenRect(window, { x: Math.round(content.x + rect.x * zoom), y: Math.round(content.y + rect.y * zoom), width: Math.round(rect.width * zoom), height: Math.round(rect.height * zoom) });
+    const handle = window.getNativeWindowHandle();
+    return { x, y, w: width, h: height, owner: String(handle.length > 4 ? handle.readBigUInt64LE() : handle.readUInt32LE()), shown: window.isVisible() && !window.isMinimized() };
+  });
+  ipcMain.on('front', () => { window?.show(); window?.focus(); window?.webContents.focus(); });
   ipcMain.on('watch', (_, rect) => watch(rect));
   ipcMain.handle('rewind', () => frames.map(({ at, picture }) => ({ at, image: `data:image/jpeg;base64,${picture.toString('base64')}` })));
   ipcMain.on('notify', (_, note) => toast(note));

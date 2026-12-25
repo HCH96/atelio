@@ -13,7 +13,7 @@ import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
 import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
-import { configOf, engineIdOf, engineOf, openingOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
+import { askGame, configOf, isWanted, engineIdOf, engineOf, openingOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
@@ -87,7 +87,9 @@ const POST: Record<string, Handler> = {
   'game/*/cover': inGame((game, body) => { const image = picture(body.image); if (image) saveCover(game, image); }),
   'game/*/verify': inGame((game) => verify(game)),
   'game/*/settings': inGame((game, body) => changeSettings(game, word(body, 'name'), (body.options ?? {}) as Options)),
-  'game/*/play': inGame(async (game) => ({ url: await play(game) })),
+  'game/*/play': inGame(async (game, body) => ({ url: await play(game, body.again === true) })),
+  /** 창이 따로 뜨는 게임을 멈추고, 찍고, 자리를 옮긴다. */
+  'game/*/window': inGame((game, body) => askGame(game, word(body, 'url'), word(body, 'name'), (body.query ?? {}) as Record<string, string | number>)),
   'game/*/feedback': inGame((game, body) => addFeedback(game, word(body, 'text'), picture(body.image), body.context as Feedback['context'], { ago: Number(body.ago) || undefined, film: picture(body.film), tape: body.tape })),
   'game/*/feedback/approve': inGame((game, body) => approveFeedback(game, (body.ids as string[]).map(String))),
   'game/*/feedback/*/tune': inGame((game, _, [id]) => tuneFeedback(game, id)),
@@ -200,13 +202,14 @@ const server = createServer(async (request, response) => {
       if (!found) return json(404, { error: '없는 주소' });
       const body = request.method === 'POST' ? await readBody(request) : {};
       const value = await found.handler({ body, path: found.path, query: url.searchParams });
-      if (request.method === 'POST') tick();
+      if (request.method === 'POST' && parts[3] !== 'window') tick(); // 창에 하는 부탁은 자주 오고 기록을 바꾸지 않는다.
       return json(200, value);
     }
     if (parts[0] === 'flow') return sendFile(response, join(findGame(decodeURIComponent(parts[1])).root, '.workflow'), parts.slice(2).map(decodeURIComponent).join('/'));
     if (parts[0] === 'template') return sendFile(response, ENGINES, `${decodeURIComponent(parts[1])}/templates/${decodeURIComponent(parts[2])}/cover.png`);
     // 게임이 보이는 자리는 엔진마다 다르다. 화면에 보낼 것은 이 파일 하나뿐이다.
-    if (parts[0] === 'engine' && /^\w+$/.test(parts[1] ?? '')) return sendFile(response, ENGINES, `${parts[1]}/seat.js`);
+    if (parts[0] === 'engine' && /^\w+$/.test(parts[1] ?? '') && parts[2] === 'seat.js') return sendFile(response, ENGINES, `${parts[1]}/seat.js`);
+    if (parts[0] === 'engine' && parts[1] === 'window-seat.js') return sendFile(response, ENGINES, 'window-seat.js');
     if (parts[0] === 'proto-file') return sendFile(response, PROTOS, parts.slice(1).map(decodeURIComponent).join('/'));
     return sendFile(response, WEB, url.pathname === '/' ? 'index.html' : url.pathname);
   } catch (error) {
@@ -223,7 +226,7 @@ const comparing = new Set<string>();
 
 /** 합쳐진 작업의 전후 화면을 하나씩 찍는다. 창을 닫았다가 켜도 빠진 것부터 이어서 한다. */
 function shootNext(game: Game): void {
-  if (comparing.size > 0) return;
+  if (comparing.size > 0 || listGames().some(isWanted)) return;
   const next = taskViews(game).find(({ id, status, shots }) => status === 'done' && shots.length > 0 && !shots.some(({ before }) => before) && !comparing.has(`${game.id}/${id}`) && !failedShots.has(`${game.id}/${id}`));
   if (!next) return;
   const name = `${game.id}/${next.id}`;
@@ -238,7 +241,7 @@ function tick(): void {
   const parts: string[] = [];
   for (const game of listGames()) {
     try {
-      parts.push(game.id, game.name, stampOf(game));
+      parts.push(game.id, game.name, stampOf(game), openingOf(game) ?? '');
       shootNext(game);
     } catch (error) {
       parts.push((error as Error).message);

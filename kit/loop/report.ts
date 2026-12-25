@@ -11,11 +11,11 @@ import { label } from './tasks.ts';
 /** talk: 기획, 명세, 작업 쪼개기에 사람과 AI가 함께한 시간. off: 루프가 꺼져 있어 아무도 일하지 않은 시간 */
 export type Kind = 'ai' | 'human' | 'script' | 'ready' | 'merge-wait' | 'talk' | 'off';
 
-export const STEPS: Step[] = ['design', 'spec', 'split', 'plan', 'write-tests', 'check-tests', 'implement', 'checks', 'review', 'merge', 'answer'];
+export const STEPS: Step[] = ['design', 'spec', 'split', 'prepare', 'plan', 'write-tests', 'check-tests', 'implement', 'checks', 'review', 'merge', 'answer'];
 export const TALK_STEPS: Step[] = ['design', 'spec', 'split'];
 export const SCRIPT_STEPS: Step[] = ['checks', 'merge'];
 export const STEP_NAMES: Record<Step, string> = {
-  design: '기획', spec: '명세', split: '작업 쪼개기', plan: '구현 계획', 'write-tests': '테스트 작성', 'check-tests': '테스트 검사',
+  design: '기획', spec: '명세', split: '작업 쪼개기', prepare: '준비', plan: '구현 계획', 'write-tests': '테스트 작성', 'check-tests': '테스트 검사',
   implement: '구현과 화면 확인', checks: '자동 검사', review: '리뷰', merge: '합치기', answer: '질문에 답하기',
 };
 

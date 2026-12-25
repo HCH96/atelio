@@ -230,8 +230,9 @@ export function parseConfig(text: string): Config {
   if (root.screen !== undefined) {
     const screen = reader.object(root.screen, 'screen', ['start', 'url', 'guide']);
     config.screen = {
-      start: reader.text(screen.start, 'screen.start'),
-      url: reader.text(screen.url, 'screen.url'),
+      // 켜는 방법을 엔진이 아는 게임은 적지 않는다.
+      start: engine && screen.start === undefined ? '' : reader.text(screen.start, 'screen.start'),
+      url: engine && screen.url === undefined ? '' : reader.text(screen.url, 'screen.url'),
       guide: reader.text(screen.guide, 'screen.guide'),
     };
     const { start, url } = config.screen;

@@ -1,0 +1,96 @@
+// 창이 따로 뜨는 엔진(유니티, 언리얼)이 함께 쓰는 것. 게임 안의 다리와 이 컴퓨터 안의 주소로 말을 주고받는다.
+import { randomBytes } from 'node:crypto';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { SHOTS_FOLDER, type Opened, type Shot } from './common.ts';
+
+export interface State { ready: boolean; frozen: boolean; marks: number; focused: boolean; w: number; h: number; map: string; errors: string[] }
+
+/** 주소에 열쇠가 함께 들어 있다. 다른 프로그램이나 웹 페이지가 게임을 조종하지 못하게 한다. */
+export async function call(url: string, path: string, query: Record<string, string | number> = {}, ms = 10_000): Promise<Response> {
+  const to = new URL(url);
+  to.pathname = `/${path}`;
+  for (const [name, value] of Object.entries(query)) to.searchParams.set(name, String(value));
+  const answer = await fetch(to, { signal: AbortSignal.timeout(ms) });
+  if (!answer.ok) throw new Error(`게임이 대답하지 않음 (${path} ${answer.status})`);
+  return answer;
+}
+export const ask = async <T = State>(url: string, path: string, query: Record<string, string | number> = {}, ms?: number): Promise<T> => (await call(url, path, query, ms)).json() as Promise<T>;
+
+const rest = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
+
+export interface Launch { exe: string; args: (port: number, key: string) => string[]; cwd: string; log: string; port: number; minutes: number; /** 기다리는 동안 부른다. 엔진의 기록을 읽어 지금 하는 일을 알려 줄 수 있다. */ waiting?: (seconds: number) => void; why: () => string }
+
+/** 게임을 켜고 다리가 대답할 때까지 기다린다. 끌 때는 여기서 켠 것만 끈다. */
+export async function launch({ exe, args, cwd, log, port, minutes, waiting, why }: Launch): Promise<Opened & { child: ChildProcess }> {
+  const key = randomBytes(12).toString('hex');
+  mkdirSync(dirname(log), { recursive: true });
+  const out = createWriteStream(log);
+  const child = spawn(exe, args(port, key), { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false });
+  child.stdout!.pipe(out, { end: false });
+  child.stderr!.pipe(out, { end: false });
+  let closed = false;
+  const ended = new Promise<void>((done) => { child.on('close', () => { closed = true; out.end(); done(); }).on('error', (error) => { closed = true; out.end(error.message); done(); }); });
+  const url = `http://127.0.0.1:${port}/?key=${key}`;
+  const stop = async (): Promise<void> => {
+    if (closed) return;
+    await call(url, 'quit', {}, 2000).catch(() => {});
+    await Promise.race([ended, rest(8000)]);
+    if (!closed) { child.kill(); await Promise.race([ended, rest(5000)]); }
+  };
+  const began = Date.now();
+  while (!closed && Date.now() - began < minutes * 60_000) {
+    const state = await ask(url, 'state', {}, 3000).catch(() => undefined);
+    if (state?.ready) return { url, stop, child };
+    waiting?.(Math.round((Date.now() - began) / 1000));
+    await rest(300);
+  }
+  const early = closed;
+  await stop();
+  throw new Error(early ? `게임이 켜지다가 꺼졌어요.\n${why()}` : `게임이 ${minutes}분 안에 켜지지 않았어요.\n${why()}`);
+}
+
+export const ACTIONS = '[press:키] [hold:키=>밀리초] [down:키] [up:키] [point:x,y] [run:콘솔 명령] [wait:밀리초]';
+export const GUIDE = [
+  '찍을 때마다 지금 코드로 빌드하고 게임을 처음부터 켠 뒤, 조작을 적은 순서대로 하고 찍는다. 창은 보이지 않는다. 화면 크기는 1280×720이다.',
+  '`hold`는 누르고 있다가 뗀다. 두 키를 함께 누르려면 `down:D` `press:SpaceBar` `wait:300` `up:D`처럼 쓴다. `point:640,360`은 그 자리를 왼쪽 단추로 누른다.',
+  '한 번 찍는 데 30초에서 2분 걸린다. 끝날 때까지 기다린다. 빌드가 안 되면 오류가 그대로 나온다. 한 번에 여러 장이 필요하면 조작을 나눠 여러 번 부른다.',
+];
+
+/** 켜 둔 게임을 조작하고 찍는다. */
+export async function shoot(url: string, folder: string, name: string, actions: string[], steady: boolean): Promise<Shot> {
+  const problems: string[] = [];
+  const press = (key: string, down: number): Promise<unknown> => ask(url, 'key', { name: key, down });
+  for (const action of actions) {
+    const [, kind, value] = /^(\w+):([\s\S]+)$/.exec(action) ?? [];
+    try {
+      if (kind === 'press') { await press(value, 1); await rest(60); await press(value, 0); }
+      else if (kind === 'hold') {
+        const [, key, time] = /^(.+?)=>(\d+)$/.exec(value) ?? [];
+        if (!key) throw new Error(`조작 형식이 틀림: ${action}`);
+        await press(key, 1); await rest(Math.min(Number(time), 10_000)); await press(key, 0);
+      } else if (kind === 'down') await press(value, 1);
+      else if (kind === 'up') await press(value, 0);
+      else if (kind === 'point') {
+        const [x, y] = value.split(',').map(Number);
+        if (![x, y].every(Number.isFinite)) throw new Error(`조작 형식이 틀림: ${action}`);
+        for (const step of ['move', 'down', 'up']) { await ask(url, 'point', { x: x / 1280, y: y / 720, kind: step }); await rest(40); }
+      } else if (kind === 'run') await ask(url, 'exec', { line: value });
+      else if (kind === 'wait') await rest(Math.min(Number(value) || 0, 10_000));
+      else throw new Error(`모르는 조작: ${action}`);
+    } catch (error) {
+      if (!steady) throw error;
+      problems.push(`${action}: ${(error as Error).message}`);
+    }
+  }
+  await rest(150);
+  const image = Buffer.from(await (await call(url, 'shot')).arrayBuffer());
+  const file = `${name}.png`;
+  mkdirSync(join(folder, SHOTS_FOLDER), { recursive: true });
+  writeFileSync(join(folder, SHOTS_FOLDER, file), image);
+  const { errors, map } = await ask(url, 'state');
+  return { file, errors: [...problems, ...errors], text: `(글자는 읽지 못한다. 그림을 열어 본다) 지금 맵: ${map}` };
+}
+
+export const lastLines = (file: string, pick: RegExp, most = 8): string => (existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/).filter((line) => pick.test(line)).slice(-most).join('\n') : '');

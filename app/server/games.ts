@@ -59,11 +59,26 @@ async function openGame(game: Game, root = game.root, name = game.id, tries = 0)
   }
 }
 
-export async function play(game: Game): Promise<string> {
+/** 창이 따로 뜨는 게임에 하는 부탁. 지금 게임과 고치기 전 게임을 주소로 가린다. */
+export async function askGame(game: Game, url: string, name: string, query: Record<string, string | number>): Promise<unknown> {
+  for (const opened of [playing.get(game.id), past.get(game.id)?.opened]) {
+    const one = await opened?.catch(() => undefined);
+    if (one?.url === url && one.ask) return one.ask(name, query).catch(() => { throw new Problem('게임이 꺼졌어요. 다시 켜 주세요'); });
+  }
+  throw new Problem('게임이 꺼졌어요. 다시 켜 주세요');
+}
+
+/** 켜는 중이거나, 켜 둔 게임이 옛 코드라 곧 새로 켤 것 같은지. 빌드가 있는 엔진은 이때 다른 빌드를 시작하면 사람이 기다린다. */
+const running = new Map<string, Opened>();
+export const isWanted = (game: Game): boolean => opening.has(game.id) || running.get(game.id)?.stale?.() === true;
+
+/** again은 처음부터 다시. 창이 따로 뜨는 게임은 코드가 바뀌었을 때만 새로 빌드해 켠다. */
+export async function play(game: Game, again = false): Promise<string> {
   let opened = playing.get(game.id);
   if (opened) {
-    const { url, stop } = await opened;
-    const alive = await fetch(url, { signal: AbortSignal.timeout(3000) }).then(({ status }) => status !== 502, () => false);
+    const { url, stop, ask, stale } = await opened;
+    if (again && ask && !stale?.() && await ask('restart', {}).then(() => true, () => false)) return url;
+    const alive = !(again && ask) && await fetch(url, { signal: AbortSignal.timeout(3000) }).then(({ status }) => status !== 502, () => false);
     if (alive) return url;
     playing.delete(game.id);
     await stop().catch(() => {});
@@ -71,6 +86,7 @@ export async function play(game: Game): Promise<string> {
   opened = openGame(game);
   playing.set(game.id, opened);
   opened.catch(() => playing.delete(game.id));
+  running.set(game.id, await opened);
   return (await opened).url;
 }
 

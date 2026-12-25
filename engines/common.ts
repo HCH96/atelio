@@ -6,7 +6,14 @@ import type { Config } from '../kit/loop/config.ts';
 export const SCREEN_FILE = '.workflow/screen.json';
 export const SHOTS_FOLDER = '.workflow/screens';
 
-export interface Opened { url: string; stop: () => Promise<void> }
+export interface Opened {
+  url: string;
+  stop: () => Promise<void>;
+  /** 창이 따로 뜨는 게임에 하는 부탁. 멈추기, 찍기, 자리 옮기기 */
+  ask?: (name: string, query: Record<string, string | number>) => Promise<unknown>;
+  /** 켠 뒤에 게임이 바뀌어 새로 켜야 하는지. 없으면 늘 지금 게임을 보여 준다. */
+  stale?: () => boolean;
+}
 export interface Shot { file: string; errors: string[]; text: string }
 
 /** 루프가 게임을 띄워 확인하는 방법. engines/<엔진>/screen.ts의 driver */
@@ -40,7 +47,7 @@ export interface Way {
   /** 넣을 파일. 이미 있으면 그대로 둔다. */
   files: { file: string; why: string; text: string }[];
   rules: string;
-  config: Pick<Config, 'paths' | 'commands' | 'screen'> & Partial<Config>;
+  config: Pick<Config, 'paths' | 'commands'> & Partial<Omit<Config, 'screen'>> & { screen: Partial<NonNullable<Config['screen']>> };
   checks: string[];
   /** 첫 커밋을 남기기 전에 없으면 넣을 .gitignore. 커다란 폴더가 기록에 들어가지 않게 한다. */
   ignore?: string;
@@ -68,12 +75,18 @@ export interface Engine {
   can: Can;
   /** 숫자를 찾을 수 있는 코드 파일 */
   code: RegExp;
+  /** 게임을 하면서 바꿀 수 있는 숫자가 정해져 있으면, 그런 숫자인지와 AI에게 알려 줄 말 */
+  knob?: { fits: (root: string, knob: { file: string; code: string; now: number }) => boolean; guide: string };
   /** 컴퓨터에 깔린 버전. 버전이 없는 엔진은 빈 목록 */
   versions: () => Version[];
   /** 버전이 있어야 하는 엔진인데 없을 때 할 말 */
   missing?: string;
+  /** 새 프로젝트 화면에 덧붙일 말 */
+  note?: string;
   /** 새 프로젝트에 이름과 버전을 채운다. */
   fill: (root: string, title: string, version?: string) => void;
+  /** 폴더 경로에 영어만 되는 엔진이면, 이름에 한글이 있을 때 대신 쓸 폴더 이름 */
+  latin?: string;
   /** 이 폴더가 이 엔진의 게임이면 켜는 방법. 아니면 undefined, 게임이지만 열 수 없으면 이유를 던진다. */
   detect: (root: string) => Way | undefined;
   /** 안쪽 폴더가 게임처럼 보이는지. 잘못 고른 폴더를 알려 줄 때 쓴다. */

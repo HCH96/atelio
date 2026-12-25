@@ -56,11 +56,12 @@ ${gameBrief(game)}
 - \`name\`: 코드를 모르는 사람이 아는 짧은 말. 변수 이름을 쓰지 않는다. \`unit\`: 초나 칸처럼 숫자 뒤에 괄호 없이 붙일 짧은 말. 마땅치 않으면 빈 글자
 - \`file\`: 그 숫자가 적힌 파일. \`code\`: 그 파일에서 그대로 옮긴, 파일 전체에 딱 한 번만 나오는 짧은 조각. 그 안에 \`now\`가 한 번만 있다. 예: \`speed: 260\`
 - \`now\`: 코드에 적힌 지금 숫자. \`min\`과 \`max\`: 확실히 작다, 확실히 크다고 느낄 만큼 넓게. 게임이 깨지지는 않게. \`step\`: 달라진 것을 느낄 만한 작은 단위
-- 게임이 도는 동안 계속 읽는 값을 먼저 고른다. 켤 때 한 번만 읽는 값은 꼭 필요할 때만 넣는다.${old ? `\n\n# 전에 찾은 것\n\n지금도 있는 같은 숫자면 묶음, 이름, 단위를 그대로 쓴다.\n${old.map(({ group, name, unit, file, code }) => `- ${group} / ${name} / 단위 "${unit}" : ${file} \`${code}\``).join('\n')}` : ''}`,
+${engineOf(game).knob ? `- ${engineOf(game).knob!.guide}\n` : ''}- 게임이 도는 동안 계속 읽는 값을 먼저 고른다. 켤 때 한 번만 읽는 값은 꼭 필요할 때만 넣는다.${old ? `\n\n# 전에 찾은 것\n\n지금도 있는 같은 숫자면 묶음, 이름, 단위를 그대로 쓴다.\n${old.map(({ group, name, unit, file, code }) => `- ${group} / ${name} / 단위 "${unit}" : ${file} \`${code}\``).join('\n')}` : ''}`,
   }).done;
   if (reply.result !== 'ok') return save({ status: 'failed', ...explain(reply) });
   recordTalk(game, { feature: 'F00' }, 'spec', [{ ...reply.usage, at: Date.now() }]);
-  const numbers = usable(game, reply.data.numbers.map((item) => ({ ...item, next: item.now })), engineOf(game).code, MOST) as Number_[];
+  const { knob, code } = engineOf(game);
+  const numbers = usable(game, reply.data.numbers.filter((item) => knob?.fits(game.root, item) ?? true).map((item) => ({ ...item, next: item.now })), code, MOST) as Number_[];
   save(numbers.length > 0 ? { status: 'ready', numbers, at: began } : { status: 'failed', error: '막대로 만질 만한 숫자를 찾지 못했어요' });
 }
 

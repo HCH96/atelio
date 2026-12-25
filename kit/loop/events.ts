@@ -8,6 +8,8 @@ export type Grade = 'light' | 'normal' | 'heavy';
 /** 앞의 세 단계는 대화하는 스킬이, 나머지는 루프가 남긴다. */
 export type Step =
   | 'design' | 'spec' | 'split'
+  /** 워크트리를 만들고 준비 명령을 돌림 */
+  | 'prepare'
   | 'plan' | 'write-tests' | 'check-tests' | 'implement' | 'checks' | 'review' | 'merge'
   /** 루프 도중의 질문에 다른 AI가 답함 */
   | 'answer';

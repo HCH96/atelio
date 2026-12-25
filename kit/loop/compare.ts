@@ -20,13 +20,18 @@ export async function compareTask(root: string, config: Config, id: string): Pro
   const shots = existsSync(folder) ? readdirSync(folder).filter((file) => /^C\d+-.+\.json$/.test(file)) : [];
   if (shots.length === 0) return [];
   const made = new Map<string, Partial<Compared>>();
-  for (const [side, revision] of [['before', `${commit}^`], ['after', commit]] as const) {
-    const copy = join(root, '.workflow/compare', `${id}-${side}`);
+  // 폴더 하나에서 앞뒤를 차례로 꺼낸다. 따로 두면 빌드가 있는 게임은 처음부터 두 번 빌드한다.
+  const copy = join(root, '.workflow/compare', id);
+  const clear = (): void => {
     git(root, 'worktree', 'remove', '--force', copy);
-    rmSync(copy, { recursive: true, force: true, maxRetries: 5 });
-    const added = git(root, 'worktree', 'add', '-q', '--detach', copy, revision);
-    if (added.status !== 0) throw new Error(`비교할 폴더를 만들지 못함: ${added.stderr}`);
-    try {
+    rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    git(root, 'worktree', 'prune');
+  };
+  clear();
+  try {
+    for (const [side, revision] of [['before', `${commit}^`], ['after', commit]] as const) {
+      const taken = side === 'before' ? git(root, 'worktree', 'add', '-q', '--detach', copy, revision) : git(copy, 'checkout', '-q', '--force', '--detach', revision);
+      if (taken.status !== 0) throw new Error(`비교할 폴더를 만들지 못함: ${taken.stderr}`);
       const { setup } = config.commands;
       if (setup) {
         const result = await execShell(setup.run, { cwd: copy, timeoutMs: setup.timeoutMinutes * 60_000 });
@@ -46,11 +51,9 @@ export async function compareTask(root: string, config: Config, id: string): Pro
       } finally {
         await screen.stop();
       }
-    } finally {
-      git(root, 'worktree', 'remove', '--force', copy);
-      rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-      git(root, 'worktree', 'prune');
     }
+  } finally {
+    clear();
   }
   return [...made.values()].filter((item): item is Compared => Boolean(item.before && item.after));
 }

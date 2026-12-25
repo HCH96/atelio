@@ -1,0 +1,7 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "{{버전}}",
+	"Category": "",
+	"Description": "{{이름}}",
+	"Modules": [ { "Name": "MyGame", "Type": "Runtime", "LoadingPhase": "Default" } ]
+}

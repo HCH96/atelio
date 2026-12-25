@@ -29,6 +29,8 @@
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
 #include "Versions.h"
+#include "UObject/UObjectIterator.h"
+#include "UObject/UnrealType.h"
 #include "Widgets/SWindow.h"
 
 #include "Windows/AllowWindowsPlatformTypes.h"
@@ -233,6 +235,8 @@ private:
 		for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
 		{
 			const AActor* Actor = It->GetOwner();
+			// 엔진이 디버그하려고 넣어 둔 것은 게임에 보이는 것이 아니다.
+			if (Actor && Actor->GetClass()->GetName().StartsWith(TEXT("GameplayDebugger"))) continue;
 			if (It->GetWorld() != World() || !Actor || !It->IsVisible() || !It->IsRegistered()) continue;
 			const FBox Box = It->Bounds.GetBox();
 			FVector Hit, Normal;
@@ -243,6 +247,53 @@ private:
 		Seen.Sort([](const TPair<double, FString>& One, const TPair<double, FString>& Other) { return One.Key < Other.Key; });
 		for (int32 Index = 0; Index < FMath::Min(3, Seen.Num()); ++Index) Found.Add(MakeShared<FJsonValueString>(Seen[Index].Value));
 		return Found;
+	}
+
+	// ---- 숫자 맞추기 ----
+
+	/** 이 게임 폴더 안의 C++이나 블루프린트로 만든 것인지. 엔진의 것은 건드리지 않는다. */
+	bool IsMine(const UClass* Class)
+	{
+		if (const bool* Known = MyClasses.Find(Class)) return *Known;
+		bool bMine = false;
+		for (const UClass* One = Class; One && !bMine; One = One->GetSuperClass())
+		{
+			const FString Package = One->GetOutermost()->GetName();
+			FString Module;
+			if (Package.StartsWith(TEXT("/Game/"))) bMine = true;
+			else if (Package.Split(TEXT("/Script/"), nullptr, &Module) && FModuleManager::Get().IsModuleLoaded(*Module))
+			{
+				const FString File = FPaths::ConvertRelativePathToFull(FModuleManager::Get().GetModuleFilename(*Module));
+				bMine = FPaths::IsUnderDirectory(File, FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
+			}
+		}
+		return MyClasses.Add(Class, bMine);
+	}
+	/** 이름이 같고 지금 값도 같은 숫자를 새 값으로 바꾼다. 새로 생길 것도 같은 값을 갖게 기본값까지 바꾼다. 바꾼 개수를 돌려준다. */
+	int32 Tune(const FString& Name, double Now, double Value)
+	{
+		const FString Id = FString::Printf(TEXT("%s|%.6g"), *Name, Now);
+		const double Last = Tuned.Contains(Id) ? Tuned[Id] : Now;
+		const auto Same = [](double One, double Other) { return FMath::Abs(One - Other) <= FMath::Max(1.0, FMath::Abs(Other)) * 1e-5; };
+		int32 Count = 0;
+		for (TObjectIterator<UObject> It(RF_NoFlags); It; ++It)
+		{
+			UObject* Thing = *It;
+			const AActor* Holder = Thing->GetTypedOuter<AActor>();
+			if (!IsMine(Thing->GetClass()) && !(Holder && IsMine(Holder->GetClass()))) continue;
+			for (TPropertyValueIterator<FNumericProperty> Each(Thing->GetClass(), Thing); Each; ++Each)
+			{
+				const FNumericProperty* Property = Each.Key();
+				if (Property->IsEnum() || Property->GetName() != Name) continue;
+				void* Place = const_cast<void*>(Each.Value());
+				const double Old = Property->IsFloatingPoint() ? Property->GetFloatingPointPropertyValue(Place) : static_cast<double>(Property->GetSignedIntPropertyValue(Place));
+				if (!Same(Old, Last) && !Same(Old, Now)) continue;
+				if (Property->IsFloatingPoint()) Property->SetFloatingPointPropertyValue(Place, Value); else Property->SetIntPropertyValue(Place, static_cast<int64>(FMath::RoundToInt64(Value)));
+				++Count;
+			}
+		}
+		Tuned.Add(Id, Value);
+		return Count;
 	}
 
 	// ---- 주고받기 ----
@@ -299,7 +350,7 @@ private:
 		Simple(TEXT("/film"), [this](const FHttpServerRequest& Request) { bFilming = Ask(Request, TEXT("on")) == TEXT("1"); });
 		Simple(TEXT("/key"), [this](const FHttpServerRequest& Request) { Press(Ask(Request, TEXT("name")), Ask(Request, TEXT("down")) == TEXT("1")); });
 		Simple(TEXT("/point"), [this](const FHttpServerRequest& Request) { Point(Number(Request, TEXT("x")), Number(Request, TEXT("y")), Ask(Request, TEXT("kind"))); });
-		Simple(TEXT("/exec"), [this](const FHttpServerRequest& Request) { if (GEngine && World()) GEngine->Exec(World(), *Ask(Request, TEXT("line"))); });
+		Simple(TEXT("/exec"), [this](const FHttpServerRequest& Request) { const FString Line = Ask(Request, TEXT("line")); if (APlayerController* Controller = Player()) Controller->ConsoleCommand(Line, false); else if (GEngine && World()) GEngine->Exec(World(), *Line); });
 		Simple(TEXT("/quit"), [](const FHttpServerRequest&) { FPlatformMisc::RequestExit(false); });
 		Route(TEXT("/look"), [this](const FHttpServerRequest& Request)
 		{
@@ -307,12 +358,20 @@ private:
 			Out->SetArrayField(TEXT("elements"), Look(Number(Request, TEXT("x")), Number(Request, TEXT("y"))));
 			return FHttpServerResponse::Create(Text(Out), TEXT("application/json"));
 		});
-		Route(TEXT("/shot"), [this](const FHttpServerRequest&)
+		Route(TEXT("/tune"), [this](const FHttpServerRequest& Request)
+		{
+			const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
+			Out->SetNumberField(TEXT("found"), Tune(Ask(Request, TEXT("name")), Number(Request, TEXT("now")), Number(Request, TEXT("value"))));
+			return FHttpServerResponse::Create(Text(Out), TEXT("application/json"));
+		});
+		Route(TEXT("/shot"), [this](const FHttpServerRequest& Request)
 		{
 			FPicture Picture;
 			if (!Take(Picture)) return FHttpServerResponse::Error(EHttpServerResponseCodes::ServerError);
-			const TArray64<uint8> Packed = Pack(Picture, EImageFormat::PNG, 0);
-			return FHttpServerResponse::Create(TArray<uint8>(Packed.GetData(), static_cast<int32>(Packed.Num())), TEXT("image/png"));
+			// 앱에서 멈췄을 때는 빨리 보여 주는 것이 먼저다.
+			const bool bQuick = Ask(Request, TEXT("quick")) == TEXT("1");
+			const TArray64<uint8> Packed = Pack(Picture, bQuick ? EImageFormat::JPEG : EImageFormat::PNG, bQuick ? 93 : 0);
+			return FHttpServerResponse::Create(TArray<uint8>(Packed.GetData(), static_cast<int32>(Packed.Num())), bQuick ? TEXT("image/jpeg") : TEXT("image/png"));
 		});
 		Route(TEXT("/frames"), [this](const FHttpServerRequest&)
 		{
@@ -357,11 +416,14 @@ private:
 			Listener = MakeShared<FListener>(*this);
 			FSlateApplication::Get().RegisterInputPreProcessor(Listener, 0);
 			Listen();
+			GAreScreenMessagesEnabled = false; // 셰이더 준비 같은 엔진의 말이 게임 화면을 덮지 않게 한다.
 		}
 		Film();
 		return true;
 	}
 
+	TMap<const UClass*, bool> MyClasses;
+	TMap<FString, double> Tuned;
 	int32 Port = 0;
 	FString Key;
 	FErrors Errors;

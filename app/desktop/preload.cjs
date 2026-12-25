@@ -5,6 +5,10 @@ contextBridge.exposeInMainWorld('atelio', {
   capture: (rect) => ipcRenderer.invoke('capture', rect),
   /** 게임 자리를 0.25초마다 담아 방금 전 4초를 기억한다. 자리가 없으면 그만둔다. */
   watch: (rect) => ipcRenderer.send('watch', rect),
+  /** 창이 따로 뜨는 게임을 붙일 자리와, 앱 창이 움직였다는 소식 */
+  place: (rect) => ipcRenderer.invoke('place', rect),
+  front: () => ipcRenderer.send('front'),
+  onWindow: (work) => { const hear = (_, name) => work(name); ipcRenderer.on('window', hear); return () => ipcRenderer.removeListener('window', hear); },
   rewind: () => ipcRenderer.invoke('rewind'),
   notify: (note) => ipcRenderer.send('notify', note),
   pickFolder: (title) => ipcRenderer.invoke('pick-folder', title),

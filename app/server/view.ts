@@ -33,7 +33,7 @@ export const STAGE_NAMES: Partial<Record<Step, string>> = {
   plan: '계획', 'write-tests': '테스트 쓰기', 'check-tests': '테스트 점검', implement: '만들기', checks: '자동 검사', review: '검토', merge: '합치기',
 };
 const DOING: Partial<Record<Step, string>> = {
-  plan: '어떻게 만들지 계획을 세우는 중', 'write-tests': '맞게 됐는지 볼 테스트를 먼저 쓰는 중', 'check-tests': '다른 AI가 테스트를 점검하는 중', implement: '코드를 고치는 중',
+  prepare: '고칠 자리를 따로 만들어 준비하는 중. 언리얼이나 유니티는 처음에 몇 분 걸려요', plan: '어떻게 만들지 계획을 세우는 중', 'write-tests': '맞게 됐는지 볼 테스트를 먼저 쓰는 중', 'check-tests': '다른 AI가 테스트를 점검하는 중', implement: '코드를 고치는 중',
   checks: '전에 되던 것이 깨지지 않았는지 검사하는 중', review: '다른 AI가 바뀐 코드를 검토하는 중', merge: '게임에 합치는 중', answer: '생긴 질문에 다른 AI가 답하는 중',
 };
 export const CAUSE_NAMES = Object.fromEntries(Object.entries(CAUSES).map(([name, cause]) => [cause, name])) as Record<FixCause, string>;

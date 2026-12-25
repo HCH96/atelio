@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "engine": "unreal",
+  "mainBranch": "main",
+  "docs": {
+    "design": "docs/design",
+    "specs": "docs/specs",
+    "tasks": "docs/tasks"
+  },
+  "paths": {
+    "editable": [
+      "Source/**",
+      "Config/**"
+    ],
+    "protected": [
+      "**/*.uasset",
+      "**/*.umap",
+      "Source/**/*.Target.cs"
+    ],
+    "tests": [
+      "Source/MyGame/Tests/**"
+    ],
+    "heavy": [
+      "Source/MyGame/Save/**",
+      "Source/**/*.Build.cs",
+      "*.uproject"
+    ],
+    "exclusive": [
+      "**/*.uasset",
+      "**/*.umap"
+    ]
+  },
+  "commands": {
+    "setup": {
+      "name": "언리얼 준비",
+      "run": "node \"{engine}/run.ts\" build",
+      "timeoutMinutes": 60
+    },
+    "runTests": {
+      "name": "새 테스트",
+      "run": "node \"{engine}/run.ts\" test {files}",
+      "timeoutMinutes": 30
+    },
+    "checks": [
+      {
+        "name": "빌드",
+        "run": "node \"{engine}/run.ts\" build",
+        "timeoutMinutes": 60
+      },
+      {
+        "name": "테스트",
+        "run": "node \"{engine}/run.ts\" test",
+        "timeoutMinutes": 30
+      }
+    ]
+  },
+  "screen": {
+    "guide": "`wait:1500` 뒤에 찍는다. `hold:D=>800`, `press:SpaceBar`처럼 언리얼의 키 이름으로 조작한다."
+  },
+  "roles": {
+    "implement": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    },
+    "writeTests": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    },
+    "checkTests": {
+      "provider": "claude",
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "review": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    },
+    "answer": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    }
+  },
+  "slots": 1,
+  "maxAttempts": 3,
+  "notify": {
+    "type": "windows"
+  }
+}
