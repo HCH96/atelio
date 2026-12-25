@@ -11,9 +11,9 @@ import { Needs, TaskSheet } from './task.js';
 import { Time } from './time.js';
 import { Tree } from './tree.js';
 
-const PAGES = { play: '플레이', loop: '만드는 중', ideas: '아이디어', features: '기능', time: '시간' };
+const PAGES = { play: '플레이', loop: '만드는 중', ideas: '아이디어', features: '기능' };
 /** 아이디어 하나를 연 화면 */
-const INSIDE = { plan: 'ideas', proto: 'ideas' };
+const INSIDE = { plan: 'ideas', proto: 'ideas', time: 'loop' };
 const read = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
 
 function useRoute() {
@@ -40,8 +40,9 @@ function useNews(game, state) {
 /** 어느 화면에 있든 내가 답할 것을 모아 그 자리에서 답한다. */
 const waitingFor = (state) => ({
   tasks: state.tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)),
-  fixes: state.feedback.filter(({ status }) => ['ready', 'failed'].includes(status)),
-  talks: state.talks.filter(({ status }) => ['asking', 'ready', 'failed'].includes(status)),
+  // 한도가 풀리면 알아서 다시 하는 것은 내가 할 일이 아니다.
+  fixes: state.feedback.filter(({ status, retryAt }) => ['ready', 'failed'].includes(status) && !retryAt),
+  talks: state.talks.filter(({ status, retryAt }) => ['asking', 'ready', 'failed'].includes(status) && !retryAt),
 });
 function Inbox({ game, state, close, open }) {
   const { tasks, fixes, talks } = waitingFor(state);
@@ -60,7 +61,7 @@ function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
   if (!state) return html`<div class="empty">${error ?? '읽는 중'}</div>`;
   const replay = () => { setReplays(replays + 1); go(game, 'play'); };
   return html`${{
-    play: () => html`<${Play} key=${game} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} />`, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} />`,
+    play: () => html`<${Play} key=${game} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} />`, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} home=${home} />`,
     ideas: () => html`<${Ideas} game=${game} state=${state} home=${home} />`, plan: () => html`<${Plan} key=${id} game=${game} state=${state} id=${id} />`, proto: () => html`<${Proto} home=${home} id=${id} />`,
     features: () => html`<${Tree} game=${game} state=${state} id=${id} open=${setTask} />`, time: () => html`<${Time} key=${game} game=${game} />`, settings: () => html`<${Settings} key=${game} game=${game} />`,
   }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} />`}${inbox && html`<${Inbox} game=${game} state=${state} close=${closeInbox} open=${(one) => { closeInbox(); setTask(one); }} />`}`;
@@ -75,7 +76,7 @@ function App() {
   useEffect(() => { listen(setLinked); window.atelio?.onGo((to) => { location.hash = to; }); }, []);
   if (!home) return html`<div class="empty">${linked ? '여는 중' : 'Atelio 서버와 연결이 끊겼어요. 다시 켜는 중이에요'}</div>`;
   const real = home.games.find((one) => one.id === game);
-  const known = INSIDE[page] ? (id ? page : INSIDE[page]) : PAGES[page] || page === 'settings' ? page : 'play';
+  const known = INSIDE[page] ? (id || page === 'time' ? page : INSIDE[page]) : PAGES[page] || page === 'settings' ? page : 'play';
   const { tasks = [], fixes = [], talks = [] } = state ? waitingFor(state) : {};
   const waiting = tasks.length + fixes.length + talks.length;
   const Page = { new: NewProject, open: OpenProject }[page];

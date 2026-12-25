@@ -1,6 +1,6 @@
 // 게임, 큰 기능, 작은 기능을 나눠 보는 화면
 import { useState } from './vendor/preact.js';
-import { ago, api, Button, flow, html, inGame, link, Mark, Say, Text, useData } from './core.js';
+import { ago, api, Button, causeText, flow, html, inGame, link, Mark, Say, Text, useData } from './core.js';
 
 /** 명세를 제목별로 나눈다. 규칙은 하나씩 눌러 고칠 수 있게 따로 꺼낸다. */
 function parts(spec = '') {
@@ -24,7 +24,7 @@ function Feature({ game, id, open }) {
   if (data.missing) return html`<div class="empty">이 기능은 없어요</div>`;
   const { rules, others } = parts(data.specText);
   const picture = data.tasks.filter(({ shots }) => shots.length > 0).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))[0]?.shots[0].after;
-  const story = [...data.changes.filter(({ what }) => !data.tasks.some(({ title }) => what.includes(title))).map(({ at, what, why }) => ({ at, what: what.replace(/^F\d+(-\d+)? /, ''), why })), ...data.tasks.map((task) => ({ at: task.doneAt ?? task.since ?? Date.now(), what: task.title, why: task.cause ? `원인: ${task.cause}` : '', task }))].sort((a, b) => b.at - a.at);
+  const story = [...data.changes.filter(({ what }) => !data.tasks.some(({ title }) => what.includes(title))).map(({ at, what, why }) => ({ at, what: what.replace(/^F\d+(-\d+)? /, ''), why })), ...data.tasks.map((task) => ({ at: task.doneAt ?? task.since ?? Date.now(), what: task.title, why: causeText(task.cause), task }))].sort((a, b) => b.at - a.at);
   return html`<article class="feature"><header>${picture && html`<img src=${flow(game, picture)} alt="" />`}<div><p class="quiet">${data.category}</p><h1>${data.name}</h1>${data.about && html`<p class="lead">${data.about}</p>`}</div></header>
     ${rules.length > 0 ? html`<section><h2>지금 규칙</h2><ul class="rules">${rules.map((rule) => html`<${Rule} key=${rule.text} game=${game} feature=${data.name} rule=${rule} />`)}</ul></section>` : html`<p class="quiet">아직 적힌 규칙이 없어요.</p>`}
     ${story.length > 0 && html`<section><h2>지나온 일</h2><ul class="story">${story.map(({ at, what, why, task }) => html`<li><small>${ago(at)}</small><div>${task ? html`<button type="button" onClick=${() => open(task.id)}><b>${what}</b></button>${task.status !== 'done' && html` <${Mark} status=${task.status} />`}` : html`<b>${what}</b>`}${why && html`<p class="quiet long">${why}</p>`}</div></li>`)}</ul></section>`}
@@ -43,6 +43,6 @@ export function Tree({ game, state, id, open }) {
   const chosen = id ?? data.find(({ needs, running }) => needs + running > 0)?.id ?? data[0].id;
   const groups = Map.groupBy(data, ({ category }) => category || '기타');
   return html`<div class="split tree"><nav class="paper list" aria-label="기능"><h2>${state.name}</h2>${[...groups].map(([name, own]) => html`<details open key=${name}><summary>${name} <small>${own.length}</small></summary><ul>${own.map((feature) => html`<li key=${feature.id}><a class=${feature.id === chosen ? 'on' : ''} href=${link(game, 'features', feature.id)}>${feature.name}
-      ${feature.needs > 0 ? html`<${Mark} status="ask" />` : feature.running > 0 ? html`<${Mark} status="running" text=${`${feature.done}/${feature.total}`} />` : feature.fixes > 0 ? html`<small>고친 것 ${feature.fixes}</small>` : ''}</a></li>`)}</ul></details>`)}</nav>
+      ${feature.needs > 0 ? html`<${Mark} status="ask" />` : feature.running > 0 ? html`<${Mark} status="running" text="만드는 중" />` : feature.fixes > 0 ? html`<small>고친 것 ${feature.fixes}</small>` : ''}</a></li>`)}</ul></details>`)}</nav>
     <div class="paper body"><${Feature} key=${chosen} game=${game} id=${chosen} open=${open} /></div></div>`;
 }

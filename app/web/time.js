@@ -1,18 +1,11 @@
 // 시간과 토큰을 어디에 썼는지, 무엇을 기다렸는지 보는 화면
 import { useState } from './vendor/preact.js';
-import { Button, clock, count, html, inGame, span, useData } from './core.js';
+import { Button, clock, count, html, inGame, link, span, useData } from './core.js';
 
 const STEPS = { design: '기획', spec: '명세 쓰기', split: '작업 나누기', plan: '계획', 'write-tests': '테스트 쓰기', 'check-tests': '테스트 점검', implement: '만들기', checks: '자동 검사', review: '검토', merge: '합치기', answer: '질문에 답하기' };
 const KINDS = { ai: ['AI가 일함', 'k-ai'], script: ['자동 검사', 'k-script'], human: ['나를 기다림', 'k-human'], wait: ['차례를 기다림', 'k-wait'] };
 const kindOf = (kind) => (kind === 'talk' ? 'ai' : ['ready', 'merge-wait'].includes(kind) ? 'wait' : kind);
 const total = (tokens) => (tokens ? tokens.input + tokens.output : undefined);
-
-function headline({ bottleneck }, titles) {
-  if (!bottleneck) return undefined;
-  const what = bottleneck.kind === 'human' ? '나를 기다린 시간' : bottleneck.step ? `${STEPS[bottleneck.step]} 단계` : { ready: '차례를 기다린 시간', 'merge-wait': '합치기를 기다린 시간' }[bottleneck.kind] ?? '일한 시간';
-  const worst = /F\d+-\d+/.exec(bottleneck.worst)?.[0];
-  return { what, detail: `${span(bottleneck.ms)}, 전체의 ${Math.round(bottleneck.share * 100)}%`, worst: `가장 오래 걸린 것은 ${titles[worst] ?? bottleneck.worst} (${span(bottleneck.worstMs)})` };
-}
 
 /** 작업마다 한 줄. 겹친 구간이 동시에 돈 시간이다. 비어 있는 긴 시간은 접는다. */
 function Lanes({ slices, titles }) {
@@ -53,15 +46,17 @@ export function Time({ game }) {
   const { report, slices, titles, names } = data;
   const steps = report.steps.filter(({ ms, calls }) => ms || calls);
   if (steps.length === 0) return html`<div class="page"><div class="paper begin"><h1>아직 잰 시간이 없어요</h1><p>루프가 한 번 돌면 어디에 시간과 토큰을 썼는지 여기에 나와요.</p></div></div>`;
-  const head = headline(report, titles);
   const sum = (features, kind) => features.reduce((all, { times }) => all + (times?.[kind] ?? 0), 0);
   const human = sum(report.features, 'human');
+  // 차례를 기다린 시간은 겹쳐서 더해지므로 앞세우지 않는다. 내가 줄일 수 있는 것부터 말한다.
+  const slow = report.steps.filter(({ ms }) => ms).sort((a, b) => b.ms - a.ms)[0];
+  const worst = titles[/F\d+-\d+/.exec(report.bottleneck?.kind === 'human' ? report.bottleneck.worst : '')?.[0]];
   const queue = sum(report.features, 'ready') + sum(report.features, 'merge-wait');
   const rows = steps.map(({ step, ms, tokens, results }) => ({ name: STEPS[step], ms, tokens: total(tokens), failed: results?.failed, tone: ['checks', 'merge'].includes(step) ? 'k-script' : 'k-ai' }));
   const features = report.features.map((feature) => ({ id: feature.id, name: names[feature.id] ?? (feature.id === 'F00' ? '기능 정리' : feature.name), work: ['ai', 'script', 'talk'].reduce((all, kind) => all + (feature.times?.[kind] ?? 0), 0), human: feature.times?.human ?? 0, tokens: feature.steps.reduce((all, { tokens }) => all + (total(tokens) ?? 0), 0) })).sort((a, b) => b.work - a.work);
-  return html`<div class="page"><header class="top"><div>${head ? html`<p>가장 오래 걸린 곳</p><h1>${head.what}</h1><p>${head.detail}. ${head.worst}</p>` : html`<h1>시간을 재는 중이에요</h1>`}</div></header>
+  return html`<div class="page"><p><a href=${link(game, 'loop')}>← 만드는 중</a></p><header class="top"><div><h1>${human > 60_000 ? `내가 답하기를 기다린 시간이 ${span(human)}이에요` : '나를 기다리느라 멈춘 시간은 거의 없어요'}</h1><p>${worst ? `가장 오래 기다린 것은 「${worst}」. ` : ''}${slow ? `AI는 ${STEPS[slow.step]}에 가장 오래 걸렸어요 (${span(slow.ms)})` : ''}</p></div></header>
     <${Lanes} slices=${slices} titles=${titles} />
-    <section class="paper"><h2>단계마다 쓴 시간과 토큰</h2><${Bars} rows=${[...rows, { name: '나를 기다림', ms: human, tone: 'k-human' }, { name: '차례를 기다림', ms: queue, tone: 'k-wait' }]} /></section>
+    <section class="paper"><h2>단계마다 쓴 시간과 토큰</h2><${Bars} rows=${[...rows, { name: '나를 기다림', ms: human, tone: 'k-human' }, { name: '차례를 기다림 (겹친 것도 더함)', ms: queue, tone: 'k-wait' }]} /></section>
     <section class="paper"><h2>기능마다</h2><table class="bars plain"><thead><tr><th>기능</th><th>일한 시간</th><th>나를 기다림</th><th>토큰</th></tr></thead><tbody>${features.map(({ id, name, work, human: waited, tokens }) => html`<tr key=${id}><th>${name}</th><td>${span(work)}</td><td>${waited ? span(waited) : ''}</td><td>${tokens ? count(tokens) : ''}</td></tr>`)}</tbody></table></section>
     ${Object.keys(report.causes).length > 0 && html`<section class="paper"><h2>고친 원인</h2><ul class="causes">${Object.entries(report.causes).map(([cause, times]) => html`<li>${{ 'unclear-spec': '모호한 명세', mistake: '구현 실수', 'missed-by-tests': '테스트가 못 잡음', 'not-considered': '처음에 생각하지 못함', environment: '실제 환경 문제' }[cause]} <b>${times}번</b></li>`)}</ul></section>`}</div>`;
 }

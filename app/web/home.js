@@ -7,9 +7,9 @@ const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?
 const where = (root) => { const parts = root.split(/[\\/]/); return parts.length > 4 ? `… \\ ${parts.slice(-3, -1).join(' \\ ')}` : root; };
 const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><i>■</i> 설정을 읽지 못함</span>` : game.needs > 0 ? html`<span class="mark ask"><i>?</i> 답할 것 ${game.needs}개</span>` : game.running ? html`<span class="mark run"><i>▶</i> 만드는 중</span>` : game.left > 0 ? html`<span class="mark wait"><i>·</i> 할 일 ${game.left}개</span>` : '');
 
-const Project = ({ item, game, big }) => (item.found ? html`<a class=${`project ${big ? 'big' : ''}`} href=${link(item.id, 'play')}>
+const Project = ({ item, game, big }) => (item.found ? html`<a title=${item.root} class=${`project ${big ? 'big' : ''}`} href=${link(item.id, 'play')}>
     <span class="cover">${item.cover ? html`<img src=${flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
-    <span class="about"><b>${item.name}</b><${State} game=${game} />${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}<small title=${item.root}>${where(item.root)}</small>${big && html`<span class="btn main">이어서 하기</span>`}</span></a>`
+    <span class="about"><b>${item.name}</b><${State} game=${game} />${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}${big && html`<small title=${item.root}>${where(item.root)}</small><span class="btn main big">이어서 하기</span>`}</span></a>`
   : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><i>■</i> 폴더를 찾을 수 없어요</span><small>${item.root}</small><${Button} small run=${() => api('projects/forget', { id: item.id })}>목록에서 빼기</${Button}></span></div>`);
 
 export function Home({ home }) {
@@ -18,7 +18,7 @@ export function Home({ home }) {
   useEffect(() => { const key = (event) => { if (event.key === 'Enter' && first?.found && document.activeElement === document.body) go(first.id, 'play'); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, [first?.id]);
   const games = new Map(home.games.map((game) => [game.id, game]));
   return html`<div class="home"><nav class="paper" aria-label="시작">
-      <a class="btn main big" href=${link('-', 'new')}>새 프로젝트</a><a class="btn" href=${link('-', 'open')}>기존 게임 열기</a>
+      ${first && html`<a class="btn" href=${link('-', 'new')}>새 프로젝트</a>`}<a class="btn" href=${link('-', 'open')}>기존 게임 열기</a>
       <a class="btn" href=${link('-', 'ideas')}>아이디어만 먼저 해 보기</a><p class="quiet">떠오른 것을 HTML 하나로 바로 만들어 해 보고, 재미있으면 그때 프로젝트로 만들어요.</p></nav>
     <section>${first ? html`<h1>최근 프로젝트</h1><div class="projects"><${Project} item=${first} game=${games.get(first.id)} big />${rest.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} />`)}</div>`
       : html`<div class="welcome"><h1>첫 게임을 만들어 봐요</h1><p>움직여 볼 수 있는 게임에서 시작해, 하다가 이상한 곳을 찍고 말하면 AI가 고쳐요.</p><p><a class="btn main big" href=${link('-', 'new')}>새 프로젝트</a></p></div>`}</section></div>`;

@@ -17,12 +17,12 @@ function Write({ game, name }) {
   const type = (value) => { setText(value); sessionStorage.setItem(keep, value); };
   const tryIt = async () => { const made = await api('proto', { text, game: fresh ? '' : game }); type(''); go(game ?? '-', 'proto', made.id); };
   const planIt = async () => { const made = await api(inGame(game, 'talk'), { text }); type(''); go(game, 'plan', made.id); };
-  const none = !text.trim();
+  const ask = (work) => async () => { if (!text.trim()) return void box.current.focus(); await work(); };
   return html`<section class="write"><h1>${game && !fresh ? `${name}에 무엇을 더하고 싶어요?` : '어떤 게임이 떠올랐어요?'}</h1>
     <textarea ref=${box} rows="3" value=${text} aria-label="떠오른 것" placeholder=${game && !fresh ? '예: 적을 연달아 쓰러뜨리면 등불이 잠깐 커진다' : '예: 줄에 매달려 흔들리다가 손을 놓으면 날아가는 게임'} onInput=${(event) => type(event.target.value)}
       onKeyDown=${(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); box.current.form ?? document.querySelector('.write .btn.main')?.click(); } }}></textarea>
-    <div class="choices"><div><${Button} kind="main" disabled=${none} run=${tryIt}>먼저 해 보기</${Button}><small>2분쯤 뒤에 바로 해 볼 수 있어요. 재미없으면 버려요</small></div>
-      ${game && !fresh && html`<div><${Button} disabled=${none} run=${planIt}>바로 기획하기</${Button}><small>몇 가지만 묻고, 승인하면 게임에 만들어요</small></div>`}
+    <div class="choices"><div><${Button} kind="main" run=${ask(tryIt)}>먼저 해 보기</${Button}><small>2분쯤 뒤에 바로 해 볼 수 있어요. 재미없으면 버려요</small></div>
+      ${game && !fresh && html`<div><${Button} run=${ask(planIt)}>바로 기획하기</${Button}><small>몇 가지만 묻고, 승인하면 게임에 만들어요</small></div>`}
       ${game && html`<label class="fresh-game"><input type="checkbox" checked=${fresh} onChange=${(event) => setFresh(event.target.checked)} />이 게임 말고 새 게임으로</label>`}</div></section>`;
 }
 

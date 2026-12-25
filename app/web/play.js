@@ -1,7 +1,7 @@
 // 게임을 켜고, 이상한 곳을 멈춰 찍고, 한마디 적는 화면
 import { useEffect, useRef, useState } from './vendor/preact.js';
 import { Setup } from './home.js';
-import { ago, api, Button, flow, GRADES, html, inGame, Mark, Say, Stages } from './core.js';
+import { ago, api, Button, causeText, flow, GRADES, html, inGame, Mark, Say, Stages } from './core.js';
 
 const RED = '#e0382a';
 
@@ -106,12 +106,12 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover }) {
 
   return html`<div class="stage"><div class="frame"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div>
       <iframe ref=${frame} key=${`${url} ${version}`} src=${url} title="게임" allow="autoplay; gamepad; fullscreen"></iframe>
-      ${shot && html`<div class="shot-layer"><img src=${shot.image} alt="멈춘 화면" />
+      ${shot && html`<div class="shot-layer"><b class="paused">■ 멈춤. 색연필로 그리세요</b><img src=${shot.image} alt="멈춘 화면" />
         <svg ref=${canvas} viewBox=${`0 0 ${shot.w} ${shot.h}`} preserveAspectRatio="none" onPointerDown=${down} onPointerMove=${move} onPointerUp=${() => { drawing.current = false; }}>
           ${lines.map((line) => html`<path d=${path(line)} fill="none" stroke=${RED} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`)}</svg></div>`}</div>
     ${shot && html`<div class="note"><div class="slip"><h2>${lines.length === 0 ? '무엇이 이상한가요?' : '여기가 어떤가요?'}</h2><p>${lines.length === 0 ? '화면에 색연필로 동그라미를 그리면 더 정확해요. 말만 적어도 돼요.' : '한마디면 돼요. 원인은 AI가 찾아요.'}</p>
       <${Say} focus placeholder=${hint} label=${sendLabel} rows=${4} send=${submit} />
-      <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines([])}>표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>그만두고 이어 하기</button></div></div></div>`}
+      <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines(lines.slice(0, -1))}>마지막 표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>그만두고 이어 하기</button></div></div></div>`}
     <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. 이상한 곳에 동그라미를 그려 보세요. Esc를 누르면 이어서 해요</span>` : html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
 }
 
@@ -122,12 +122,12 @@ export function Slip({ game, item, task, open, replay }) {
   const title = task?.title ?? (item.status === 'ready' && proposal.kind === 'fix' ? proposal.task.title : undefined);
   return html`<li class="fix"><div class="fix-head">${item.image && html`<img src=${flow(game, item.image)} alt="" />`}<div><p class="mine">${item.text}</p>${title && title !== item.text && html`<h3>${title}</h3>`}</div></div>
     ${item.status === 'thinking' && html`<p><span class="mark run"><i>▶</i> 원인을 찾는 중</span> <span class="quiet">${item.progress}</span></p>`}
-    ${item.status === 'failed' && html`<p class="mark stuck"><i>■</i> ${item.error}${item.retryAt ? ` (${new Date(item.retryAt).toLocaleTimeString('ko', { hour: '2-digit', minute: '2-digit' })}쯤)` : ''}</p>
-      <div class="row-buttons"><${Button} small run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}><${Button} small run=${() => api(`${path}/drop`, {})}>지우기</${Button}></div>`}
+    ${item.status === 'failed' && html`<p class=${`mark ${item.retryAt ? 'wait' : 'stuck'}`}><i>${item.retryAt ? '·' : '■'}</i> ${item.error}${item.retryAt ? ` (${new Date(item.retryAt).toLocaleTimeString('ko', { hour: '2-digit', minute: '2-digit' })}쯤)` : ''}</p>
+      <div class="row-buttons"><${Button} small run=${() => api(`${path}/retry`, {})}>${item.retryAt ? '지금 다시 하기' : '다시 하기'}</${Button}><${Button} small run=${() => api(`${path}/drop`, {})}>지우기</${Button}></div>`}
     ${item.status === 'ready' && html`<p>${proposal.understood}</p>
       ${proposal.kind === 'question' ? html`<p class="mark ask"><i>?</i> ${proposal.question}</p>` : proposal.kind === 'feature' ? html`<p>고칠 것보다는 새 기능에 가까워요.</p>` : html`
         <table class="change">${proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td>${before}</td><td aria-hidden="true">→</td><td><b>${after}</b></td></tr>`)}</table>
-        <details><summary>${proposal.cause} · ${GRADES[proposal.task.grade]}${proposal.guess ? ' · 짐작한 값' : ''}</summary><p>${proposal.why}</p><p class="quiet">${GRADES[proposal.task.grade]}인 까닭: ${proposal.task.gradeReason}</p>${proposal.others.length > 0 && html`<p>보다가 찾은 다른 문제</p><ul>${proposal.others.map((line) => html`<li>${line}</li>`)}</ul>`}</details>`}
+        <details><summary>${causeText(proposal.cause)} · ${GRADES[proposal.task.grade]}${proposal.guess ? ' · 짐작한 값' : ''}</summary><p>${proposal.why}</p><p class="quiet">${GRADES[proposal.task.grade]}인 까닭: ${proposal.task.gradeReason}</p>${proposal.others.length > 0 && html`<p>보다가 찾은 다른 문제</p><ul>${proposal.others.map((line) => html`<li>${line}</li>`)}</ul>`}</details>`}
       ${more || proposal.kind === 'question' ? html`<${Say} kind="" rows=${1} focus=${more} placeholder=${proposal.kind === 'question' ? '답하기' : '다르게 고치고 싶은 점'} label="보내기" send=${(text) => api(`${path}/say`, { text }).then(() => setMore(false))} />` : ''}
       <div class="row-buttons">${proposal.kind === 'fix' && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: [item.id] })}>이대로 고치기</${Button}>`}
         ${proposal.kind === 'feature' && html`<${Button} kind="main" small run=${async () => { const { id } = await api(inGame(game, 'talk'), { text: [item.text, ...item.said].join('\n') }); await api(`${path}/drop`, {}); location.hash = `#/${encodeURIComponent(game)}/plan/${id}`; }}>기획하러 가기</${Button}>`}
@@ -148,7 +148,7 @@ export function Play({ game, state, open, replays, replay }) {
   // 열면 바로 켠다. 켜려고 한 번 더 누르지 않게.
   useEffect(() => { if (!playing.get(game)) start(); }, [game]);
   const byId = new Map(state.tasks.map((task) => [task.id, task]));
-  const groupOf = (item) => { const status = byId.get(item.task)?.status; return item.status === 'thinking' ? 'working' : item.status !== 'approved' || ['ask', 'plan', 'stuck'].includes(status) ? 'mine' : ['done', 'reverted'].includes(status) ? 'ended' : 'working'; };
+  const groupOf = (item) => { const status = byId.get(item.task)?.status; return item.status === 'thinking' || item.retryAt ? 'working' : item.status !== 'approved' || ['ask', 'plan', 'stuck'].includes(status) ? 'mine' : ['done', 'reverted'].includes(status) ? 'ended' : 'working'; };
   const list = [...state.feedback].sort((a, b) => b.at - a.at);
   const { mine = [], working = [], ended = [] } = Object.groupBy(list, groupOf);
   const ready = list.filter(({ status, proposal }) => status === 'ready' && proposal.kind === 'fix');

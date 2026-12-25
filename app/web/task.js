@@ -1,6 +1,6 @@
 // 작업 하나를 자세히 보고, 답하고, 승인하고, 되돌리는 종이
 import { useState } from './vendor/preact.js';
-import { ago, api, Button, flow, GRADES, html, inGame, Mark, Say, Sheet, Shots, Stages, useData } from './core.js';
+import { ago, api, Button, causeText, flow, GRADES, html, inGame, Mark, Say, Sheet, Shots, Stages, useData } from './core.js';
 
 /** 질문, 계획 승인, 막힘. 그 자리에서 답한다. */
 export function Needs({ game, task }) {
@@ -38,14 +38,14 @@ export function TaskSheet({ game, id, close, replay }) {
   const needs = ['ask', 'plan', 'stuck'].includes(task.status);
   return html`<${Sheet} title=${task.title} close=${close}>
     ${said && html`<blockquote class="slip told">${said.image && html`<a href=${flow(game, said.image)} onClick=${(event) => { event.preventDefault(); setBig(!big); }}><img src=${flow(game, said.image)} alt="찍은 화면" class=${big ? 'big' : ''} /></a>`}<div>${[said.text, ...said.said].map((line) => html`<p>${line}</p>`)}</div></blockquote>`}
+    ${said?.proposal && html`<section>${said.proposal.changes?.length > 0 && html`<table class="change big">${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td>${before}</td><td aria-hidden="true">→</td><td><b>${after}</b></td></tr>`)}</table>`}<p class="quiet">${causeText(said.proposal.cause)}. ${said.proposal.why}</p></section>`}
     <p><${Mark} status=${task.status} text=${task.line} />${task.activity && html`<span class="quiet"> · ${task.activity}</span>`}</p>
-    <${Stages} stages=${task.stages} />
-    ${needs && html`<section><${Needs} game=${game} task=${task} /></section>`}
-    ${said?.proposal && html`<section>${said.proposal.changes?.length > 0 && html`<table class="change big">${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td>${before}</td><td aria-hidden="true">→</td><td><b>${after}</b></td></tr>`)}</table>`}<p class="quiet">${said.proposal.cause}. ${said.proposal.why}</p></section>`}
-    ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} /></section>`}
+    ${!['done', 'reverted'].includes(task.status) && html`<${Stages} stages=${task.stages} />`}
     ${task.status === 'done' && html`<section class="row-buttons">
       ${replay && html`<${Button} kind="main" run=${() => { close(); replay(); }}>다시 해 보기</${Button}>`}
       ${asking ? html`<${Say} kind="" rows=${1} focus placeholder="되돌리는 까닭" label="이 작업만 되돌리기" send=${async (reason) => { await api(`${inGame(game, `task/${id}`)}/revert`, { reason }); setAsking(false); }} />` : html`<${Button} run=${() => setAsking(true)}>되돌리기</${Button}>`}</section>`}
+    ${needs && html`<section><${Needs} game=${game} task=${task} /></section>`}
+    ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} /></section>`}
     ${task.notes.length > 0 && html`<section><h3>바뀐 것</h3><ul>${task.notes.map((line) => html`<li>${line}</li>`)}</ul></section>`}
     <section><h3>다 됐다고 보는 기준</h3><ul class="conditions">${task.conditions.map(({ id: number, mark, text }) => html`<li><span class="no">${mark}</span>${text}<span class="sr"> ${number}</span></li>`)}</ul></section>
     ${task.answered.length > 0 && html`<section><h3>도중에 정한 것</h3><ul>${task.answered.map(({ content, answer, by }) => html`<li>${content}<br /><b>${by === 'me' ? '나' : '다른 AI'}</b>: ${answer}</li>`)}</ul></section>`}

@@ -1,6 +1,8 @@
 // 서버와 주고받기, 주소, 여러 화면이 함께 쓰는 부품
 import { html, useCallback, useEffect, useRef, useState } from './vendor/preact.js';
 
+import { useDiff, Zoomed } from './diff.js';
+
 export { html };
 const watchers = new Set();
 export const refresh = () => { for (const watch of watchers) watch(); };
@@ -80,7 +82,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
 }
 
 export const STATUS = {
-  running: ['▶', '도는 중', 'run'], queued: ['·', '기다림', 'wait'], ask: ['?', '답 필요', 'ask'], plan: ['?', '승인 필요', 'ask'], stuck: ['■', '막힘', 'stuck'], done: ['✓', '끝남', 'done'], reverted: ['↩', '되돌림', 'wait'],
+  running: ['▶', '만드는 중', 'run'], queued: ['·', '기다림', 'wait'], ask: ['?', '답 필요', 'ask'], plan: ['?', '승인 필요', 'ask'], stuck: ['■', '막힘', 'stuck'], done: ['✓', '끝남', 'done'], reverted: ['↩', '되돌림', 'wait'],
 };
 export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><i aria-hidden="true">${sign}</i> ${text ?? name}</span>`; };
 export const GRADES = Object.fromEntries([['light', '가벼움'], ['normal', '보통'], ['heavy', '무거움']].flatMap(([key, name]) => [[key, name], [name, name]]));
@@ -148,10 +150,31 @@ export function Sheet({ close, wide, title, children }) {
     <div class="sheet"><header><h2>${title}</h2><button type="button" class="btn small" onClick=${close}>닫기</button></header><div class="sheet-body">${children}</div></div></dialog>`;
 }
 
-/** 고치기 전과 뒤를 나란히 */
-export const Shots = ({ game, shots }) => shots.map(({ name, before, after }) => html`<figure class="pair" key=${name}>
-  ${before && html`<div><figcaption>고치기 전</figcaption><img src=${flow(game, before)} alt=${`${name} 고치기 전`} /></div>`}
-  <div><figcaption>${before ? '고친 뒤' : '루프가 찍은 화면'}</figcaption><img src=${flow(game, after)} alt=${`${name} 고친 뒤`} /></div></figure>`);
+/** 고치기 전과 뒤를 나란히. 한 곳만 달라졌으면 그곳을 크게 보여 주고, 달라진 것이 없으면 접어 둔다. */
+function Pair({ game, name, before, after }) {
+  const [whole, setWhole] = useState(false);
+  const found = useDiff(before && flow(game, before), flow(game, after));
+  if (!before) return html`<figure class="pair"><div><figcaption>루프가 찍은 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
+  if (found?.same && !whole) return html`<p class="quiet">멈춘 화면으로는 달라진 것이 안 보여요. 직접 해 봐야 느껴지는 수정이에요. <button type="button" class="text-button" onClick=${() => setWhole(true)}>그래도 보기</button></p>`;
+  const box = whole ? undefined : found?.box;
+  return html`<figure class="pair">${[['고치기 전', before], ['고친 뒤', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} alt=${`${name} ${title}`} /></div>`)}</figure>
+    ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '달라진 곳만 크게 보기' : '전체 화면으로 보기'}</button>`}`;
+}
+export const Shots = ({ game, shots }) => shots.map((shot) => html`<${Pair} key=${shot.name} game=${game} ...${shot} />`);
+
+/** 먼저 끝나야 하는 것부터 차례대로. 어느 화면에서나 같은 순서로 보인다. */
+export function inOrder(tasks) {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const depth = new Map();
+  const deep = (task) => {
+    if (!depth.has(task.id)) { depth.set(task.id, 0); depth.set(task.id, 1 + Math.max(-1, ...task.waits.filter((id) => byId.has(id)).map((id) => deep(byId.get(id))))); }
+    return depth.get(task.id);
+  };
+  return [...tasks].sort((a, b) => (b.status === 'done') - (a.status === 'done') || (a.doneAt ?? 0) - (b.doneAt ?? 0) || (b.status === 'running') - (a.status === 'running') || deep(a) - deep(b));
+}
+
+/** 키트가 쓰는 원인 이름을 풀어 쓴 말 */
+export const causeText = (cause = '') => ({ '모호한 명세': '규칙이 모호하게 적혀 있었어요', '구현 실수': '만들 때 실수가 있었어요', '테스트가 못 잡음': '자동 검사가 놓쳤어요', '처음에 생각하지 못함': '미리 정해 두지 않은 부분이었어요', '실제 환경 문제': '이 컴퓨터나 브라우저에서만 생기는 문제였어요' }[cause] ?? cause);
 
 export const Usage = ({ usage }) => {
   const parts = [['5시간 한도', usage?.fiveHour], ['7일 한도', usage?.week]].filter(([, value]) => value);
