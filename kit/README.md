@@ -38,6 +38,9 @@ Atelio의 엔진으로 쓰려고 복사한 뒤 바꾼 것이다. 3트랙, 승인
 | AI의 출력을 도는 동안 바로 로그에 적기 | `exec.ts`, `ai.ts` |
 | `"notify": { "type": "windows" }`. `ATELIO_TOAST`가 있으면 그 앱이, 없으면 PowerShell이 띄운다 | `notify.ts`, `toast.ps1` |
 | 사람에게 넘기는 질문에 쉬운 말로 쓴 질문과 추천을 함께 남긴다. 완료 조건의 뜻은 두고 확인하는 조작만 바꾸는 것은 AI가 정한다 | `prompts/answer.md`, `prompts/questions.md`, `store.ts` |
+| 테스트 단계가 없는 작업에서 정해진 값 때문에 기존 테스트가 어긋나면, 답이 난 뒤 그 작업 안에서 이미 있던 테스트의 기대값만 고칠 수 있다 | `loop.ts`, `store.ts`, `git.ts`, `prompts.ts`, `prompts/answer.md` |
+| "추천대로 해"라고 답하면 추천의 내용을 함께 넘긴다 | `loop.ts` |
+| 합쳐지기 전의 작업 그만두기(`cancel`) | `revert.ts`, `run.ts` |
 | `initProject`에 넣지 않을 파일, 미리 보기, `.git/info/exclude`를 쓰는 선택지 | `setup.ts` |
 | 화면에서 읽을 수 있게 `readTasks`, `timeline` 같은 함수를 내보내고 여러 문서를 한 번에 읽는다 | `tasks.ts`, `git.ts`, `report.ts`, `events.ts` |
 
