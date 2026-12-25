@@ -40,9 +40,9 @@ export function Tree({ game, state, id, open }) {
       ${map?.status === 'thinking' ? html`<p class="mark run"><i>▶</i> 게임을 읽고 있어요</p><p class="quiet">${map.progress}</p>` : html`<p>이미 만든 게임이면 코드를 읽어 기능과 지금 규칙을 정리해 줘요. 게임은 바뀌지 않아요.</p>${map?.error && html`<p class="mark stuck long"><i>■</i> ${map.error}</p>`}
       <div class="row-buttons"><${Button} kind="main" run=${() => api(inGame(game, 'map'), {})}>지금 게임을 읽어 정리하기</${Button}><a class="btn" href=${link(game, 'ideas')}>새 기능 떠올리기</a></div>`}</div></div>`;
   }
-  const chosen = id ?? data.find(({ needs, running }) => needs + running > 0)?.id ?? data[0].id;
+  const chosen = id ?? (data.find(({ needs, running }) => needs + running > 0) ?? data.find(({ waiting }) => waiting > 0))?.id ?? data[0].id;
   const groups = Map.groupBy(data, ({ category }) => category || '기타');
   return html`<div class="split tree"><nav class="paper list" aria-label="기능"><h2>${state.name}</h2>${[...groups].map(([name, own]) => html`<details open key=${name}><summary>${name} <small>${own.length}</small></summary><ul>${own.map((feature) => html`<li key=${feature.id}><a class=${feature.id === chosen ? 'on' : ''} href=${link(game, 'features', feature.id)}>${feature.name}
-      ${feature.needs > 0 ? html`<${Mark} status="ask" />` : feature.running > 0 ? html`<${Mark} status="running" text="만드는 중" />` : feature.fixes > 0 ? html`<small>고친 것 ${feature.fixes}</small>` : ''}</a></li>`)}</ul></details>`)}</nav>
+      ${feature.needs > 0 ? html`<${Mark} status="ask" />` : feature.running > 0 ? html`<${Mark} status="running" text="만드는 중" />` : feature.waiting > 0 ? html`<small>할 일 ${feature.waiting}</small>` : feature.fixes > 0 ? html`<small>고친 것 ${feature.fixes}</small>` : ''}</a></li>`)}</ul></details>`)}</nav>
     <div class="paper body"><${Feature} key=${chosen} game=${game} id=${chosen} open=${open} /></div></div>`;
 }

@@ -242,7 +242,7 @@ export function taskDetail(game: Game, id: string) {
 
 // ---- 기능 트리 ----
 
-export interface TreeFeature extends FeatureDoc { total: number; done: number; running: number; needs: number; fixes: number }
+export interface TreeFeature extends FeatureDoc { total: number; done: number; running: number; waiting: number; needs: number; fixes: number }
 
 export function tree(game: Game): TreeFeature[] {
   const views = taskViews(game);
@@ -256,7 +256,7 @@ export function tree(game: Game): TreeFeature[] {
   return docs.map((doc) => {
     const own = views.filter(({ feature }) => feature === doc.id);
     return {
-      ...doc, total: own.length, done: own.filter(({ status }) => status === 'done').length, running: own.filter(({ status }) => status === 'running' || status === 'queued').length,
+      ...doc, total: own.length, done: own.filter(({ status }) => status === 'done').length, running: own.filter(({ status }) => status === 'running').length, waiting: own.filter(({ status }) => status === 'queued').length,
       needs: own.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length, fixes: own.filter(({ cause }) => cause).length,
     };
   });

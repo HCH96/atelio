@@ -21,8 +21,25 @@ Node 24 이상과 Git이 필요하다. 키트 폴더에서 `npm install`을 한 
 | `node <키트 폴더>/loop/run.ts status` | 남은 작업, 질문, 승인할 계획, AI가 대신 답한 것을 보여 준다 |
 | `node <키트 폴더>/loop/run.ts answer F01-02 "답"` | 멈춘 작업의 질문에 답한다. 다음 실행에서 다시 시작한다 |
 | `node <키트 폴더>/loop/run.ts approve F01-02` | 루프가 세운 구현 계획을 승인한다. 고칠 점이 있으면 `answer`로 적는다 |
+| `node <키트 폴더>/loop/run.ts revert F01-02` | 합쳐진 작업 하나만 되돌린다. 뒤에 합쳐진 작업은 그대로 둔다 |
+| `node <키트 폴더>/loop/run.ts compare F01-02` | 합쳐진 작업의 고치기 전과 뒤를 같은 조작으로 찍는다 |
 | `node <키트 폴더>/loop/run.ts report` | 시간과 토큰 보고서를 `.workflow/report.html`에 만든다 |
 | `npm test`, `npm run typecheck` | 키트 자체를 검사한다 |
+
+## 원본에서 바뀐 것
+
+Atelio의 엔진으로 쓰려고 복사한 뒤 바꾼 것이다. 3트랙, 승인하는 때, 잠금과 합치기 줄은 그대로다.
+
+| 바뀐 것 | 파일 |
+| --- | --- |
+| 쓸 수 있는 모델이 모두 사용 한도에 걸리면 끝내지 않고, 풀리는 시각까지 기다렸다가 이어서 한다. 시각을 모르면 15분마다 해 본다. `.workflow/resume` 파일이 생기면 바로 해 본다 | `limit.ts`, `loop.ts`, `run.ts`, `ai.ts` |
+| 합쳐진 작업 하나만 되돌리기. 되돌림은 `Atelio-Revert`가 붙은 새 커밋이다 | `revert.ts` |
+| 고치기 전과 뒤를 같은 조작, 같은 난수로 찍기 | `compare.ts`, `screen.ts` |
+| AI의 출력을 도는 동안 바로 로그에 적기 | `exec.ts`, `ai.ts` |
+| `"notify": { "type": "windows" }`. `ATELIO_TOAST`가 있으면 그 앱이, 없으면 PowerShell이 띄운다 | `notify.ts`, `toast.ps1` |
+| 사람에게 넘기는 질문에 쉬운 말로 쓴 질문과 추천을 함께 남긴다. 완료 조건의 뜻은 두고 확인하는 조작만 바꾸는 것은 AI가 정한다 | `prompts/answer.md`, `prompts/questions.md`, `store.ts` |
+| `initProject`에 넣지 않을 파일, 미리 보기, `.git/info/exclude`를 쓰는 선택지 | `setup.ts` |
+| 화면에서 읽을 수 있게 `readTasks`, `timeline` 같은 함수를 내보내고 여러 문서를 한 번에 읽는다 | `tasks.ts`, `git.ts`, `report.ts`, `events.ts` |
 
 ## 스킬
 
