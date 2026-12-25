@@ -31,7 +31,8 @@ const commitOf = (game: Game, task: string): string => git(game.root, 'log', '-1
 
 const parts: string[] = ['# 진짜 Claude로 돌린 기록', '', '`node docs/records/collect.ts`가 게임 폴더의 기록(`.workflow/`, 깃)에서 뽑은 것이다. 손으로 고치지 않는다.', ''];
 let number = 0;
-for (const game of listGames()) {
+const games = listGames().filter(({ name }) => name !== '많이 쌓인 게임'); // 화면을 보려고 가짜 문서로 채운 것이라 작업한 기록이 아니다.
+for (const game of games) {
   const views = taskViews(game).filter(({ status }) => status === 'done' || status === 'reverted');
   if (views.length === 0) continue;
   const said = new Map(feedbacks(game).filter(({ task }) => task).map((item): [string, Feedback] => [item.task!, item]));
@@ -66,6 +67,6 @@ const made = ['# 앱 안에서만 만든 새 기능', '', '사람 대신 내가(
 for (const item of protos().filter(({ talk }) => talk)) {
   made.push(`## 프로토타입: ${item.title}`, '', ...item.said.flatMap(({ who, text, at, version }) => [`**${who === 'me' ? '나' : 'AI'}(${time(at)})**: ${line(text)}${version && who === 'ai' ? ` (${version}번째 판)` : ''}`, '']), '정해져서 기획으로 넘어간 것:', ...item.decided.map(({ what, why }) => `- ${what} (${why})`), '');
 }
-for (const game of listGames()) for (const talk of talks(game).filter(({ status }) => status === 'approved').reverse()) made.push(...talkText(game, talk));
+for (const game of games) for (const talk of talks(game).filter(({ status }) => status === 'approved').reverse()) made.push(...talkText(game, talk));
 writeFileSync(join(here, '새-기능-기록.md'), `${made.join('\n')}\n`);
 console.log('만듦: docs/records/작업-기록.md, 새-기능-기록.md');
