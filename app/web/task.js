@@ -1,6 +1,6 @@
 // 작업 하나를 자세히 보고, 답하고, 승인하고, 되돌리는 종이
 import { useState } from './vendor/preact.js';
-import { ago, api, Button, causeText, flow, GRADES, html, inGame, Left, Mark, Say, Sheet, Shots, Stages, useData, Value } from './core.js';
+import { ago, api, Button, causeText, flow, GRADES, html, Icon, inGame, Left, Mark, Say, Sheet, Shots, Stages, useData, Value } from './core.js';
 
 /** 질문, 계획 승인, 막힘. 그 자리에서 답한다. */
 export function Needs({ game, task, close = () => {} }) {
@@ -41,7 +41,7 @@ export function TaskSheet({ game, id, close, replay, tryOut, showScene, can }) {
   const needs = ['ask', 'plan', 'stuck'].includes(task.status);
   return html`<${Sheet} title=${task.title} close=${close}>
     ${said && (said.image || said.text !== task.title) && html`<blockquote class="slip told">${said.image && html`<a href=${flow(game, said.image)} onClick=${(event) => { event.preventDefault(); setBig(!big); }}><img src=${flow(game, said.image)} alt="찍은 화면" class=${big ? 'big' : ''} /></a>`}<div>${[said.text, ...said.said].map((line) => html`<p>${line}</p>`)}</div></blockquote>`}
-    ${said?.proposal && html`<section>${said.proposal.changes?.length > 0 && html`<table class="change big">${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td><${Value} text=${before} /></td><td aria-hidden="true">→</td><td><b><${Value} text=${after} /></b></td></tr>`)}</table>`}<p class="quiet">${causeText(said.proposal.cause) && `${causeText(said.proposal.cause)}. `}${said.proposal.why}</p></section>`}
+    ${said?.proposal && html`<section>${said.proposal.changes?.length > 0 && html`<table class="change big">${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td><${Value} text=${before} /></td><td aria-hidden="true"><${Icon} of="→" /></td><td><b><${Value} text=${after} /></b></td></tr>`)}</table>`}<p class="quiet">${causeText(said.proposal.cause) && `${causeText(said.proposal.cause)}. `}${said.proposal.why}</p></section>`}
     <p><${Mark} status=${task.status} text=${task.line} />${task.until && html`<${Left} until=${task.until} from=${task.from} />`}${task.activity && html`<span class="quiet"> · ${task.activity}</span>`}</p>
     ${!['done', 'reverted'].includes(task.status) && html`<${Stages} stages=${task.stages} />`}
     ${task.status === 'done' && html`<section class="row-buttons">
@@ -49,10 +49,10 @@ export function TaskSheet({ game, id, close, replay, tryOut, showScene, can }) {
       ${asking ? html`<${Say} kind="" rows=${2} focus empty placeholder="되돌리는 까닭 (안 적어도 돼요)" label="이 작업만 되돌리기" cancel=${() => setAsking(false)} send=${async (reason) => { const { overlaps } = await api(`${inGame(game, `task/${id}`)}/revert`, { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />` : overlap === undefined && !handed && html`<${Button} run=${() => setAsking(true)}>되돌리기</${Button}>`}</section>${tryOut && !asking && html`<p class="quiet">${can.scene && said?.tape ? '말했던 장면부터 나와요. ' : ''}${can.past ? '그 자리에서 고치기 전과 번갈아 해 볼 수 있어요.' : '고친 게임을 새로 켜요. 준비하느라 잠깐 걸려요.'}</p>`}${said?.proposal?.check && html`<p><b>이렇게 해 보세요.</b> ${said.proposal.check}</p>`}`}
     ${overlap !== undefined && html`<section><p>이 뒤에 고친 것이 같은 곳을 또 바꿔서, 그냥 되돌리면 그것까지 사라져요. AI가 이 작업만 골라 뺄 수 있어요. 1~5분 걸려요.</p><div class="row-buttons"><${Button} kind="main" run=${async () => { await api(`${inGame(game, `task/${id}`)}/handle`, { way: 'out', reason: overlap }); setOverlap(undefined); setHanded('이 작업만 빼는 중이에요. 다 되면 알려 줄게요'); }}>AI가 이것만 빼기</${Button}><${Button} run=${() => setOverlap(undefined)}>그대로 두기</${Button}></div></section>`}
     ${task.status === 'reverted' && !handed && html`<section class="row-buttons">${replay && html`<${Button} kind="main" run=${() => { close(); replay(); }}>새로 켜서 해 보기</${Button}>`}<${Button} run=${async () => { const { working } = await api(`${inGame(game, `task/${id}`)}/handle`, { way: 'in', reason: '' }); if (working) setHanded('다시 넣는 중이에요. 다 되면 알려 줄게요'); }}>다시 넣기</${Button}></section>`}
-    ${handed && html`<p class="mark run"><i>▶</i> ${handed}</p>`}
+    ${handed && html`<p class="mark run"><${Icon} of="▶" /> ${handed}</p>`}
     ${needs && html`<section><${Needs} game=${game} task=${task} close=${close} /></section>`}
     ${['queued', 'running'].includes(task.status) && html`<p><${Button} small run=${async () => { await api(`${inGame(game, `task/${id}`)}/cancel`, {}); close(); }}>이 작업 그만두기</${Button}></p>`}
-    ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} conditions=${task.conditions} /></section>`}
+    ${task.shots.length > 0 && html`<section class="shots"><${Shots} game=${game} shots=${task.shots} conditions=${task.conditions} /></section>`}
     ${task.answered.length > 0 && html`<section><h3>도중에 정한 것</h3><ul>${task.answered.map(({ content, answer, by }) => html`<li>${content}<br /><b>${by === 'me' ? '나' : '다른 AI'}</b>: ${answer}</li>`)}</ul></section>`}
     <details><summary>자세한 기록</summary>
       <p>${GRADES[task.grade]}: ${task.gradeReason}</p>

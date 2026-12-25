@@ -1,7 +1,7 @@
 // Atelio 앱. 자기 창과 작업 표시줄 아이콘, 트레이, 알림을 맡고, 일은 app/server의 서버가 한다.
 // 서버는 터미널 창 없이 자식으로 켜고 앱과 함께 끝낸다. 루프는 키트가 따로 떼어 켜므로 앱을 닫아도 계속 돈다.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron';
 
@@ -16,6 +16,8 @@ function findRoot() {
 }
 
 const root = findRoot();
+/** 창의 색도 화면과 같은 곳(app/web/theme.css)에서 읽는다. */
+const colorOf = (name) => (root && new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(readFileSync(join(root, 'app/web/theme.css'), 'utf8'))?.[1]) || '#000000';
 app.setAppUserModelId('Atelio.Workshop');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // 다른 창에 가려져도 계속 그린다. 멈추면 옛 장면이 찍힌다.
@@ -107,8 +109,8 @@ function open(to = '') {
     return;
   }
   window = new BrowserWindow({
-    width: 1400, height: 880, minWidth: 820, minHeight: 560, title: 'Atelio', icon: icon(), backgroundColor: '#dfe6e0', show: false,
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#f7f9f5', symbolColor: '#22302b', height: 51 },
+    width: 1400, height: 880, minWidth: 820, minHeight: 560, title: 'Atelio', icon: icon(), backgroundColor: colorOf('bg'), show: false,
+    titleBarStyle: 'hidden', titleBarOverlay: { color: colorOf('bg'), symbolColor: colorOf('text'), height: 55 },
     webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), backgroundThrottling: false, spellcheck: false },
   });
   window.once('ready-to-show', () => window.show());

@@ -1,6 +1,6 @@
 // 게임, 큰 기능, 작은 기능을 나눠 보는 화면
 import { useState } from './vendor/preact.js';
-import { ago, api, Button, causeText, flow, html, inGame, link, Mark, named, Say, Text, useData } from './core.js';
+import { ago, api, Button, causeText, flow, html, Icon, inGame, link, Mark, named, Say, Text, useData, Wait } from './core.js';
 
 /** 명세를 제목별로 나눈다. 규칙은 하나씩 눌러 고칠 수 있게 따로 꺼낸다. */
 function parts(spec = '') {
@@ -15,12 +15,12 @@ function Rule({ game, feature, rule }) {
   const [sent, setSent] = useState(false);
   const send = async (text) => { await api(inGame(game, 'feedback'), { text: `「${feature}」의 규칙 "${rule.text}"을 바꾸고 싶어. ${text}` }); setOpen(false); setSent(true); };
   return html`<li class=${open ? 'open' : ''}><button type="button" onClick=${() => setOpen(!open)} aria-expanded=${open}><span>${rule.text}</span><small>${open ? '닫기' : '바꾸기'}</small></button>
-    ${open && html`<div class="slip"><${Say} focus rows=${1} placeholder="어떻게 바꿀까요?" label="보내기" send=${send} /></div>`}${sent && html`<p class="mark run"><i>▶</i> 고칠 방법을 찾고 있어요. 다 찾으면 위에 ‘답할 것’으로 알려 줘요</p>`}</li>`;
+    ${open && html`<div class="slip"><${Say} focus rows=${1} placeholder="어떻게 바꿀까요?" label="보내기" send=${send} /></div>`}${sent && html`<p class="mark run"><${Icon} of="▶" /> 고칠 방법을 찾고 있어요. 다 찾으면 위에 ‘답할 것’으로 알려 줘요</p>`}</li>`;
 }
 
 function Feature({ game, id, open, names }) {
   const { data, error } = useData(inGame(game, `feature/${id}`));
-  if (!data) return html`<div class="empty">${error ?? '읽는 중'}</div>`;
+  if (!data) return html`<${Wait} error=${error} text='읽는 중' />`;
   if (data.missing) return html`<div class="empty">이 기능은 없어요</div>`;
   const read = parts(data.specText);
   const { others } = read;
@@ -35,11 +35,11 @@ function Feature({ game, id, open, names }) {
 
 export function Tree({ game, state, id, open }) {
   const { data, error } = useData(inGame(game, 'tree'));
-  if (!data) return html`<div class="empty">${error ?? '읽는 중'}</div>`;
+  if (!data) return html`<${Wait} error=${error} text='읽는 중' />`;
   if (data.length === 0) {
     const { map } = state;
     return html`<div class="page"><div class="paper begin"><h1>아직 적힌 기능이 없어요</h1>
-      ${map?.status === 'thinking' ? html`<p class="mark run"><i>▶</i> 게임을 읽고 있어요</p><p class="quiet">${map.progress}</p>` : html`<p>이미 만든 게임이면 코드를 읽어 기능과 지금 규칙을 정리해 줘요. 게임은 바뀌지 않아요.</p>${map?.error && html`<p class="mark stuck long"><i>■</i> ${map.error}</p>`}
+      ${map?.status === 'thinking' ? html`<p class="mark run"><${Icon} of="▶" /> 게임을 읽고 있어요</p><p class="quiet">${map.progress}</p>` : html`<p>이미 만든 게임이면 코드를 읽어 기능과 지금 규칙을 정리해 줘요. 게임은 바뀌지 않아요.</p>${map?.error && html`<p class="mark stuck long"><${Icon} of="■" /> ${map.error}</p>`}
       <div class="row-buttons"><${Button} kind="main" run=${() => api(inGame(game, 'map'), {})}>지금 게임을 읽어 정리하기</${Button}><a class="btn" href=${link(game, 'ideas')}>새 기능 떠올리기</a></div>`}</div></div>`;
   }
   const chosen = id ?? (data.find(({ needs, running }) => needs + running > 0) ?? data.find(({ waiting }) => waiting > 0))?.id ?? data[0].id;

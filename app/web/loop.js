@@ -1,6 +1,6 @@
 // 지금 무엇이 만들어지고 있는지, 다음은 무엇인지, 무엇이 게임에 들어갔는지 보는 화면
 import { useState } from './vendor/preact.js';
-import { Left, ago, api, Button, clock, flow, GRADES, html, inGame, inOrder, link, Mark, Stages } from './core.js';
+import { ago, api, Button, clock, flow, GRADES, html, Icon, inGame, inOrder, Left, link, Mark, Stages } from './core.js';
 import { useDiff, Zoomed } from './diff.js';
 import { Needs } from './task.js';
 
@@ -65,10 +65,10 @@ export function Loop({ game, state, open, replay, home }) {
   const undone = pick('reverted').sort((a, b) => b.revertedAt - a.revertedAt);
   const plainAll = allDone ? plain : plain.slice(0, 6);
   const idle = !loop.running && queued.length + running.length + needs.length === 0;
-  if (tasks.length === 0 && state.problem) return html`<div class="blank"><h1 class="mark stuck"><i>■</i> 작업 문서를 읽지 못했어요</h1><p>틀린 곳을 고쳐 커밋하면 바로 다시 읽어요. 하나라도 틀리면 루프가 시작하지 않아요.</p><p class="long">${state.problem.split('\n').slice(0, 8).join('\n')}${state.problem.split('\n').length > 8 ? `\n… 그 밖에 ${state.problem.split('\n').length - 8}곳` : ''}</p></div>`;
-  if (tasks.length === 0 && tone === 'run') return html`<div class="blank"><h1 class="mark run"><i>▶</i> ${title}</h1><p>${line}</p><p class="row-buttons"><a class="btn main" href=${link(game, 'play')}>기다리는 동안 플레이하기</a></p></div>`;
+  if (tasks.length === 0 && state.problem) return html`<div class="blank"><h1 class="mark stuck"><${Icon} of="■" /> 작업 문서를 읽지 못했어요</h1><p>틀린 곳을 고쳐 커밋하면 바로 다시 읽어요. 하나라도 틀리면 루프가 시작하지 않아요.</p><p class="long">${state.problem.split('\n').slice(0, 8).join('\n')}${state.problem.split('\n').length > 8 ? `\n… 그 밖에 ${state.problem.split('\n').length - 8}곳` : ''}</p></div>`;
+  if (tasks.length === 0 && tone === 'run') return html`<div class="blank"><h1 class="mark run"><${Icon} of="▶" /> ${title}</h1><p>${line}</p><p class="row-buttons"><a class="btn main" href=${link(game, 'play')}>기다리는 동안 플레이하기</a></p></div>`;
   if (tasks.length === 0) return html`<div class="blank"><h1>아직 만들 것이 없어요</h1><p>플레이하다가 찍은 것과, 아이디어에서 승인한 것이 여기서 만들어져요.</p><p class="row-buttons"><a class="btn main" href=${link(game, 'play')}>플레이하러 가기</a><a class="btn" href=${link(game, 'ideas')}>아이디어 적기</a></p></div>`;
-  return html`<div class="making"><header class="top"><div><h1 class=${`mark ${tone}`}><i aria-hidden="true">${sign}</i> ${title}</h1>${line && html`<p>${line}</p>`}${state.problem && html`<p class="problem long">작업 문서에 틀린 곳이 있어요. ${state.problem}</p>`}</div>
+  return html`<div class="making"><header class="top"><div><h1 class=${`mark ${tone}`}><${Icon} of=${sign} /> ${title}</h1>${line && html`<p>${line}</p>`}${state.problem && html`<p class="problem long">작업 문서에 틀린 곳이 있어요. ${state.problem}</p>`}</div>
       <div class="row-buttons">${loop.limit && html`<${Button} run=${() => api(inGame(game, 'loop/now'), {})}>지금 해 보기</${Button}>`}
         ${loop.running ? html`<${Button} disabled=${loop.stopping} run=${() => api(inGame(game, 'loop/stop'), {})}>멈추기</${Button}>` : queued.length + running.length > 0 && html`<${Button} kind="main" disabled=${loop.starting} run=${() => api(inGame(game, 'loop/start'), {})}>이어서 만들기</${Button}>`}
         ${done.length > 0 && html`<${Button} kind=${idle ? 'main big' : ''} run=${replay}>지금 게임 해 보기</${Button}><a class="quiet" href=${link(game, 'time')}>걸린 시간</a>`}</div></header>

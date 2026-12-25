@@ -1,7 +1,7 @@
 // 창이 따로 뜨는 게임이 보이는 자리. 게임 창을 앱의 이 자리에 꼭 맞춰 붙이고, 멈추면 찍은 그림으로 바꿔 놓는다.
 // 하는 일의 이름은 web/seat.js와 같다. 플레이 화면은 둘을 구별하지 않는다.
 import { useEffect, useRef, useState } from '/vendor/preact.js';
-import { api, html, inGame } from '/core.js';
+import { api, html, inGame, Icon } from '/core.js';
 
 export function Seat({ seat, game, opening, url, version, hear }) {
   const place = useRef();
@@ -107,6 +107,6 @@ export function Seat({ seat, game, opening, url, version, hear }) {
   }, []);
 
   const again = async () => { now.dead = false; setGone(''); setBusy('다시 켜는 중'); try { const { url: next } = await api(inGame(game, 'play'), {}); now.url = next; now.sat = undefined; now.lost = 0; now.hidden = true; setBusy(''); await wake(); now.hear({ atelio: 'loaded' }); } catch (error) { setBusy(''); setGone(error.message); } };
-  return html`<div class="window-seat" ref=${place} onClick=${() => seat.current.focus()}>${still && html`<img src=${still} alt="" />`}${busy && html`<p class="mark run"><i>▶</i> ${opening ?? busy}</p>`}${gone && html`<div class="lost"><p class="mark stuck long" role="alert"><i>■</i> ${gone}</p><button type="button" class="btn main" onClick=${again}>다시 켜기</button></div>`}</div>`;
+  return html`<div class="window-seat" ref=${place} onClick=${() => seat.current.focus()}>${still && html`<img src=${still} alt="" />`}${busy && html`<p class="mark run"><${Icon} of="▶" /> ${opening ?? busy}</p>`}${gone && html`<div class="lost"><p class="mark stuck long" role="alert"><${Icon} of="■" /> ${gone}</p><button type="button" class="btn main" onClick=${again}>다시 켜기</button></div>`}</div>`;
 }
 const sizeOf = async (image) => { if (!image) return { width: 1280, height: 720 }; const one = new Image(); one.src = image; await one.decode(); return one; };

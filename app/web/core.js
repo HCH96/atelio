@@ -16,6 +16,17 @@ export async function api(path, body) {
 }
 export const inGame = (game, path = '') => `game/${encodeURIComponent(game)}${path && `/${path}`}`;
 
+// 16칸 위에 그린 그림. 글자 모양은 글꼴마다 달라서 쓰지 않는다. solid는 채운 것
+const ICONS = {
+  '▶': ['', 'M4.5 2.6v10.8a.6.6 0 0 0 .9.5l8.7-5.4a.6.6 0 0 0 0-1L5.4 2.1a.6.6 0 0 0-.9.5z'], '✓': ['M2.8 8.6l3.4 3.4 7-7.6'], '?': ['M5.2 5.6a2.9 2.9 0 1 1 4.2 2.7c-.9.5-1.4 1-1.4 2', 'M8 11.9a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3z'], '■': ['', 'M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z'],
+  '·': ['M8 4.6V8l2.2 1.6M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0z'], '↩': ['M5.6 3L2.6 6l3 3M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6'], '←': ['M9.8 3.2L5 8l4.8 4.8'], '→': ['M3 8h10M9.2 4.2L13 8l-3.8 3.8'],
+  play: ['M5.2 5.2h5.6a3.6 3.6 0 0 1 3.5 4.4l-.3 1.2a1.5 1.5 0 0 1-2.6.6L10 9.8H6l-1.4 1.6a1.5 1.5 0 0 1-2.6-.6l-.3-1.2a3.6 3.6 0 0 1 3.5-4.4z'], loop: ['M2.2 4.2h11.6v2.6H2.2zM2.2 9.2h7.2v2.6H2.2z'], ideas: ['M5.8 10.6a4.2 4.2 0 1 1 4.4 0v1.2H5.8zM6.4 14h3.2'], features: ['M2.6 2.6h4.2v4.2H2.6zM9.2 2.6h4.2v4.2H9.2zM2.6 9.2h4.2v4.2H2.6zM9.2 9.2h4.2v4.2H9.2z'],
+  settings: ['M2.2 4.8h6M12 4.8h1.8M2.2 11.2H4M7.8 11.2h6M10 3a1.8 1.8 0 1 1 0 3.6A1.8 1.8 0 0 1 10 3zM5.9 9.4a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z'], plus: ['M8 3v10M3 8h10'], folder: ['M1.9 12.4V3.9h4l1.5 1.8h6.7v6.7z'],
+};
+export const Icon = ({ of }) => { const [line, solid] = ICONS[of] ?? ICONS['·']; return html`<svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${line && html`<path d=${line} />`}${solid && html`<path class="solid" d=${solid} />`}</svg>`; };
+/** 불러오는 동안. 오래 걸려도 멈춘 것처럼 보이지 않게 칸이 차례로 켜진다. */
+export const Wait = ({ error, text = '읽는 중' }) => html`<div class="empty">${error ? html`<p>${error}</p>` : html`<span class="loading" aria-hidden="true"><i></i><i></i><i></i></span><p>${text}</p>`}</div>`;
+
 const seats = new Map();
 /** 게임이 보이는 자리. 엔진마다 달라서 그 엔진의 폴더에서 받아 온다. 받기 전에는 undefined */
 export function useSeat(engine) {
@@ -96,7 +107,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
 export const STATUS = {
   running: ['▶', '만드는 중', 'run'], queued: ['·', '기다림', 'wait'], ask: ['?', '답 필요', 'ask'], plan: ['?', '승인 필요', 'ask'], stuck: ['■', '막힘', 'stuck'], done: ['✓', '끝남', 'done'], reverted: ['↩', '되돌림', 'wait'],
 };
-export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><i aria-hidden="true">${sign}</i> ${text ?? name}</span>`; };
+export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${text ?? name}</span>`; };
 export const GRADES = Object.fromEntries([['light', '가벼움'], ['normal', '보통'], ['heavy', '무거움']].flatMap(([key, name]) => [[key, name], [name, name]]));
 
 /** 타임시트의 칸. 지금 어느 단계인지 이름과 함께 보여 준다. */

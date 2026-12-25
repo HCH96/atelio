@@ -1,6 +1,6 @@
 // 대화로 기획하고, 명세와 작업을 한 번에 승인하는 화면
 import { useEffect, useRef, useState } from './vendor/preact.js';
-import { api, Button, GRADES, go, html, inGame, inOrder, link, Mark, Say, Text, useData } from './core.js';
+import { api, Button, go, GRADES, html, Icon, inGame, inOrder, link, Mark, Say, Text, useData, Wait } from './core.js';
 import { TalkTag } from './ideas.js';
 
 /** 질문마다 보기를 고르고 한 번에 보낸다. */
@@ -35,7 +35,6 @@ const about = (spec) => spec.split('\n').find((line) => line.trim() && !line.sta
 function Draft({ game, talk, tasks, say }) {
   const { draft, old, proto } = talk;
   const [edits, setEdits] = useState({});
-  const [more, setMore] = useState(false);
   const ready = talk.status === 'ready';
   // 새로 만드는 것을 제목으로 삼는다. 함께 고치는 기존 기능이 먼저 적혀 있을 때가 있다.
   const main = draft.features.find(({ id }) => !old?.[id]) ?? draft.features[0];
@@ -48,16 +47,20 @@ function Draft({ game, talk, tasks, say }) {
   const made = new Map(tasks.map((task) => [task.id, task]));
   const live = inOrder(talk.tasks?.map((id) => made.get(id)).filter(Boolean) ?? []);
   const done = live.filter(({ status }) => status === 'done').length;
-  const shown = more ? draft.decided : draft.decided.slice(0, 5);
+  // 꼭 볼 것 셋만 크게. 나머지는 접고 몇 개인지만 보인다.
+  const rest = draft.decided.slice(3);
+  const heavy = draft.tasks.filter(({ grade }) => GRADES[grade] === '무거움').length;
+  const rules = draft.features.reduce((all, { spec }) => all + (spec.match(/^- R\d+ /gm)?.length ?? 0), 0);
+  const decide = (line) => html`<${Decided} key=${line} line=${line} value=${edits[line]} change=${set(line)} />`;
   return html`<div class="draft"><section class="pitch">${proto && html`<a class="picture" href=${link(game, 'proto', proto.id)}><img src=${`/proto-file/${proto.id}/.workflow/screens/cover.png`} alt="" onError=${(event) => { event.target.parentElement.hidden = true; }} /><span>해 본 것 다시 하기</span></a>`}
       <div><h2>${main?.name}${main && ready && old[main.id] ? html` <small>고침</small>` : ''}</h2><p class="lead">${main && about(main.spec)}</p>${others.length > 0 && html`<p class="quiet">함께 고치는 것: ${others.map(({ name }) => name).join(', ')}</p>`}</div></section>
     ${live.length > 0 ? html`<section class="progress"><h2>${done === live.length ? '모두 게임에 들어갔어요' : `${live.length}개 중 ${done}개가 게임에 들어갔어요`}</h2><ol class="cells">${live.map((task) => html`<li key=${task.id} class=${task.status} title=${task.title}></li>`)}</ol><p class="row-buttons"><a class="btn main" href=${link(game, done === live.length ? 'play' : 'loop')}>${done === live.length ? '해 보러 가기' : '만드는 것 보기'}</a></p><ol class="steps">${live.map((task) => html`<li key=${task.id}><b>${task.title}</b><${Mark} status=${task.status} text=${task.status === 'queued' ? '기다림' : task.status === 'done' ? '들어감' : undefined} /></li>`)}</ol></section>`
-      : html`${draft.decided.length > 0 && html`<section><h3>이렇게 정했어요. 마음에 안 드는 것만 바꾸세요</h3><ul class="decided">${shown.map((line) => html`<${Decided} key=${line} line=${line} value=${edits[line]} change=${set(line)} />`)}</ul>${draft.decided.length > shown.length && html`<${Button} small run=${() => setMore(true)}>작은 것 ${draft.decided.length - shown.length}개 더 보기</${Button}>`}</section>`}
-        <section><h3>${draft.tasks.length === 1 ? '한 번에 만들어요' : `${draft.tasks.length}번에 나눠 만들어요`}</h3><ol class="steps">${draft.tasks.map((task) => html`<li key=${task.id}><details><summary><b>${task.title}</b><small>${GRADES[task.grade]}${task.depends.length > 0 ? ` · ${task.depends.map(numberOf).join(', ')}번 다음` : ''}</small></summary>
-          <p class="quiet">${GRADES[task.grade]}인 까닭: ${task.gradeReason}</p><p class="long">${task.scope}</p>${task.plan && html`<h4>구현 계획</h4><p class="long">${task.plan}</p>`}${task.testChanges && html`<h4>기대값이 바뀌는 테스트</h4><p class="long">${task.testChanges}</p>`}</details></li>`)}</ol>
-          ${draft.tasks.some(({ grade }) => GRADES[grade] === '무거움') && html`<p class="quiet">${talk.reviewed ? '무거운 작업의 계획은 다른 AI가 미리 검토했어요.' : '다른 AI의 검토를 받지 못했어요. 무거움 작업의 구현 계획을 한 번 읽어 봐 주세요.'}</p>`}</section>`}
-    <details class="papers"><summary>고른 이유와 규칙 전체 보기</summary>${draft.features.map(({ id, name, spec, design }) => html`<section key=${id}><h3>${name}</h3>${design && html`<${Text} source=${design} skipTitle />`}<${Text} source=${spec} skipTitle /></section>`)}
-      ${draft.leftOut.length > 0 && html`<section><h3>이번에 뺀 것</h3><div class="text"><ul>${draft.leftOut.map((line) => html`<li>${line}</li>`)}</ul></div></section>`}</details>
+      : html`${draft.decided.length > 0 && html`<section><h2>이렇게 정했어요. 마음에 안 드는 것만 바꾸세요</h2><ul class="decided">${draft.decided.slice(0, 3).map(decide)}</ul></section>`}`}
+    <section class="folds">${live.length === 0 && html`${rest.length > 0 && html`<details class="fold" open=${rest.some((line) => edits[line] !== undefined)}><summary>작게 정한 것 <span class="count">${rest.length}개</span></summary><ul class="decided">${rest.map(decide)}</ul></details>`}
+        <details class="fold"><summary>만드는 순서 <span class="count">${draft.tasks.length}개</span><small>${heavy ? `무거움 ${heavy}개${talk.reviewed ? '. 다른 AI가 계획을 검토했어요' : '. 계획을 한 번 읽어 봐 주세요'}` : ''}</small></summary><ol class="steps">${draft.tasks.map((task) => html`<li key=${task.id}><details><summary><b>${task.title}</b><small>${GRADES[task.grade]}${task.depends.length > 0 ? ` · ${task.depends.map(numberOf).join(', ')}번 다음` : ''}</small></summary>
+          <p class="quiet">${GRADES[task.grade]}인 까닭: ${task.gradeReason}</p><p class="long">${task.scope}</p>${task.plan && html`<h4>구현 계획</h4><p class="long">${task.plan}</p>`}${task.testChanges && html`<h4>기대값이 바뀌는 테스트</h4><p class="long">${task.testChanges}</p>`}</details></li>`)}</ol></details>`}
+      <details class="fold papers"><summary>규칙 전체와 고른 이유 <span class="count">${rules}개</span></summary>${draft.features.map(({ id, name, spec, design }) => html`<section key=${id}><h3>${name}</h3>${design && html`<${Text} source=${design} skipTitle />`}<${Text} source=${spec} skipTitle /></section>`)}</details>
+      ${draft.leftOut.length > 0 && html`<details class="fold"><summary>이번에 뺀 것 <span class="count">${draft.leftOut.length}개</span></summary><div class="text"><ul>${draft.leftOut.map((line) => html`<li>${line}</li>`)}</ul></div></details>`}</section>
     ${ready && html`<footer class="decision">${changes.length > 0 ? html`<${Button} kind="main" run=${send}>바꿀 것 ${changes.length}개 보내기</${Button}><span class="quiet">반영한 초안을 다시 보여 줘요</span>` : html`<${Button} kind="main" run=${approve}>승인하고 만들기 시작</${Button}><span class="quiet">작업 하나에 보통 2~6분, 모두 ${draft.tasks.length * 2}~${draft.tasks.length * 6}분쯤 걸려요. 창을 닫아도 돼요</span>`}</footer>`}</div>`;
 }
 
@@ -73,7 +76,7 @@ function Working({ game, talk }) {
   const shown = /줄째/.test(talk.progress ?? '') ? '문서를 쓰는 중' : talk.progress;
   return html`<div class="working"><h1>${['게임을 읽고 있어요', '', '초안을 쓰고 있어요', '다른 AI가 검토하고 있어요', '검토한 것을 반영하고 있어요'][at]}</h1>
     <ol class="stages">${names.map((name, index) => html`<li key=${name} class=${index < at ? 'done' : index === at ? 'now' : 'todo'}><i></i><span>${name}</span></li>`)}</ol>
-    <p><span class="mark run"><i>▶</i> ${shown}</span> <span class="quiet">${minutes > 0 ? `${minutes}분째 · ` : ''}${asked ? '보통 2~8분 걸려요' : '보통 1분 안에 물어봐요'}</span></p>
+    <p><span class="mark run"><${Icon} of="▶" /> ${shown}</span> <span class="quiet">${minutes > 0 ? `${minutes}분째 · ` : ''}${asked ? '보통 2~8분 걸려요' : '보통 1분 안에 물어봐요'}</span></p>
     <p class="row-buttons"><a class="btn main" href=${link(game, 'play')}>기다리는 동안 플레이하기</a><span class="quiet">다 되면 위의 ‘답할 것’과 윈도우 알림으로 알려 줘요</span></p></div>`;
 }
 
@@ -82,7 +85,7 @@ export function Plan({ game, state, id }) {
   const end = useRef();
   const lines = talk?.said.length;
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [lines, talk?.status]);
-  if (!talk) return html`<div class="empty">${error ?? '읽는 중'}</div>`;
+  if (!talk) return html`<${Wait} error=${error} text='읽는 중' />`;
   const path = inGame(game, `talk/${id}`);
   const say = (text) => api(`${path}/say`, { text });
   const last = talk.said.at(-1);
@@ -90,13 +93,13 @@ export function Plan({ game, state, id }) {
   // 왼쪽에 크게 나온 말은 오른쪽에 다시 적지 않는다.
   const story = talk.status === 'asking' ? talk.said.slice(0, -1) : talk.said;
   return html`<div class=${`plan-page ${talk.status}`}><article>
-      <header><a href=${link(game, 'ideas')}>← 아이디어</a><${TalkTag} status=${talk.status} /></header>
+      <header><a href=${link(game, 'ideas')}><${Icon} of="←" /> 아이디어</a><${TalkTag} status=${talk.status} /></header>
       ${talk.status === 'thinking' && html`<${Working} game=${game} talk=${talk} />`}
-      ${talk.status === 'failed' && html`<div class="working"><h1>기획하다가 멈췄어요</h1><p class="mark stuck long"><i>■</i> ${talk.error}</p><${Button} kind="main" run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}></div>`}
+      ${talk.status === 'failed' && html`<div class="working"><h1>기획하다가 멈췄어요</h1><p class="mark stuck long"><${Icon} of="■" /> ${talk.error}</p><${Button} kind="main" run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}></div>`}
       ${talk.status === 'asking' && html`<h1>${asks.length > 0 ? `${asks.length}가지만 정해 주세요` : '더 알려 주세요'}</h1><p class="long">${last.text}</p>`}
       ${asks.length > 0 && html`<${Questions} key=${lines} questions=${asks} send=${say} />`}
       ${talk.draft && ['ready', 'approved'].includes(talk.status) && html`<${Draft} key=${lines} game=${game} talk=${talk} tasks=${state.tasks} say=${say} />`}
-      ${talk.status === 'approved' && html`<details class="papers"><summary>나눈 이야기 보기</summary><div class="said">${talk.said.map((line, index) => (line.who === 'me' ? html`<blockquote class="slip long" key=${index}>${line.text}</blockquote>` : html`<div class="ai" key=${index}><p class="long">${line.text}</p></div>`))}</div></details>`}</article>
+      ${talk.status === 'approved' && html`<details class="fold papers"><summary>나눈 이야기 <span class="count">${talk.said.length}개</span></summary><div class="said">${talk.said.map((line, index) => (line.who === 'me' ? html`<blockquote class="slip long" key=${index}>${line.text}</blockquote>` : html`<div class="ai" key=${index}><p class="long">${line.text}</p></div>`))}</div></details>`}</article>
     ${talk.status !== 'approved' && html`<aside class="paper"><header><h2>나눈 이야기</h2></header><div class="said pad">${story.map((line, index) => (line.who === 'me' ? html`<blockquote class="slip long" key=${index}>${line.text}</blockquote>` : html`<div class="ai" key=${index}><p class="long">${line.text}</p>${line.questions.length > 0 && html`<p class="quiet">질문 ${line.questions.length}개를 물었어요</p>`}</div>`))}<div ref=${end}></div></div>
       ${['asking', 'ready'].includes(talk.status) && html`<footer><${Say} kind="" rows=${2} placeholder=${talk.status === 'ready' ? '더 바꾸고 싶은 점' : '다른 하고 싶은 말'} label="보내기" send=${say} keep=${`talk ${id}`} /></footer>`}
       ${html`<p class="pad"><${Button} small run=${async () => { await api(`${path}/drop`, {}); go(game, 'ideas'); }}>이 기획 그만두기</${Button}></p>`}</aside>`}</div>`;

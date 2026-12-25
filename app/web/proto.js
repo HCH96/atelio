@@ -1,6 +1,6 @@
 // HTML 하나로 만든 아이디어를 해 보고, 고치고, 진짜로 만드는 화면
 import { useEffect, useState } from './vendor/preact.js';
-import { api, Button, go, html, link, Say, useData, useSeat } from './core.js';
+import { api, Button, go, html, Icon, link, Say, useData, useSeat } from './core.js';
 import { Engines } from './home.js';
 import { ProtoTag as Tag } from './ideas.js';
 import { Stage } from './play.js';
@@ -20,11 +20,11 @@ function One({ item, games }) {
   const can = item.status === 'ready';
   return html`<div class="play"><section class="desk">${url && Seat && item.version > 0 ? html`<${Stage} seats=${Seat} url=${url} version=${again} hint="예: 더 빨리 떨어졌으면 좋겠어" sendLabel="고치기" send=${(body) => api(`${path}/say`, body)} note=${html`<${Button} run=${() => setAgain(again + 1)}>처음부터 다시</${Button}><span class="quiet">${item.how}</span>`} />`
       : html`<div class="stage"><div class="frame off"><div class="start">${item.status === 'failed' ? html`<p>${item.error}</p><${Button} kind="main" run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}>` : item.version > 0 ? html`<p>여는 중</p>` : html`<h1>만들고 있어요</h1><p>${item.progress ?? ''}</p><p>보통 1~3분 걸려요</p>`}</div></div></div>`}</section>
-    <aside class="paper"><p class="back"><a href=${link(item.game || '-', 'ideas')}>← 아이디어</a></p><header><h2>${item.title}</h2><${Tag} status=${item.status} /></header>
+    <aside class="paper"><p class="back"><a href=${link(item.game || '-', 'ideas')}><${Icon} of="←" /> 아이디어</a></p><header><h2>${item.title}</h2><${Tag} status=${item.status} /></header>
       ${can && html`<div class="decide">${naming ? html`<${Real} picked=${picked} pick=${setPicked} title=${item.title} make=${real} cancel=${() => setNaming(false)} />` : html`<div class="row-buttons"><${Button} kind="main" run=${() => (item.game ? real('') : setNaming(true))}>진짜로 만들기</${Button}><${Button} run=${async () => { await api(`${path}/drop`, {}); history.back(); }}>버리기</${Button}></div>`}<p class="quiet">${item.game ? `${games.find(({ id }) => id === item.game)?.name ?? item.game}에 넣을 기획으로 넘어가요` : '새 게임을 만들고 기획으로 넘어가요'}</p></div>`}
       ${item.talk && html`<div class="decide"><a class="btn main" href=${link(item.talk.game, 'plan', item.talk.id)}>이어진 기획 보기</a></div>`}
       <div class="said pad">${item.said.map((line, index) => (line.who === 'me' ? html`<blockquote class="slip long" key=${index}>${line.text}${line.image && html`<img src=${`/proto-file/${item.id}/${line.image}`} alt="찍은 화면" />`}</blockquote>` : html`<div class="ai" key=${index}><p>${line.text}</p>${item.version > 1 && html`<button type="button" class=${`btn small ${line.version === shown ? 'on' : ''}`} onClick=${() => setVersion(line.version)}>${line.version}번째 판 해 보기</button>`}</div>`))}
-        ${item.status === 'thinking' && html`<p class="mark run"><i>▶</i> ${item.progress}</p>`}${item.status === 'failed' && item.version > 0 && html`<p class="mark stuck"><i>■</i> ${item.error}</p><${Button} run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}>`}</div>
+        ${item.status === 'thinking' && html`<p class="mark run"><${Icon} of="▶" /> ${item.progress}</p>`}${item.status === 'failed' && item.version > 0 && html`<p class="mark stuck"><${Icon} of="■" /> ${item.error}</p><${Button} run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}>`}</div>
       ${shown !== item.version && can && html`<div class="pad"><${Button} run=${() => api(`${path}/restore`, { version: shown })}>${shown}번째 판부터 다시 고치기</${Button}></div>`}
       ${can && html`<div class="pad"><${Say} kind="" rows=${2} placeholder="바꾸고 싶은 점" label="고치기" send=${(text) => api(`${path}/say`, { text })} keep=${path} /></div>`}
       ${item.decided.length > 0 && html`<details class="pad"><summary>지금까지 정해진 것 ${item.decided.length}개</summary><ul>${item.decided.map(({ what, why }) => html`<li><b>${what}</b><br /><span class="quiet">${why}</span></li>`)}</ul></details>`}</aside></div>`;
