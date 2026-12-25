@@ -85,14 +85,14 @@ function putBack(root: string): void {
   rmSync(kept, { recursive: true, force: true });
 }
 
-/** 워크트리에서 처음 켤 때 본 폴더가 읽어 둔 에셋을 가져온다. 없거나 쓰고 있으면 유니티가 처음부터 읽는다. */
+/** 워크트리에서 처음 켤 때 본 폴더가 읽어 둔 에셋을 가져온다. Bee는 빌드 도구의 기록이라 두고 온다. 가져오면 꺼진 도구를 30초씩 기다린다. 없거나 쓰고 있으면 유니티가 처음부터 읽는다. */
 async function borrowLibrary(root: string, say?: (text: string) => void): Promise<void> {
   if (existsSync(join(root, 'Library'))) return;
   const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).stdout?.trim();
   const from = common ? join(dirname(common), 'Library') : '';
   if (!from || !existsSync(from) || dirname(from) === root) return;
   say?.('이미 읽어 둔 에셋을 가져오는 중');
-  try { await cp(from, join(root, 'Library'), { recursive: true }); } catch { rmSync(join(root, 'Library'), { recursive: true, force: true }); }
+  try { await cp(from, join(root, 'Library'), { recursive: true, preserveTimestamps: true, filter: (path) => !/\.pid$|-lock$|[\\/]Library[\\/]Bee$|ilpp-configuration/.test(path) }); } catch { rmSync(join(root, 'Library'), { recursive: true, force: true }); }
 }
 
 const TOOK = '.workflow/unity/took.json';

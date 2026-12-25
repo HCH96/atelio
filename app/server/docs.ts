@@ -32,7 +32,7 @@ export interface FeatureDoc {
   design: string[];
 }
 
-const mdFiles = (root: string, folder: string): string[] => (existsSync(join(root, folder))
+export const mdFiles = (root: string, folder: string): string[] => (existsSync(join(root, folder))
   ? readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.md')).map((file) => `${folder}/${file.replaceAll('\\', '/')}`) : []);
 
 /** 명세와 기획 문서에서 기능 목록을 만든다. 기능 번호는 파일 이름 맨 앞에 있다. */
@@ -76,7 +76,7 @@ export const cleanCategory = (text: string): string => text.split('/').map((part
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 const bullet = (text: string): string => `- ${oneLine(text).replace(/^[-•]\s*/, '')}`;
 
-export function taskText(task: TaskDraft, specs: string[]): string {
+export function taskText(task: TaskDraft, specs: string[], fixed: { file: string; from: string; to: string }[] = []): string {
   const hasTest = task.conditions.some(({ mark }) => mark === '테스트');
   return `---
 id: ${task.id}
@@ -94,7 +94,7 @@ ${task.scope.map(bullet).join('\n')}
 
 ## 완료 조건
 ${task.conditions.map(({ mark, text }, index) => `- C${index + 1} [${mark}] ${oneLine(text).replace(/^-?\s*C\d+\s*/, '').replace(/^\[.+?\]\s*/, '')}`).join('\n')}
-${task.grade === '무거움' && task.plan.trim() ? `\n## 구현 계획\n${task.plan.trim()}\n` : ''}${hasTest && task.testChanges.length > 0 ? `\n## 바뀌는 기존 테스트\n${task.testChanges.map(bullet).join('\n')}\n` : ''}`;
+${task.grade === '무거움' && task.plan.trim() ? `\n## 구현 계획\n${task.plan.trim()}\n` : ''}${hasTest && task.testChanges.length > 0 ? `\n## 바뀌는 기존 테스트\n${task.testChanges.map(bullet).join('\n')}\n` : ''}${fixed.length > 0 ? `\n## 정해진 값\n${fixed.map(({ file, from, to }) => `- \`${file}\`: \`${from}\` → \`${to}\``).join('\n')}\n` : ''}`;
 }
 
 let checks = 0;

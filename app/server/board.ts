@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { ask } from './claude.ts';
 import { gameBrief, listOf, object, textType } from './docs.ts';
 import { Problem, readJson, readText, writeJson } from './files.ts';
-import { addFeedback, explain, feedbacks, recordTalk } from './fix.ts';
+import { addExact, explain, feedbacks, recordTalk } from './fix.ts';
 import { engineOf, type Game } from './games.ts';
 import { taskViews } from './view.ts';
 import { settings } from './settings.ts';
@@ -78,7 +78,7 @@ export function openBoard(game: Game, held: Held[] = []): { numbers: Number_[]; 
 }
 
 /** 바꾼 것만 수정 작업 하나로 넣는다. 값은 사람이 정했으므로 준비되는 대로 승인한다. */
-export function settleBoard(game: Game, held: Held[]): void {
+export async function settleBoard(game: Game, held: Held[]): Promise<void> {
   const { numbers = [] } = board(game);
   // 연 뒤에 게임이 바뀌었을 수 있으니 순서가 아니라 코드 조각으로 짝짓는다.
   const moved = held.filter(({ now, value }) => value !== now).map((one) => {
@@ -88,7 +88,5 @@ export function settleBoard(game: Game, held: Held[]): void {
   });
   if (moved.length === 0) throw new Problem('바꾼 숫자가 없어요');
   setTuning(game, held.map(({ value }) => value));
-  addFeedback(game, moved.map(({ name, unit, now, value }) => `${name} ${now} → ${value}${unit}`).join(', '), undefined, undefined, {
-    exact: `사람이 숫자 판에서 게임을 하면서 값을 직접 맞췄다. 이 값이 답이다. 되묻거나 다른 값으로 바꾸지 않는다. 종류는 fix, guess는 false, knobs는 빈 목록이다. 모두 작업 하나에 담고, 이 숫자가 적힌 명세도 새 값으로 고친다.\n\n${moved.map(({ name, file, code, now, value }) => `- ${name}: ${file} 의 \`${code}\` 에서 ${now} → ${value}`).join('\n')}`,
-  });
+  await addExact(game, moved, moved.map(({ name, unit, now, value }) => `${name} ${now} → ${value}${unit}`).join(', '), `사람이 숫자 판에서 게임을 하면서 값을 직접 맞췄다. 이 값이 답이다. 되묻거나 다른 값으로 바꾸지 않는다. 종류는 fix, guess는 false, knobs는 빈 목록이다. 모두 작업 하나에 담고, 이 숫자가 적힌 명세도 새 값으로 고친다.\n\n${moved.map(({ name, file, code, now, value }) => `- ${name}: ${file} 의 \`${code}\` 에서 ${now} → ${value}`).join('\n')}`);
 }

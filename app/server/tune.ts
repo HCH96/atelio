@@ -24,6 +24,14 @@ export const numberAt = (code: string, value: number): RegExpExecArray | undefin
   const found = [...code.matchAll(NUMBER)].filter(([text]) => Number(text) === value);
   return found.length === 1 ? found[0] : undefined;
 };
+/** 코드 조각의 숫자만 새 값으로. `1.4f`의 소수점은 지킨다. C++에서 `2f`는 틀린 글자다. */
+export function changed(code: string, now: number, value: number): string | undefined {
+  const found = numberAt(code, now);
+  if (!found) return undefined;
+  const end = found.index + found[0].length;
+  const text = String(value);
+  return `${code.slice(0, found.index)}${found[0].includes('.') && !text.includes('.') ? `${text}.0` : text}${code.slice(end)}`;
+}
 /** 딱 한 번 나오고, 양 끝의 숫자가 더 긴 숫자의 일부가 아니다. */
 export const once = (text: string, part: string): boolean => {
   const around = part === '' ? [] : text.split(part);

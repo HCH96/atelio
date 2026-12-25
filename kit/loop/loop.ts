@@ -3,7 +3,7 @@
 //   보통:   (테스트 작성 → 테스트 검사 →) 구현 → 자동 검사 → 리뷰 → 합치기. 테스트 단계는 [테스트], [유지] 조건이 있을 때만
 //   무거움: (계획 → 사람의 승인 →) 테스트 작성 → 테스트 검사 → 구현 → 자동 검사 → 리뷰 → 합치기. 작업 문서에 승인받은 계획이 있으면 계획 단계를 건너뛴다
 // 슬롯 수만큼 동시에 돌고, 리뷰까지 끝난 작업은 슬롯을 비우고 합치기 줄에 선다. 합치기는 한 번에 하나만 한다.
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { AiRequest, AiResult, CallAi } from './ai.ts';
 import type { Config, ModelChoice, Role } from './config.ts';
@@ -15,11 +15,11 @@ import { matchesAny, sharedFiles } from './paths.ts';
 import {
   ANSWER_SCHEMA, answerPrompt, CHECK_TESTS_SCHEMA, checkTestsPrompt, HANDED, IMPLEMENT_SCHEMA, implementPrompt, isAnswers, isImplementation, isPlan,
   isReview, isTestReview, isTestsAnswer, PLAN_SCHEMA, planPrompt, planText,
-  REVIEW_SCHEMA, reviewConditions, reviewFailures, reviewPrompt, TESTS_SCHEMA, testsPrompt, type Document, type NewQuestion,
+  REVIEW_SCHEMA, reviewConditions, reviewFailures, reviewPrompt, TESTS_SCHEMA, testsPrompt, type Document, type Implementation, type NewQuestion,
 } from './prompts.ts';
 import { driverOf } from '../../engines/index.ts';
-import { screenCommand, SHOTS_FOLDER, startScreen } from './screen.ts';
-import { acquireLock, STOP_FILE, Store, storeStamp, type Phase, type Question, type TaskRecord } from './store.ts';
+import { capture, screenCommand, SHOTS_FOLDER, startScreen } from './screen.ts';
+import { acquireLock, STOP_FILE, Store, storeStamp, type CodePlace, type Phase, type Question, type TaskRecord } from './store.ts';
 import { conditionIds, conditionsWith, GRADE_NAMES, label, readTasks, screenConditions, TaskError, taskHash, testConditions, type Task } from './tasks.ts';
 
 export interface LoopTools {
@@ -593,12 +593,18 @@ class Loop {
     rmSync(shots, { recursive: true, force: true });
     const screen = needsScreen ? await this.openScreen(job) : undefined;
     const commands = this.config.commands.checks.map(({ run }) => run);
-    const { data, choice, session } = await this.ask(job, 'implement', 'implement', {
-      prompt: implementPrompt(task, job.specs, record, this.config, job.codeKept, needsScreen ? await driverOf(this.config.engine) : undefined), schema: IMPLEMENT_SCHEMA, valid: isImplementation,
-      access: 'write', attempt: record.totalAttempts + 1, commands: needsScreen ? [...commands, `${screenCommand} *`] : commands,
-      after: () => { moved = worktree.restorePosition(head) || moved; },
-      interrupted: () => worktree.discard(),
-    }).finally(() => screen?.stop());
+    const work = async (): Promise<{ data: Implementation; made?: { provider: string; model: string; session: string } }> => {
+      const fixed = await this.applyFixed(job, screen !== undefined);
+      if (fixed) return { data: fixed };
+      const { data, choice, session } = await this.ask(job, 'implement', 'implement', {
+        prompt: implementPrompt(task, job.specs, record, this.config, job.codeKept, needsScreen ? await driverOf(this.config.engine) : undefined), schema: IMPLEMENT_SCHEMA, valid: isImplementation,
+        access: 'write', attempt: record.totalAttempts + 1, commands: needsScreen ? [...commands, `${screenCommand} *`] : commands,
+        after: () => { moved = worktree.restorePosition(head) || moved; },
+        interrupted: () => worktree.discard(),
+      });
+      return { data, made: { provider: choice.provider, model: choice.model, session: session ?? '' } };
+    };
+    const { data, made } = await work().finally(() => screen?.stop());
 
     const { editable, tests, heavy, protected: locked } = this.config.paths;
     const forbidden = worktree.changedFiles().filter((file) => !matchesAny(file, editable) || matchesAny(file, [...locked, ...tests]))
@@ -610,7 +616,7 @@ class Loop {
     }
     record.places = data.places;
     record.decisions.push(...data.decisions);
-    record.implementer = { provider: choice.provider, model: choice.model, session: session ?? '' };
+    if (made) record.implementer = made;
 
     (await driverOf(this.config.engine)).settle?.(worktree.path);
     record.changed = [...new Set([...worktree.taskFiles(), ...worktree.changedFiles()])];
@@ -618,7 +624,7 @@ class Loop {
     if (risky.length > 0 && !isHeavy(task, record)) return this.raise(job, risky);
     worktree.saveProgress(`${task.id} 시도 ${record.totalAttempts}`);
     job.codeKept = this.codeFiles(worktree, record).length > 0;
-    if (data.questions.length > 0) return this.answer(job, 'implement', data.questions, session);
+    if (data.questions.length > 0) return this.answer(job, 'implement', data.questions, made?.session || undefined);
 
     const asked = conditionIds(screenConditions(task));
     const seen = data.screens.filter(({ condition, file }) => asked.includes(condition) && file.endsWith('.png') && existsSync(join(shots, basename(file))));
@@ -635,6 +641,34 @@ class Loop {
     record.phase = 'verify';
     this.store.save(record);
     return 'next';
+  }
+
+  /**
+   * 사람이 값까지 정한 작업은 적힌 대로 바꾼다. 검사와 합치기는 다른 작업과 같다.
+   * 지금 코드와 맞지 않거나 검사에서 떨어지면 다음 시도부터 AI가 맡는다.
+   */
+  private async applyFixed({ task, record, worktree, codeKept }: Job, canShoot: boolean): Promise<Implementation | undefined> {
+    if (task.fixed.length === 0 || record.totalAttempts > 0 || codeKept) return undefined;
+    const texts = new Map<string, string>();
+    const places: CodePlace[] = [];
+    for (const { file, from, to } of task.fixed) {
+      const path = join(worktree.path, file);
+      const text = texts.get(file) ?? (existsSync(path) ? readFileSync(path, 'utf8') : '');
+      const at = text.indexOf(from);
+      if (at < 0 || text.indexOf(from, at + 1) >= 0) return undefined;
+      texts.set(file, text.slice(0, at) + to + text.slice(at + from.length));
+      places.push({ condition: 'C1', file, line: text.slice(0, at).split('\n').length });
+    }
+    this.state(task, 'running', 'implement');
+    for (const [file, text] of texts) writeFileSync(join(worktree.path, file), text);
+    const screens: Implementation['screens'] = [];
+    for (const line of screenConditions(task).split('\n').filter(Boolean)) {
+      const condition = conditionIds(line)[0];
+      if (!condition || !canShoot) continue;
+      const actions = [...line.matchAll(/`(\w+:[^`]+)`/g)].map(([, action]) => action);
+      try { screens.push({ condition, file: (await capture(worktree.path, condition, actions.length > 0 ? actions : ['wait:500'])).file, seen: '정해진 값으로 바꾼 뒤의 화면' }); } catch (error) { this.tools.log(`${task.id} ${oneLine((error as Error).message, 200)}`); }
+    }
+    return { places, screens, decisions: [], questions: [] };
   }
 
   /** 조건이 모두 테스트로 확인되고 새 동작도 이미 되던 것뿐이면 고칠 코드가 없다. */

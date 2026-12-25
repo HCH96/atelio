@@ -3,14 +3,16 @@ import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { eventWriter, type Step } from '../../kit/loop/events.ts';
+import { matchesAny } from '../../kit/loop/paths.ts';
 import { mergeCommit, revertTask } from '../../kit/loop/revert.ts';
+import type { FixedValue } from '../../kit/loop/tasks.ts';
 import { ask, type Reply, type Usage } from './claude.ts';
-import { CAUSE_RULES, checkDraft, cleanCategory, features, fileName, gameBrief, listOf, nextFeature, nextTask, object, SPEC_RULES, splitSpecs, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
+import { CAUSE_RULES, checkDraft, cleanCategory, features, fileName, gameBrief, listOf, mdFiles, nextFeature, nextTask, object, SPEC_RULES, splitSpecs, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
 import { commitFiles, Problem, readJson, readText, writeJson, writeText } from './files.ts';
 import { configOf, engineOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
 import { settings } from './settings.ts';
-import { clamp, setTuning, settled, startTuning, stopTuning, usable, type Knob } from './tune.ts';
+import { changed, clamp, setTuning, settled, startTuning, stopTuning, usable, type Knob } from './tune.ts';
 import { hasReadyWork, helpers } from './view.ts';
 
 export interface Proposal {
@@ -49,6 +51,8 @@ export interface Feedback {
   target?: string;
   /** 숫자 판에서 맞춘 값. 그대로 따른다. */
   exact?: string;
+  /** 숫자 판에서 맞춘 값을 코드에 넣는 방법. 루프가 AI 없이 그대로 바꾼다. */
+  fixed?: FixedValue[];
   /** 사람을 기다린 시간. 걸린 시간에서 AI가 일한 것과 나눠 적는다. */
   waited?: { from: number; to: number; reason: string }[];
   /** 멈추기 전 4초를 차례로 늘어놓은 그림 */
@@ -156,7 +160,7 @@ function documents(game: Game, item: Feedback): { id: string; files: Record<stri
     if (file) { files[file] = `${text}\n`; specs.add(file); }
   }
   const number = nextTask(game, id);
-  files[`${docs.tasks}/${at}${fileName(number, task.title)}`] = taskText({ ...task, id: number, depends: [], cause }, [...specs]);
+  files[`${docs.tasks}/${at}${fileName(number, task.title)}`] = taskText({ ...task, id: number, depends: [], cause }, [...specs], item.fixed?.every(({ file }) => task.files.includes(file)) ? item.fixed : []);
   return { id: number, files };
 }
 
@@ -215,18 +219,62 @@ const run = (game: Game, id: string, message: string): void => {
   });
 };
 
-export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context'], more: { ago?: number; film?: Buffer; tape?: unknown; exact?: string } = {}): Feedback {
+export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context'], more: { ago?: number; film?: Buffer; tape?: unknown; exact?: string; fixed?: FixedValue[] } = {}): Feedback {
   if (!text.trim()) throw new Problem('무엇이 이상한지 한마디 적어 주세요');
   const id = `n${Date.now().toString(36)}`;
   if (image) writeText(join(folder(game), `${id}.png`), image);
   if (more.film) writeText(join(folder(game), `${id}-film.jpg`), more.film);
   if (more.tape) writeText(join(folder(game), `${id}-tape.json`), JSON.stringify(more.tape));
   const item: Feedback = {
-    id, at: Date.now(), text: text.trim(), ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [], ...(more.exact ? { auto: true, exact: more.exact } : {}),
+    id, at: Date.now(), text: text.trim(), ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [], ...(more.exact ? { auto: true, exact: more.exact } : {}), ...(more.fixed ? { fixed: more.fixed } : {}),
   };
   save(game, item);
   run(game, id, prompt(game, item));
   return item;
+}
+
+interface Exact { name: string; unit: string; file: string; code: string; now: number; value: number }
+/** 그 숫자를 마지막으로 다룬 기능. 알 수 없으면 undefined */
+function ownerOf(game: Game, files: string[]): string | undefined {
+  const known = features(game);
+  const { docs } = configOf(game);
+  for (const { id } of known.toReversed()) {
+    const texts = mdFiles(game.root, docs.tasks).filter((file) => file.includes(`/${id}-`)).map((file) => readText(join(game.root, file)) ?? '');
+    if (texts.some((text) => files.every((file) => /^files:(.*)$/m.exec(text)?.[1].includes(file)))) return id;
+  }
+  return known.length === 1 ? known[0].id : undefined;
+}
+/** 값까지 사람이 정했고 문서에 그 숫자가 없으면 AI에게 물을 것이 없다. 물어야 하면 undefined */
+function exactProposal(game: Game, moved: Exact[]): Proposal | undefined {
+  const { editable, protected: locked, tests, heavy } = configOf(game).paths;
+  const files = [...new Set(moved.map(({ file }) => file.replaceAll('\\', '/')))];
+  if (files.some((file) => !matchesAny(file, editable) || matchesAny(file, [...locked, ...tests, ...heavy]))) return undefined;
+  const feature = ownerOf(game, files);
+  if (!feature) return undefined;
+  const written = features(game).map(({ spec }) => (spec ? readText(join(game.root, spec)) ?? '' : '')).join('\n');
+  const mentioned = moved.some(({ now }) => [now, now * 1000, now / 1000].some((number) => new RegExp(`(?<![\\d.])${String(Number(number.toPrecision(12))).replaceAll('.', '\\.')}(?![\\d]|\\.\\d)`).test(written)));
+  if (mentioned) return undefined; // 명세의 숫자도 함께 고쳐야 한다.
+  const first = moved[0];
+  const title = moved.length === 1 ? `${first.name} ${first.now} → ${first.value}${first.unit}` : `${first.name} 등 숫자 ${moved.length}개를 맞춘 값으로`;
+  return {
+    kind: 'fix', understood: '게임을 하면서 직접 맞춘 값이에요.', cause: '처음에 생각하지 못함', why: '값을 직접 골랐으므로 원인을 찾지 않고 그대로 넣어요.', guess: false,
+    changes: moved.map(({ name, unit, now, value }) => ({ what: name, before: `${now}${unit}`, after: `${value}${unit}` })), feature, featureName: '', category: '', spec: '', others: [], question: '', knobs: [],
+    task: {
+      title, grade: '가벼움', gradeReason: '사람이 게임을 하면서 값을 직접 정했다', files, plan: '', testChanges: [],
+      scope: [...moved.map(({ name, file, code, now, value }) => `${file}의 \`${code}\`에서 ${name} 값을 ${now}에서 ${value}로 바꾼다`), '사람이 맞춘 값이므로 다른 값으로 바꾸지 않고, 다른 숫자와 동작은 그대로 둔다'],
+      conditions: [{ mark: '코드', text: `${moved.map(({ name, value }) => `${name} 값이 ${value}`).join(', ')}이고 다른 값은 그대로다` }],
+    },
+  };
+}
+/** 숫자 판에서 맞춘 값을 넣는다. */
+export async function addExact(game: Game, moved: Exact[], text: string, exact: string): Promise<void> {
+  const swaps = moved.map(({ file, code, now, value }) => ({ file: file.replaceAll('\\', '/'), from: code, to: changed(code, now, value) ?? '' }));
+  const fixed = swaps.every(({ from, to }) => to !== '' && !/[`\n→]/.test(from)) ? swaps : undefined;
+  const proposal = fixed && exactProposal(game, moved);
+  if (!proposal) return void addFeedback(game, text, undefined, undefined, { exact, fixed });
+  const id = `n${Date.now().toString(36)}`;
+  save(game, { id, at: Date.now(), text, status: 'ready', said: [], usage: [], exact, fixed, proposal, readyAt: Date.now() });
+  await approveFeedback(game, [id]);
 }
 
 export function retryFeedback(game: Game, id: string): void {

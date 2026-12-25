@@ -7,6 +7,8 @@ import type { FixCause, Grade } from './events.ts';
 import type { Git } from './git.ts';
 import { pathProblem } from './paths.ts';
 
+export interface FixedValue { file: string; from: string; to: string }
+
 export interface Task {
   /** F01-02 */
   id: string;
@@ -27,6 +29,8 @@ export interface Task {
   plan: string;
   /** 이 작업에서 기대값이 바뀌는 기존 테스트. 없으면 빈 글자 */
   testChanges: string;
+  /** 사람이 값까지 정한 것. 적힌 대로 바꾸기만 하면 되므로 구현 AI를 부르지 않는다. */
+  fixed: FixedValue[];
   /** 작업 문서가 있는 폴더. docs/tasks/ 바로 아래면 빈 글자 */
   category: string;
   /** 수정 작업이면 고치게 된 원인 */
@@ -73,6 +77,9 @@ function section(text: string, title: string): string {
   const end = rest.findIndex((line) => line.startsWith('## '));
   return (end < 0 ? rest : rest.slice(0, end)).join('\n').trim();
 }
+
+/** "- `파일`: `지금 코드` → `바꿀 코드`" */
+const FIXED = /^- `([^`]+)`: `([^`]+)` → `([^`]+)`$/;
 
 const list = (value: string | undefined): string[] => (value ?? '').split(',').map((item) => item.trim()).filter(Boolean);
 
@@ -122,9 +129,16 @@ function parseTask(file: string, source: string, config: Config, problems: strin
   if (!hasTests && grade === 'heavy') add('무거움에는 [테스트]나 [유지] 조건이 하나 이상 필요함');
   if (hasTests && !config.commands.runTests) add('[테스트], [유지] 조건이 있으면 설정에 commands.runTests가 필요함');
   if (conditionsWith(conditions, ['화면']) && !config.screen) add('[화면] 조건이 있으면 설정에 screen이 필요함');
+  const fixed: FixedValue[] = [];
+  for (const line of section(text, '정해진 값').split('\n').filter((item) => item.trim())) {
+    const [, path, from, to] = FIXED.exec(line.trim()) ?? [];
+    if (!path) add(`"## 정해진 값"은 - \`파일\`: \`지금 코드\` → \`바꿀 코드\` 형식이어야 함: ${line}`);
+    else if (!files.includes(path)) add(`정해진 값의 ${path}가 files에 없음`);
+    else fixed.push({ file: path, from, to });
+  }
   return {
     id, feature: id.split('-')[0], title: meta.get('title') ?? '', grade, gradeReason: meta.get('grade_reason') ?? '',
-    depends: list(meta.get('depends')), files, specs, scope, conditions, plan: section(text, '구현 계획'), testChanges,
+    depends: list(meta.get('depends')), files, specs, scope, conditions, plan: section(text, '구현 계획'), testChanges, fixed,
     category: dirname(relative(config.docs.tasks, file)).replaceAll('\\', '/').replace(/^\.$/, ''), ...(cause ? { cause: CAUSES[cause] } : {}),
   };
 }
