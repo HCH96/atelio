@@ -18,7 +18,7 @@ async function keepCover(game, image) {
 }
 
 /** 게임이나 프로토타입을 틀 안에서 켜고, 멈춰서 색연필로 표시하게 한다. send가 있으면 표시한 그림과 말을 넘긴다. */
-export function Stage({ url, version, send, sendLabel, hint, note, cover, values, loaded }) {
+export function Stage({ url, version, send, sendLabel, hint, note, cover, values, loaded, look }) {
   const frame = useRef();
   const canvas = useRef();
   const wait = useRef({});
@@ -32,7 +32,7 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
   const resume = () => { setShot(undefined); setLines([]); talk('thaw'); frame.current?.focus(); };
   const stopping = useRef(false);
   const stop = async () => {
-    if (shot || stopping.current) return;
+    if (shot || stopping.current || look) return;
     stopping.current = true;
     try { await take(); } finally { stopping.current = false; }
   };
@@ -116,7 +116,7 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover, values
     ${shot && html`<div class="note"><div class="slip"><h2>${lines.length === 0 ? '무엇이 이상한가요?' : '여기가 어떤가요?'}</h2><p>${lines.length === 0 ? '화면에 색연필로 동그라미를 그리면 더 정확해요. 말만 적어도 돼요.' : '한마디면 돼요. 원인은 AI가 찾아요.'}</p>
       <${Say} focus placeholder=${hint} label=${sendLabel} rows=${4} send=${submit} />
       <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines(lines.slice(0, -1))}>마지막 표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>그만두고 이어 하기</button></div></div></div>`}
-    <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. 이상한 곳에 동그라미를 그려 보세요. Esc를 누르면 이어서 해요</span>` : html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
+    <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. 이상한 곳에 동그라미를 그려 보세요. Esc를 누르면 이어서 해요</span>` : !look && html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
 }
 
 const decimals = (step) => (String(step).split('.')[1] ?? '').length;
@@ -160,7 +160,7 @@ export function Slip({ game, item, task, open, replay, tuning }) {
   </li>`;
 }
 
-export function Play({ game, state, open, replays, replay }) {
+export function Play({ game, state, open, replays, replay, past, setPast }) {
   const [url, setUrl] = useState(() => playing.get(game));
   const [started, setStarted] = useState(Date.now());
   useEffect(() => { setUrl(playing.get(game)); }, [game]);
@@ -185,10 +185,12 @@ export function Play({ game, state, open, replays, replay }) {
   // 다른 화면으로 가면 맞추던 값은 버린다.
   useEffect(() => () => { api(inGame(game, 'tune'), {}).catch(() => {}); }, [game]);
   const loaded = () => { if (tune) setTimeout(() => fetch(`/api/${inGame(game, 'tune')}`).then((answer) => answer.json()).then(({ applied: found }) => setApplied(found ?? [])), 400); };
+  const leave = () => { setPast(undefined); api(inGame(game, 'past/stop'), {}).catch(() => {}); };
+  const flip = past && html`<span class="flip" role="group" aria-label="견줄 게임">${[[true, '고치기 전'], [false, '지금']].map(([on, name]) => html`<button type="button" class=${past.on === on ? 'on' : ''} aria-pressed=${past.on === on} onClick=${() => setPast({ ...past, on })}>${name}</button>`)}</span><span class="flip-name">${past.title}</span><${Button} small run=${leave}>그만 견주기</${Button}>`;
   const slips = (items) => html`<ul class="fixes">${items.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} task=${byId.get(item.task)} open=${open} replay=${replay} tuning=${tuning} />`)}</ul>`;
   return html`<div class="play"><section class="desk">
-      ${url ? html`<${Stage} url=${url} version=${replays} values=${tune?.values} loaded=${loaded} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="보내기" send=${(body) => api(inGame(game, 'feedback'), body)} cover=${(image) => keepCover(game, image)}
-          note=${fresh.length > 0 ? html`<span class="fresh"><span class="mark done"><i>✓</i> ${fresh.length === 1 ? fresh[0].title : `${fresh.length}가지가 게임에 들어갔어요`}</span><${Button} small run=${replay}>새로 켜서 해 보기</${Button}></span>` : html`<${Button} run=${replay}>처음부터 다시</${Button}>`} />`
+      ${url ? html`<${Stage} url=${past?.on ? past.url : url} look=${Boolean(past?.on)} version=${replays} values=${tune?.values} loaded=${loaded} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="보내기" send=${(body) => api(inGame(game, 'feedback'), body)} cover=${past?.on ? undefined : (image) => keepCover(game, image)}
+          note=${flip || (fresh.length > 0 ? html`<span class="fresh"><span class="mark done"><i>✓</i> ${fresh.length === 1 ? fresh[0].title : `${fresh.length}가지가 게임에 들어갔어요`}</span><${Button} small run=${replay}>새로 켜서 해 보기</${Button}></span>` : html`<${Button} run=${replay}>처음부터 다시</${Button}>`)} />`
         : html`<div class="stage"><div class="frame off"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div><div class="start"><h1>${state.name}</h1>${problem ? html`<p class="mark stuck long" role="alert"><i>■</i> ${problem}</p><${Button} kind="main" run=${start}>다시 켜기</${Button}>` : html`<p class="mark run"><i>▶</i> 게임을 켜는 중</p>`}</div></div></div>`}
     </section>
     <aside class="paper"><${Setup} game=${game} setup=${state.setup} />

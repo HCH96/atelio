@@ -28,7 +28,7 @@ const Plan = ({ plan, raised }) => html`${raised && html`<p>되돌리기 어려�
     return html`<dt>${name}</dt><dd>${Array.isArray(value) ? html`<ul>${value.map((line) => html`<li>${typeof line === 'string' ? line : Object.values(line).join(': ')}</li>`)}</ul>` : value}</dd>`;
   })}</dl>`;
 
-export function TaskSheet({ game, id, close, replay }) {
+export function TaskSheet({ game, id, close, replay, compare }) {
   const { data: task, error } = useData(inGame(game, `task/${id}`));
   const [asking, setAsking] = useState(false);
   const [big, setBig] = useState(false);
@@ -43,6 +43,7 @@ export function TaskSheet({ game, id, close, replay }) {
     ${!['done', 'reverted'].includes(task.status) && html`<${Stages} stages=${task.stages} />`}
     ${task.status === 'done' && html`<section class="row-buttons">
       ${replay && html`<${Button} kind="main" run=${() => { close(); replay(); }}>다시 해 보기</${Button}>`}
+      ${compare && html`<${Button} run=${() => compare(task)}>고치기 전 게임 해 보기</${Button}>`}
       ${asking ? html`<${Say} kind="" rows=${1} focus placeholder="되돌리는 까닭" label="이 작업만 되돌리기" send=${async (reason) => { await api(`${inGame(game, `task/${id}`)}/revert`, { reason }); setAsking(false); }} />` : html`<${Button} run=${() => setAsking(true)}>되돌리기</${Button}>`}</section>`}
     ${needs && html`<section><${Needs} game=${game} task=${task} /></section>`}
     ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} /></section>`}

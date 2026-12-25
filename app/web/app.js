@@ -58,16 +58,18 @@ function Inbox({ game, state, close, open }) {
 function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
   const [task, setTask] = useState();
   const [replays, setReplays] = useState(0);
+  const [past, setPast] = useState();
   useNews(game, state);
   useEffect(() => { setTask(undefined); }, [game, page]);
   useEffect(() => { api(inGame(game, 'touch'), {}).catch(() => {}); }, [game]);
   if (!state) return html`<div class="empty">${error ?? '읽는 중'}</div>`;
+  const compare = async (one) => { const { url } = await api(`${inGame(game, `task/${one.id}`)}/past`, {}); setTask(undefined); setPast({ url, title: one.title, on: true }); go(game, 'play'); };
   const replay = () => { setReplays(replays + 1); go(game, 'play'); };
   return html`${{
-    play: () => html`<${Play} key=${game} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} />`, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} home=${home} />`,
+    play: () => html`<${Play} key=${game} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} past=${past} setPast=${setPast} />`, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} home=${home} />`,
     ideas: () => html`<${Ideas} game=${game} state=${state} home=${home} />`, plan: () => html`<${Plan} key=${id} game=${game} state=${state} id=${id} />`, proto: () => html`<${Proto} home=${home} id=${id} />`,
     features: () => html`<${Tree} game=${game} state=${state} id=${id} open=${setTask} />`, time: () => html`<${Time} key=${game} game=${game} />`, settings: () => html`<${Settings} key=${game} game=${game} />`,
-  }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} />`}${inbox && html`<${Inbox} game=${game} state=${state} close=${closeInbox} open=${(one) => { closeInbox(); setTask(one); }} />`}`;
+  }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} compare=${compare} />`}${inbox && html`<${Inbox} game=${game} state=${state} close=${closeInbox} open=${(one) => { closeInbox(); setTask(one); }} />`}`;
 }
 
 function App() {
