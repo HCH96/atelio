@@ -97,7 +97,8 @@ export function Stage({ seats: Seat, game, opening, url, version, send, sendLabe
     const pressed = Date.now();
     const answer = seat.current.freeze(Boolean(tapes));
     seat.current.watch(false);
-    const film = (await seat.current.film()).filter(({ at }) => at < pressed && at > pressed - 4600).map(({ at, image }) => ({ image, ago: (pressed - at) / 1000 }));
+    const filmed = seat.current.film();
+    const film = (await filmed).filter(({ at }) => at < pressed && at > pressed - 4600).map(({ at, image }) => ({ image, ago: (pressed - at) / 1000 }));
     const state = await answer;
     if (!seat.current?.ready()) return;
     try {

@@ -1,7 +1,7 @@
 // 창이 따로 뜨는 엔진(유니티, 언리얼)이 함께 쓰는 것. 게임 안의 다리와 이 컴퓨터 안의 주소로 말을 주고받는다.
 import { randomBytes } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { SHOTS_FOLDER, type Opened, type Shot } from './common.ts';
 
@@ -18,7 +18,7 @@ export async function call(url: string, path: string, query: Record<string, stri
 }
 export const ask = async <T = State>(url: string, path: string, query: Record<string, string | number> = {}, ms?: number): Promise<T> => (await call(url, path, query, ms)).json() as Promise<T>;
 
-const rest = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
+export const rest = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 
 export interface Launch { exe: string; args: (port: number, key: string) => string[]; cwd: string; log: string; port: number; minutes: number; /** 기다리는 동안 부른다. 엔진의 기록을 읽어 지금 하는 일을 알려 줄 수 있다. */ waiting?: (seconds: number) => void; why: () => string }
 
@@ -102,3 +102,55 @@ export async function shoot(url: string, folder: string, name: string, actions: 
 }
 
 export const lastLines = (file: string, pick: RegExp, most = 8): string => (existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/).filter((line) => pick.test(line)).slice(-most).join('\n') : '');
+
+// ---- 빌드할 때 ----
+
+/** 엔진마다 만들어 둔 것과 잠금을 두는 곳. 게임 폴더도 엔진 폴더도 아니다. */
+export const STORE = join(import.meta.dirname, '../.atelio');
+
+/** 컴파일러는 윈도우의 한글(cp949)로, 언리얼은 UTF-8로 말한다. */
+function readable(bytes: Uint8Array): string {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('euc-kr').decode(bytes); }
+}
+
+export interface Ran { ok: boolean; text: string }
+export function run(exe: string, args: string[], { cwd, onLine }: { cwd: string; onLine?: (line: string) => void }): Promise<Ran> {
+  return new Promise((done) => {
+    // .bat은 cmd가 불러야 한다. 빈칸이 있는 경로는 따옴표로 묶는다.
+    const bat = exe.endsWith('.bat');
+    const child = bat ? spawn([exe, ...args].map((part) => `"${part}"`).join(' '), { cwd, shell: true, windowsHide: true }) : spawn(exe, args, { cwd, windowsHide: true });
+    let text = '';
+    const reader = (): ((chunk: Buffer) => void) => {
+      let left = Buffer.alloc(0);
+      return (chunk) => {
+        left = Buffer.concat([left, chunk]);
+        const end = left.lastIndexOf(10) + 1;
+        const lines = readable(left.subarray(0, end));
+        left = left.subarray(end);
+        text += lines;
+        for (const line of lines.split(/\r?\n/)) if (line.trim()) onLine?.(line.trim());
+      };
+    };
+    child.stdout.on('data', reader());
+    child.stderr.on('data', reader());
+    child.on('error', (error) => done({ ok: false, text: error.message }));
+    child.on('close', (code) => done({ ok: code === 0, text }));
+  });
+}
+
+const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+/** 빌드는 한 번에 하나만 돈다. 앱과 루프가 겹치면 차례를 기다린다. */
+export async function alone<T>(name: string, work: () => Promise<T>, say?: (text: string) => void): Promise<T> {
+  const lock = join(STORE, name, 'build.lock');
+  mkdirSync(join(lock, '..'), { recursive: true });
+  for (let waited = 0; ; waited += 1) {
+    try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); break; } catch { /* 다른 빌드가 돌고 있다. */ }
+    let owner = NaN;
+    try { owner = Number(readFileSync(lock, 'utf8')); } catch { continue; }
+    if (owner > 0 && owner !== process.pid && !alive(owner)) { rmSync(lock, { force: true }); continue; }
+    if (waited === 2) say?.('다른 빌드가 끝나기를 기다리는 중');
+    await rest(500);
+  }
+  try { return await work(); } finally { rmSync(lock, { force: true }); }
+}

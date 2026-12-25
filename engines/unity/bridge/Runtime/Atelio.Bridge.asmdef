@@ -1,0 +1,8 @@
+{
+  "name": "Atelio.Bridge",
+  "references": ["Unity.InputSystem"],
+  "autoReferenced": false,
+  "defineConstraints": ["DEVELOPMENT_BUILD || UNITY_EDITOR"],
+  "versionDefines": [{ "name": "com.unity.inputsystem", "expression": "1.0.0", "define": "ATELIO_INPUTSYSTEM" }],
+  "includePlatforms": ["Editor", "WindowsStandalone64"]
+}

@@ -1,0 +1,13 @@
+.workflow/
+.vs/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ibrary/
+[Ll]ogs/
+[Oo]bj/
+[Tt]emp/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+*.slnx
+*.user

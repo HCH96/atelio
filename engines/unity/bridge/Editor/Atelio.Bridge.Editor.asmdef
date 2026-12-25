@@ -1,0 +1,1 @@
+{ "name": "Atelio.Bridge.Editor", "references": ["Atelio.Bridge"], "includePlatforms": ["Editor"], "autoReferenced": false }

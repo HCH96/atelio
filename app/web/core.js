@@ -11,7 +11,7 @@ export async function api(path, body) {
   const answer = await fetch(`/api/${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', 'x-atelio': '1' }, body: JSON.stringify(body) });
   const value = await answer.json();
   if (!answer.ok) throw new Error(value.error ?? '알 수 없는 오류');
-  if (body !== undefined) refresh();
+  if (body !== undefined && !path.endsWith('/window')) refresh(); // 게임 창에 하는 부탁은 기록을 바꾸지 않는다.
   return value;
 }
 export const inGame = (game, path = '') => `game/${encodeURIComponent(game)}${path && `/${path}`}`;

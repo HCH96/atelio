@@ -25,6 +25,8 @@ export interface ScreenDriver {
   start: (screen: NonNullable<Config['screen']>, folder: string, logFile: string) => Promise<Opened>;
   /** steady는 전후를 견줄 때. 난수를 고정하고, 못 누르는 단추가 있어도 거기까지 찍는다. */
   capture: (folder: string, name: string, actions: string[], steady: boolean) => Promise<Shot>;
+  /** 작업을 남기기 직전에 부른다. 엔진이 소스마다 짝으로 두는 파일을 맞춰 놓는다. */
+  settle?: (folder: string) => void;
 }
 
 /** 이 엔진의 게임으로 플레이 화면에서 할 수 있는 것. 못 하는 것은 단추를 숨긴다. */

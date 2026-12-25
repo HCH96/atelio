@@ -514,6 +514,7 @@ class Loop {
     const { tests, protected: locked } = this.config.paths;
     const forbidden = worktree.changedFiles().filter((file) => !matchesAny(file, tests) || matchesAny(file, locked));
     worktree.restore(forbidden);
+    (await driverOf(this.config.engine)).settle?.(worktree.path);
     worktree.saveProgress(`${task.id} 테스트 ${attempt}`);
     record.testFiles = worktree.taskFiles();
     record.changed = [...record.testFiles, ...(record.parked?.files ?? [])];
@@ -611,6 +612,7 @@ class Loop {
     record.decisions.push(...data.decisions);
     record.implementer = { provider: choice.provider, model: choice.model, session: session ?? '' };
 
+    (await driverOf(this.config.engine)).settle?.(worktree.path);
     record.changed = [...new Set([...worktree.taskFiles(), ...worktree.changedFiles()])];
     const risky = worktree.changedFiles().filter((file) => matchesAny(file, heavy));
     if (risky.length > 0 && !isHeavy(task, record)) return this.raise(job, risky);

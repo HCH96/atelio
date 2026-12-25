@@ -1,5 +1,6 @@
 // 루프가 게임 폴더에서 부르는 명령. 사용법: node run.ts build | test [파일]... | smoke
-import { build, projectOf, smoke, test, type Ran } from './build.ts';
+import type { Ran } from '../native.ts';
+import { build, projectOf, smoke, test } from './build.ts';
 
 const [what, ...files] = process.argv.slice(2);
 const report = ({ ok, text }: Ran): void => { (ok ? console.log : console.error)(text); if (!ok) process.exitCode = 1; };

@@ -1,0 +1,7 @@
+{
+  "name": "Game.Play",
+  "references": [
+    "Game.Logic"
+  ],
+  "autoReferenced": true
+}

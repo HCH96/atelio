@@ -1,13 +1,11 @@
 // 언리얼 게임을 빌드하고, 다리를 준비하고, 테스트한다. 엔진 폴더에는 아무것도 쓰지 않는다.
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EngineProblem } from '../common.ts';
-import { lastLines } from '../native.ts';
+import { alone, lastLines, rest, run, STORE, type Ran } from '../native.ts';
 import { compilerFor, unreals, type Unreal } from './versions.ts';
 
-const ROOT = join(import.meta.dirname, '../..');
 export const NAME = 'AtelioBridge';
 
 export interface Project { file: string; root: string; engine: Unreal; /** 에디터용 빌드 대상. C++ 코드가 없는 게임이면 없다. */ target?: string }
@@ -27,36 +25,6 @@ export function projectOf(root: string): Project {
   return { file: join(root, file), root, engine, ...(target ? { target } : {}) };
 }
 
-/** 컴파일러는 윈도우의 한글(cp949)로, 언리얼은 UTF-8로 말한다. */
-function readable(bytes: Uint8Array): string {
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('euc-kr').decode(bytes); }
-}
-
-export interface Ran { ok: boolean; text: string }
-function run(exe: string, args: string[], { cwd, onLine }: { cwd: string; onLine?: (line: string) => void }): Promise<Ran> {
-  return new Promise((done) => {
-    // .bat은 cmd가 불러야 한다. 빈칸이 있는 경로는 따옴표로 묶는다.
-    const bat = exe.endsWith('.bat');
-    const child = bat ? spawn([exe, ...args].map((part) => `"${part}"`).join(' '), { cwd, shell: true, windowsHide: true }) : spawn(exe, args, { cwd, windowsHide: true });
-    let text = '';
-    const reader = (): ((chunk: Buffer) => void) => {
-      let left = Buffer.alloc(0);
-      return (chunk) => {
-        left = Buffer.concat([left, chunk]);
-        const end = left.lastIndexOf(10) + 1;
-        const lines = readable(left.subarray(0, end));
-        left = left.subarray(end);
-        text += lines;
-        for (const line of lines.split(/\r?\n/)) if (line.trim()) onLine?.(line.trim());
-      };
-    };
-    child.stdout.on('data', reader());
-    child.stderr.on('data', reader());
-    child.on('error', (error) => done({ ok: false, text: error.message }));
-    child.on('close', (code) => done({ ok: code === 0, text }));
-  });
-}
-
 /** 빌드 기록에서 사람이 볼 오류만 고른다. */
 function reason(text: string): string {
   if (/Live Coding is active/i.test(text)) return '언리얼 에디터가 이 게임을 열고 있어서 빌드할 수 없어요. 에디터를 닫고 다시 해 주세요';
@@ -64,24 +32,6 @@ function reason(text: string): string {
   const lines = text.split(/\r?\n/).filter((line) => /\berror\b/i.test(line) && !/WarningsAsErrors|0 error/i.test(line)).map((line) => line.trim());
   return [...new Set(lines)].slice(0, 20).join('\n') || text.trim().split('\n').slice(-15).join('\n');
 }
-
-const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
-
-/** 언리얼의 빌드 도구는 한 번에 하나만 돈다. 앱과 루프가 겹치면 차례를 기다린다. */
-async function alone<T>(work: () => Promise<T>, say?: (text: string) => void): Promise<T> {
-  const lock = join(ROOT, '.atelio/unreal/build.lock');
-  mkdirSync(join(lock, '..'), { recursive: true });
-  for (let waited = 0; ; waited += 1) {
-    try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); break; } catch { /* 다른 빌드가 돌고 있다. */ }
-    let owner = NaN;
-    try { owner = Number(readFileSync(lock, 'utf8')); } catch { continue; }
-    if (owner > 0 && owner !== process.pid && !alive(owner)) { rmSync(lock, { force: true }); continue; }
-    if (waited === 2) say?.('다른 빌드가 끝나기를 기다리는 중');
-    await rest(500);
-  }
-  try { return await work(); } finally { rmSync(lock, { force: true }); }
-}
-const rest = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 
 /**
  * 늘 프로젝트를 주고 빌드한다. 프로젝트 없이 플러그인만 빌드하면 중간 파일이 엔진 폴더에 생긴다.
@@ -104,7 +54,7 @@ async function compile(engine: Unreal, target: string, project: string, cwd: str
 export async function build({ engine, file, root, target }: Project, say?: (text: string) => void): Promise<void> {
   if (!target) return;
   say?.('코드를 빌드하는 중');
-  await alone(() => compile(engine, target, file, root, say), say);
+  await alone('unreal', () => compile(engine, target, file, root, say), say);
 }
 
 // ---- 다리 ----
@@ -115,12 +65,12 @@ export async function bridgeFor(engine: Unreal, say?: (text: string) => void): P
   const files = readdirSync(source, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)).sort();
   const { BuildId } = JSON.parse(readFileSync(join(engine.path, 'Engine/Binaries/Win64/UnrealEditor.modules'), 'utf8')) as { BuildId: string };
   const stamp = files.reduce((hash, path) => hash.update(readFileSync(path)), createHash('sha1').update(BuildId)).digest('hex');
-  const host = join(ROOT, '.atelio/unreal', engine.id.replace(/[^\w.-]/g, '_'), stamp.slice(0, 10));
+  const host = join(STORE, 'unreal', engine.id.replace(/[^\w.-]/g, '_'), stamp.slice(0, 10));
   const folder = join(host, 'Plugins', NAME);
   const plugin = join(folder, `${NAME}.uplugin`);
   const done = join(folder, 'Binaries/Win64/UnrealEditor.modules');
   if (existsSync(done)) return plugin;
-  await alone(async () => {
+  await alone('unreal', async () => {
     if (existsSync(done)) return;
     say?.(`언리얼 ${engine.name}에 처음 연결하는 중. 한 번만 해요`);
     cpSync(source, folder, { recursive: true });

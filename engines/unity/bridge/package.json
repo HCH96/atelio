@@ -1,0 +1,1 @@
+{ "name": "com.atelio.bridge", "version": "1.0.0", "displayName": "Atelio Bridge", "description": "개발용 빌드에서만 도는 다리. Atelio가 빌드할 때 잠깐 넣고 끝나면 뺀다.", "dependencies": {} }

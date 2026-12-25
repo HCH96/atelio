@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "engine": "unity",
+  "mainBranch": "main",
+  "docs": {
+    "design": "docs/design",
+    "specs": "docs/specs",
+    "tasks": "docs/tasks"
+  },
+  "paths": {
+    "editable": [
+      "Assets/**"
+    ],
+    "protected": [
+      "**/*.unity",
+      "**/*.prefab",
+      "**/*.asset",
+      "**/*.controller",
+      "**/*.anim",
+      "**/*.mat"
+    ],
+    "tests": [
+      "Assets/Tests/**"
+    ],
+    "heavy": [
+      "Assets/Save/**",
+      "Assets/**/*.asmdef"
+    ],
+    "exclusive": [
+      "**/*.unity",
+      "**/*.prefab",
+      "**/*.asset",
+      "**/*.controller",
+      "**/*.anim",
+      "**/*.mat",
+      "ProjectSettings/**",
+      "Packages/**"
+    ]
+  },
+  "commands": {
+    "setup": {
+      "name": "유니티 준비",
+      "run": "node \"{engine}/run.ts\" build",
+      "timeoutMinutes": 60
+    },
+    "runTests": {
+      "name": "새 테스트",
+      "run": "node \"{engine}/run.ts\" test {files}",
+      "timeoutMinutes": 30
+    },
+    "checks": [
+      {
+        "name": "빌드",
+        "run": "node \"{engine}/run.ts\" build",
+        "timeoutMinutes": 60
+      },
+      {
+        "name": "테스트",
+        "run": "node \"{engine}/run.ts\" test",
+        "timeoutMinutes": 30
+      }
+    ]
+  },
+  "screen": {
+    "guide": "`wait:500` 뒤에 찍는다. `hold:D=>800`, `press:Space`처럼 키 이름으로 조작한다."
+  },
+  "roles": {
+    "implement": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    },
+    "writeTests": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    },
+    "checkTests": {
+      "provider": "claude",
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "review": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    },
+    "answer": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "medium"
+    }
+  },
+  "slots": 1,
+  "maxAttempts": 3,
+  "notify": {
+    "type": "windows"
+  }
+}
