@@ -76,6 +76,7 @@
       // 멈춘 장면이 화면에 다 그려진 다음에 찍게 두 번 기다린다.
       raf(() => raf(() => parent.postMessage({ atelio: 'frozen', w: innerWidth, h: innerHeight, errors: [...errors], url: location.href }, '*')));
     }
+    if (data.atelio === 'tune') window.__atelioKnobs = data.values;
     if (data.atelio === 'thaw') { thaw(); window.focus(); }
     if (data.atelio === 'look') parent.postMessage({ atelio: 'looked', elements: document.elementsFromPoint(data.x, data.y).filter((item) => item !== document.documentElement && item !== document.body).slice(0, 4).reverse().map(describe) }, '*');
   });

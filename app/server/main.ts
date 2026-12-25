@@ -11,13 +11,14 @@ import { runningLoop } from '../../kit/loop/store.ts';
 import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
-import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, type Feedback } from './fix.ts';
+import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
 import { configOf, play, protoUrl, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
 import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
 import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks } from './talk.ts';
+import { setTuning, stopTuning, tuningOf } from './tune.ts';
 import { activity, committed, featureDetail, hasReadyWork, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
 
 const WEB = join(ROOT, 'app/web');
@@ -66,6 +67,7 @@ const GET: Record<string, Handler> = {
   'game/*/tree': inGame((game) => tree(game)),
   'game/*/feature/*': inGame((game, _, [id]) => featureDetail(game, id) ?? { missing: true }),
   'game/*/time': inGame((game) => timeView(game)),
+  'game/*/tune': inGame((game) => tuningOf(game) ?? {}),
   'game/*/talk/*': inGame((game, _, [id]) => {
     const { session: _s, ...item } = talk(game, id);
     return { ...item, files: item.draft ? Object.keys(draftFiles(game, item)) : [], old: item.draft ? Object.fromEntries(item.draft.features.map((feature) => [feature.id, featureDetail(game, feature.id)?.specText ?? ''])) : {} };
@@ -85,6 +87,9 @@ const POST: Record<string, Handler> = {
   'game/*/play': inGame(async (game) => ({ url: await play(game) })),
   'game/*/feedback': inGame((game, body) => addFeedback(game, word(body, 'text'), picture(body.image), body.context as Feedback['context'])),
   'game/*/feedback/approve': inGame((game, body) => approveFeedback(game, (body.ids as string[]).map(String))),
+  'game/*/feedback/*/tune': inGame((game, _, [id]) => tuneFeedback(game, id)),
+  'game/*/feedback/*/settle': inGame((game, body, [id]) => settleFeedback(game, id, (body.values as number[]).map(Number))),
+  'game/*/tune': inGame((game, body) => { if (Array.isArray(body.values)) setTuning(game, body.values.map(Number)); else stopTuning(game); }),
   'game/*/feedback/*/say': inGame((game, body, [id]) => sayFeedback(game, id, word(body, 'text'))),
   'game/*/feedback/*/retry': inGame((game, _, [id]) => retryFeedback(game, id)),
   'game/*/feedback/*/drop': inGame((game, _, [id]) => dropFeedback(game, id)),

@@ -8,6 +8,7 @@ import { commitFiles, Problem, readJson, readText, writeJson, writeText } from '
 import { configOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
 import { settings } from './settings.ts';
+import { clamp, startTuning, stopTuning, usable, type Knob } from './tune.ts';
 import { hasReadyWork } from './view.ts';
 
 export interface Proposal {
@@ -24,6 +25,8 @@ export interface Proposal {
   spec: string;
   others: string[];
   question: string;
+  /** 플레이하며 직접 맞춰 볼 수 있는 숫자 */
+  knobs?: Knob[];
 }
 
 export interface Feedback {
@@ -44,6 +47,8 @@ export interface Feedback {
   retryAt?: number;
   readyAt?: number;
   task?: string;
+  /** 직접 맞춘 값으로 문서를 고치는 중이면 다 되는 대로 승인한다. */
+  auto?: boolean;
   usage: (Usage & { at: number })[];
 }
 
@@ -51,6 +56,7 @@ const SCHEMA = object({
   kind: { type: 'string', enum: ['fix', 'feature', 'question'] }, understood: textType, cause: { type: 'string', enum: ['모호한 명세', '구현 실수', '테스트가 못 잡음', '처음에 생각하지 못함', '실제 환경 문제'] },
   why: textType, guess: { type: 'boolean' }, changes: listOf(object({ what: textType, before: textType, after: textType })), feature: textType, featureName: textType, category: textType,
   task: object(TASK_FIELDS), spec: textType, others: listOf(textType), question: textType,
+  knobs: listOf(object({ name: textType, unit: textType, file: textType, code: textType, now: { type: 'number' }, next: { type: 'number' }, min: { type: 'number' }, max: { type: 'number' }, step: { type: 'number' } })),
 });
 
 const folder = (game: Game): string => join(game.root, '.workflow/feedback');
@@ -105,7 +111,11 @@ ${SPEC_RULES()}
 - \`task.scope\`: 구현하는 AI가 볼 범위. 원인이 있는 파일과 줄, 바꿀 값, 하지 않을 일을 적는다
 - \`task.plan\`: 무거움일 때만. \`task.testChanges\`: 기대값이 바뀌는 기존 테스트가 있을 때만
 - \`spec\`: 명세에 적힌 규칙이나 숫자가 바뀌거나, 명세가 없는 새 기능이면 그 명세 문서 전체를 고친 내용. 바뀌지 않으면 빈 글자
-- \`others\`: 말하지 않은 다른 문제를 봤으면 한 줄씩. 고치지는 않는다. 없으면 빈 목록`;
+- \`others\`: 말하지 않은 다른 문제를 봤으면 한 줄씩. 고치지는 않는다. 없으면 빈 목록
+- \`knobs\`: 바꿀 것이 코드의 숫자 하나로 정해지고, 그 숫자를 움직이면 플레이 느낌이 바로 달라질 때만. 사람이 게임을 하면서 막대로 직접 맞춰 본다. 3개까지, 없으면 빈 목록
+  - \`name\`은 쉬운 말로 짧게, \`unit\`은 초나 칸처럼 화면에 붙일 말(없으면 빈 글자). \`file\`은 그 숫자가 있는 파일
+  - \`code\`는 파일에서 그대로 옮긴, 파일 전체에 딱 한 번만 나오는 짧은 조각이고 그 안에 \`now\`가 한 번만 있다. 예: \`speed: 260\`
+  - \`now\`는 코드에 적힌 지금 숫자, \`next\`는 네가 권하는 숫자. \`min\`과 \`max\`는 확실히 작다, 확실히 크다고 느낄 만큼 넓게, \`step\`은 달라진 것을 느낄 만한 작은 단위`;
 }
 
 /** 새로 정한 번호와 파일 이름으로 문서를 만든다. */
@@ -157,7 +167,10 @@ async function think(game: Game, id: string, message: string): Promise<void> {
   const now = feedback(game, id);
   if (now.status === 'dropped') return;
   const base = { ...now, progress: undefined, usage, ...(session ? { session } : {}) };
-  if (reply.result === 'ok' && !problem) save(game, { ...base, status: 'ready', proposal: reply.data, readyAt: Date.now() });
+  if (reply.result === 'ok' && !problem) {
+    save(game, { ...base, status: 'ready', proposal: { ...reply.data, knobs: usable(game, reply.data.knobs ?? []) }, readyAt: Date.now(), auto: undefined });
+    if (now.auto) await approveFeedback(game, [id]);
+  }
   else {
     const failure = reply.result === 'ok' ? { error: `작업 문서를 만들지 못했어요. ${problem}` } : explain(reply);
     save(game, { ...base, status: again && now.proposal ? 'ready' : 'failed', ...failure });
@@ -204,6 +217,28 @@ export function sayFeedback(game: Game, id: string, text: string): void {
   save(game, { ...item, said: [...item.said, text.trim()] });
   if (!item.session) return retryFeedback(game, id);
   run(game, id, `제안을 보고 이렇게 말했다. 반영해서 전체를 다시 답한다. 코드를 다시 읽어야 할 때만 읽는다.\n\n${text.trim()}`);
+}
+
+/** 게임을 새로 켜면 권하는 값이 들어가 있고, 막대로 움직일 수 있게 한다. */
+export function tuneFeedback(game: Game, id: string): void {
+  const knobs = usable(game, feedback(game, id).proposal?.knobs ?? []);
+  if (knobs.length === 0) throw new Problem('그사이 코드가 바뀌어 직접 맞춰 볼 수 없어요');
+  startTuning(game, id, knobs);
+}
+
+/** 맞춘 값이 권한 값과 같으면 바로 승인하고, 다르면 그 값으로 문서를 고친 뒤 승인한다. */
+export async function settleFeedback(game: Game, id: string, wanted: number[]): Promise<void> {
+  const item = feedback(game, id);
+  const knobs = item.proposal?.knobs ?? [];
+  if (item.status !== 'ready' || knobs.length === 0) throw new Problem('아직 고칠 내용이 정해지지 않았어요');
+  const values = clamp(knobs, wanted);
+  stopTuning(game);
+  if (values.every((value, index) => value === knobs[index].next)) return void (await approveFeedback(game, [id]));
+  const lines = knobs.map(({ name, unit, now }, index) => `${name} ${now} → ${values[index]}${unit}`);
+  save(game, { ...item, auto: true, said: [...item.said, `직접 맞춘 값: ${lines.join(', ')}`] });
+  const message = `사람이 게임을 하면서 값을 직접 맞췄다. 이 값이 답이다. 다른 값으로 바꾸지 말고, 작업의 범위와 완료 조건, 명세, changes, knobs의 next를 모두 이 값에 맞춰 전체를 다시 답한다. guess는 false다. 코드는 다시 읽지 않아도 된다.\n\n${knobs.map(({ name, file, code, now }, index) => `- ${name}: ${file} 의 \`${code}\` 에서 ${now} → ${values[index]}`).join('\n')}`;
+  if (item.session) run(game, id, message);
+  else retryFeedback(game, id);
 }
 
 export function dropFeedback(game: Game, id: string): void {

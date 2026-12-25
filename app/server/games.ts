@@ -6,6 +6,7 @@ import { loadConfig, type Config } from '../../kit/loop/config.ts';
 import { startScreen } from '../../kit/loop/screen.ts';
 import { HOME, Problem, PROTOS, readJson, readText, ROOT, writeJson } from './files.ts';
 import type { Game } from './projects.ts';
+import { patchCode, tuningOf, tuningScript } from './tune.ts';
 
 export { findGame, listGames, type Game } from './projects.ts';
 
@@ -38,7 +39,7 @@ interface Running { url: string; stop: () => Promise<void> }
 const playing = new Map<string, Promise<Running>>();
 
 const BRIDGE = '<script src="/__atelio/bridge.js"></script>';
-const inject = (html: string): string => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => `${tag}${BRIDGE}`) : `${BRIDGE}${html}`);
+const inject = (html: string, more = ''): string => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => `${tag}${BRIDGE}${more}`) : `${BRIDGE}${more}${html}`);
 
 function listen(server: Server, port: number): Promise<void> {
   return new Promise((done, fail) => {
@@ -59,7 +60,8 @@ async function openGame(game: Game): Promise<Running> {
     const { 'accept-encoding': _, 'if-none-match': __, 'if-modified-since': ___, ...headers } = request.headers;
     const upstream = forward({ host: target.hostname, port: target.port, path: request.url, method: request.method, headers: { ...headers, host: target.host } }, (answer) => {
       const type = String(answer.headers['content-type'] ?? '');
-      if (!type.includes('text/html')) {
+      const page = type.includes('text/html');
+      if (!page && !(type.includes('javascript') && tuningOf(game))) {
         response.writeHead(answer.statusCode ?? 502, { ...answer.headers, 'cache-control': 'no-store' });
         answer.pipe(response);
         return;
@@ -67,7 +69,8 @@ async function openGame(game: Game): Promise<Running> {
       const chunks: Buffer[] = [];
       answer.on('data', (chunk: Buffer) => chunks.push(chunk)).on('end', () => {
         const { 'content-length': ____, ...rest } = answer.headers;
-        response.writeHead(answer.statusCode ?? 502, { ...rest, 'cache-control': 'no-store' }).end(inject(Buffer.concat(chunks).toString('utf8')));
+        const text = patchCode(game, request.url ?? '/', Buffer.concat(chunks).toString('utf8'));
+        response.writeHead(answer.statusCode ?? 502, { ...rest, 'cache-control': 'no-store' }).end(page ? inject(text, tuningScript(game)) : text);
       });
     });
     upstream.on('error', () => { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end('게임 서버가 꺼졌어요. 다시 켜 주세요.'); });
