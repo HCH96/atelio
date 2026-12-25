@@ -159,7 +159,7 @@ export function createProject({ name, location = defaults().location, engine: en
   const known = engine.versions();
   if (engine.missing && known.length === 0) throw new Problem(engine.missing);
   const picked = known.find(({ id }) => id === version) ?? known.at(0);
-  if (version && known.length > 0 && picked?.id !== version) throw new Problem(`${engine.name} ${version}이 이 컴퓨터에 없어요`);
+  if (version && known.length > 0 && picked?.id !== version) throw new Problem(`${engine.name} ${version} 버전이 이 컴퓨터에 없어요`);
   const from = join(templatesOf(engineId), template);
   if ( !/^\w+$/.test(template) || !existsSync(join(from, 'template.json'))) throw new Problem('고른 템플릿이 없어요');
   const root = join(location, folder);

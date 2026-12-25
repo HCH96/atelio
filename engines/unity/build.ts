@@ -20,7 +20,7 @@ export function projectOf(root: string): Project {
   if (!isProject(root)) throw new EngineProblem('이 폴더는 유니티 게임이 아니에요. Assets와 ProjectSettings 폴더가 있어야 해요');
   const version = versionOf(root);
   const engine = unities().find(({ id }) => id === version);
-  if (!engine) throw new EngineProblem(version ? `이 게임은 유니티 ${version}로 만들었는데, 이 컴퓨터에 그 버전이 없어요. 유니티 허브의 "설치"에서 ${version}을 깔아 주세요. 다른 버전으로는 열지 않아요` : '이 게임이 어느 유니티로 만들어졌는지 적혀 있지 않아요. 유니티로 한 번 열어 저장해 주세요');
+  if (!engine) throw new EngineProblem(version ? `이 게임은 유니티 ${version}로 만들었는데, 이 컴퓨터에 그 버전이 없어요. 유니티 허브의 "설치"에서 ${version} 버전을 깔아 주세요. 다른 버전으로는 열지 않아요` : '이 게임이 어느 유니티로 만들어졌는지 적혀 있지 않아요. 유니티로 한 번 열어 저장해 주세요');
   return { root, engine };
 }
 

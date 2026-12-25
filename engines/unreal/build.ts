@@ -18,7 +18,7 @@ export function projectOf(root: string): Project {
   if (!file) throw new EngineProblem('이 폴더에 .uproject 파일이 없어요');
   const version = associationOf(root);
   const engine = unreals().find(({ id }) => id.toLowerCase() === version.toLowerCase());
-  if (!engine) throw new EngineProblem(version ? `이 게임은 언리얼 ${version}로 만들었는데, 이 컴퓨터에 그 버전이 없어요. 에픽 게임즈 런처에서 ${version}을 깔아 주세요. 다른 버전으로는 열지 않아요` : '이 게임이 어느 언리얼로 만들어졌는지 적혀 있지 않아요. 언리얼 에디터로 한 번 열어 저장해 주세요');
+  if (!engine) throw new EngineProblem(version ? `이 게임은 언리얼 ${version}로 만들었는데, 이 컴퓨터에 그 버전이 없어요. 에픽 게임즈 런처에서 ${version} 버전을 깔아 주세요. 다른 버전으로는 열지 않아요` : '이 게임이 어느 언리얼로 만들어졌는지 적혀 있지 않아요. 언리얼 에디터로 한 번 열어 저장해 주세요');
   const source = join(root, 'Source');
   const target = existsSync(source) ? readdirSync(source).find((name) => name.endsWith('Editor.Target.cs'))?.replace(/\.Target\.cs$/, '') : undefined;
   if (target && !/^[\x20-\x7e]*$/.test(root)) throw new EngineProblem('언리얼은 한글이 든 폴더에서 C++ 코드를 빌드하지 못해요. 게임 폴더를 영어로만 된 경로로 옮긴 뒤 다시 열어 주세요');
