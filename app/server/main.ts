@@ -11,7 +11,7 @@ import { cancelTask, revertTask } from '../../kit/loop/revert.ts';
 import { runningLoop } from '../../kit/loop/store.ts';
 import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
-import { Problem, PROTOS, ROOT } from './files.ts';
+import { Problem, PROTOS, ROOT, readText } from './files.ts';
 import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
 import { askGame, buildAhead, configOf, isWanted, engineIdOf, engineOf, openingOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
@@ -74,7 +74,8 @@ const GET: Record<string, Handler> = {
   'game/*/tune': inGame((game) => tuningOf(game) ?? {}),
   'game/*/talk/*': inGame((game, _, [id]) => {
     const { session: _s, ...item } = talk(game, id);
-    return { ...item, files: item.draft ? Object.keys(draftFiles(game, item)) : [], old: item.draft ? Object.fromEntries(item.draft.features.map((feature) => [feature.id, featureDetail(game, feature.id)?.specText ?? ''])) : {} };
+    const known = features(game);
+    return { ...item, files: item.draft ? Object.keys(draftFiles(game, item)) : [], old: item.draft ? Object.fromEntries(item.draft.features.map(({ id: feature }) => { const spec = known.find((one) => one.id === feature)?.spec; return [feature, (spec && readText(join(game.root, spec))) ?? '']; })) : {} };
   }),
 };
 

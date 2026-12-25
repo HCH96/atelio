@@ -105,9 +105,9 @@ export function OpenProject() {
   }, [folder]);
   const open = async () => { const made = await api('projects/open', { folder, options: options ? clean(options) : {} }); go(made.id, 'play'); };
   const groups = plan && !plan.ready ? [...Map.groupBy(plan.add, ({ why }) => why)] : [];
-  return html`<div class="page"><h1>만들던 게임을 그 자리에서 열어요</h1><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 고르기" value=${folder} change=${setFolder} />
+  return html`<div class="page"><p><a href="#/">← 프로젝트</a></p><h1>만들던 게임을 그 자리에서 열어요</h1><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 고르기" value=${folder} change=${setFolder} />
       ${problem && html`<p class="mark stuck long" role="alert"><i>■</i> ${problem}</p>`}
-      ${!folder && html`<p class="quiet">고르면 무엇이 더해지는지 먼저 보여 줘요. 그 전에는 아무것도 바뀌지 않아요.</p>`}
+      ${!folder && html`<p class="quiet">고르면 이 게임에 새로 넣을 파일을 먼저 보여 줘요. 허락하기 전에는 아무것도 바뀌지 않아요.</p>`}
       ${plan?.ready && html`<p><b>${plan.name}</b>은 이미 준비되어 있어요. 더할 것이 없어요.</p>`}
       ${plan && !plan.ready && html`<h2>${plan.name}</h2><p>있던 파일은 하나도 바꾸지 않고, 아래 ${plan.add.length}개만 더해요.</p>
         <ul class="adds">${groups.map(([why, files]) => html`<li><b>${why}</b><span>${files.map(({ file }) => file).filter((file) => !file.endsWith('.gitkeep')).join(', ')}</span></li>`)}</ul>

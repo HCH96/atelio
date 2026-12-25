@@ -36,7 +36,7 @@ function Made({ game, task, said, name, open }) {
   const change = said?.proposal?.changes?.[0];
   const short = change && change.before.length < 40 && change.after.length < 40;
   const picture = pair && !found?.same ? (old ? pair.before : pair.after) : !change ? task.shots[0]?.after : undefined;
-  const swap = picture && pair ? { onMouseEnter: () => setOld(true), onMouseLeave: () => setOld(false), onFocus: () => setOld(true), onBlur: () => setOld(false) } : {};
+  const swap = picture && pair ? { onMouseEnter: () => setOld(true), onMouseLeave: () => setOld(false), onFocus: (event) => { if (event.target.matches(':focus-visible')) setOld(true); }, onBlur: () => setOld(false) } : {};
   return html`<li class="made"><button type="button" onClick=${() => open(task.id)} ...${swap}><span class=${`picture ${picture ? '' : 'words'}`}>${picture ? html`<${Zoomed} src=${flow(game, picture)} box=${found?.box} alt="" />${pair && old && html`<em>고치기 전</em>`}` : change ? html`<span><small>${change.what}</small>${short && html`<s>${change.before}</s>`}<strong>${change.after}</strong></span>` : ''}</span>
     <b>${task.title}</b><small>${name} · ${task.status === 'reverted' ? '되돌림' : ago(task.doneAt)}</small></button></li>`;
 }

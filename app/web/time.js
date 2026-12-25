@@ -16,7 +16,8 @@ function Lanes({ slices, titles }) {
     if (last && part.start - last.end < 10 * 60_000) last.end = Math.max(last.end, part.end);
     else sessions.push({ start: part.start, end: part.end });
   }
-  const [at, setAt] = useState(sessions.length - 1);
+  // 처음에는 여러 작업이 함께 돈 가장 최근 때를 보여 준다.
+  const [at, setAt] = useState(() => { const busy = sessions.findLastIndex(({ start, end }) => new Set(parts.filter((part) => part.end > start && part.start < end).map(({ task }) => task)).size > 1); return busy < 0 ? sessions.length - 1 : busy; });
   const [tip, setTip] = useState();
   const now = sessions[Math.min(at, sessions.length - 1)];
   if (!now) return null;
@@ -56,7 +57,7 @@ export function Time({ game }) {
   const features = report.features.map((feature) => ({ id: feature.id, name: names[feature.id] ?? (feature.id === 'F00' ? '기능 정리' : feature.name), work: ['ai', 'script', 'talk'].reduce((all, kind) => all + (feature.times?.[kind] ?? 0), 0), human: feature.times?.human ?? 0, tokens: feature.steps.reduce((all, { tokens }) => all + (total(tokens) ?? 0), 0) })).sort((a, b) => b.work - a.work);
   return html`<div class="page"><p><a href=${link(game, 'loop')}>← 만드는 중</a></p><header class="top"><div><h1>${human > 60_000 ? `내가 답하기를 기다린 시간이 ${span(human)}이에요` : '나를 기다리느라 멈춘 시간은 거의 없어요'}</h1><p>${worst ? `가장 오래 기다린 것은 「${worst}」. ` : ''}${slow ? `AI는 ${STEPS[slow.step]}에 가장 오래 걸렸어요 (${span(slow.ms)})` : ''}</p></div></header>
     <${Lanes} slices=${slices} titles=${titles} />
-    <section class="paper"><h2>단계마다 쓴 시간</h2><p class="quiet">AI가 쓴 양은 읽고 쓴 글의 길이(토큰)예요. 많을수록 사용 한도가 빨리 줄어요.</p><${Bars} rows=${[...rows, { name: '나를 기다림', ms: human, tone: 'k-human' }, { name: '차례를 기다림 (겹친 것도 더함)', ms: queue, tone: 'k-wait' }]} /></section>
+    <section class="paper"><h2>단계마다 쓴 시간</h2><p class="quiet pad-side">AI가 쓴 양은 읽고 쓴 글의 길이(토큰)예요. 많을수록 사용 한도가 빨리 줄어요.</p><${Bars} rows=${[...rows, { name: '나를 기다림', ms: human, tone: 'k-human' }, { name: '차례를 기다림 (겹친 것도 더함)', ms: queue, tone: 'k-wait' }]} /></section>
     <section class="paper"><h2>기능마다</h2><table class="bars plain"><thead><tr><th>기능</th><th>일한 시간</th><th>나를 기다림</th><th>AI가 쓴 양</th></tr></thead><tbody>${features.map(({ id, name, work, human: waited, tokens }) => html`<tr key=${id}><th>${name}</th><td>${span(work)}</td><td>${waited ? span(waited) : ''}</td><td>${tokens ? count(tokens) : ''}</td></tr>`)}</tbody></table></section>
     ${Object.keys(report.causes).length > 0 && html`<section class="paper"><h2>고친 원인</h2><ul class="causes">${Object.entries(report.causes).map(([cause, times]) => html`<li>${{ 'unclear-spec': '모호한 명세', mistake: '구현 실수', 'missed-by-tests': '테스트가 못 잡음', 'not-considered': '처음에 생각하지 못함', environment: '실제 환경 문제' }[cause]} <b>${times}번</b></li>`)}</ul></section>`}</div>`;
 }

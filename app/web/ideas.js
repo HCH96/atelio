@@ -39,7 +39,7 @@ export function Ideas({ game, state, home }) {
   // 해 본 것이 기획으로 넘어갔으면 카드 하나로 보여 준다.
   const cards = [...(state?.talks ?? []).map((item) => ({ key: item.id, at: item.startedAt, to: link(game, 'plan', item.id), picture: picture(tried.get(item.id)), title: item.title.split(': 프로토타입을')[0], text: item.title, tag: html`<${TalkTag} status=${item.status} />` })),
     ...kept.filter((item) => !(item.talk && state?.talks.some(({ id }) => id === item.talk.id))).map(protoCard)].sort((a, b) => b.at - a.at);
-  return html`<div class="ideas"><${Write} key=${game} game=${game} name=${state?.name} />
+  return html`<div class="ideas">${!game && html`<p><a href="#/">← 프로젝트</a></p>`}<${Write} key=${game} game=${game} name=${state?.name} />
     ${cards.length > 0 && html`<section class="shelf"><h2>${game ? '이 게임의 아이디어' : '해 본 것'}</h2><ul>${cards.map((card) => html`<${Card} ...${card} />`)}</ul></section>`}
     ${dropped.length > 0 && html`<section class="shelf">${old ? html`<h2>버린 것</h2><ul>${dropped.map((item) => html`<${Card} ...${protoCard(item)} />`)}</ul>` : html`<p><${Button} small run=${() => setOld(true)}>버린 것 ${dropped.length}개 보기</${Button}></p>`}</section>`}</div>`;
 }

@@ -52,7 +52,7 @@ export function TaskSheet({ game, id, close, replay, tryOut, can }) {
     ${handed && html`<p class="mark run"><i>▶</i> ${handed}</p>`}
     ${needs && html`<section><${Needs} game=${game} task=${task} close=${close} /></section>`}
     ${['queued', 'running'].includes(task.status) && html`<p><${Button} small run=${async () => { await api(`${inGame(game, `task/${id}`)}/cancel`, {}); close(); }}>이 작업 그만두기</${Button}></p>`}
-    ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} /></section>`}
+    ${task.shots.length > 0 && html`<section><${Shots} game=${game} shots=${task.shots} conditions=${task.conditions} /></section>`}
     ${task.answered.length > 0 && html`<section><h3>도중에 정한 것</h3><ul>${task.answered.map(({ content, answer, by }) => html`<li>${content}<br /><b>${by === 'me' ? '나' : '다른 AI'}</b>: ${answer}</li>`)}</ul></section>`}
     <details><summary>자세한 기록</summary>
       <p>${GRADES[task.grade]}: ${task.gradeReason}</p>

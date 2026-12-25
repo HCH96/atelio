@@ -239,7 +239,7 @@ function JustDropped({ game, dropped }) {
   const [, tick] = useState(0);
   const one = dropped.find(({ droppedAt }) => Date.now() - droppedAt < 12_000);
   useEffect(() => { if (!one) return undefined; const wait = setTimeout(() => tick((old) => old + 1), 12_100 - (Date.now() - one.droppedAt)); return () => clearTimeout(wait); }, [one?.id, one?.droppedAt]);
-  return one && html`<p class="just" role="status"><span>안 하기로 했어요. 나중에도 ‘지난 것’에서 다시 맡길 수 있어요</span><${Button} small run=${() => api(inGame(game, `feedback/${one.id}/retry`), {})}>되살리기</${Button}></p>`;
+  return one && html`<p class="just" role="status"><span>안 하기로 했어요. 나중에도 아래 ‘지난 것’에서 되살릴 수 있어요</span><${Button} small run=${() => api(inGame(game, `feedback/${one.id}/retry`), {})}>되살리기</${Button}></p>`;
 }
 
 /** 새 기능이 다 만들어지면 바란 대로 됐는지 하나씩 해 본다. 아쉬우면 그 자리에서 말한다. */
@@ -342,7 +342,7 @@ export function Play({ game, state, open, replays, replay, past, setPast, away, 
       ${!past && !state.toTry?.length && mine.length + working.length === 0 && html`<div class="empty tip-slip"><p class="slip">이상하거나 아쉬우면 <b>F2</b>로 멈추고, 한마디 적${can.numbers ? '거나 직접 맞추세요' : '으세요'}.<br />방금 지나간 순간도 고를 수 있어요.</p></div>`}
       ${ended.length > 0 && html`<header><h2>게임에 들어간 것 ${ended.length}</h2></header><ul class="ended">${old.map((task) => { return html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status=${task.status} text=${task.title} /><small>${ago(task.revertedAt ?? task.doneAt)}</small></button></li>`; })}</ul>`}
       ${all && removed.length > 0 && html`<header><h2>되돌린 것</h2></header><ul class="ended">${removed.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status="reverted" text=${task.title} /><small>${ago(task.revertedAt)}</small></button></li>`)}</ul>`}
-      ${all && state.dropped.length > 0 && html`<header><h2>안 하기로 한 것</h2></header><ul class="ended gone">${state.dropped.map((item) => html`<li key=${item.id}><p>${saidOf(item)} <small>${ago(item.droppedAt)}</small></p><${Button} small run=${() => api(inGame(game, `feedback/${item.id}/retry`), {})}>다시 맡기기</${Button}></li>`)}</ul>`}
+      ${all && state.dropped.length > 0 && html`<header><h2>안 하기로 한 것</h2></header><ul class="ended gone">${state.dropped.map((item) => html`<li key=${item.id}><p>${saidOf(item)} <small>${ago(item.droppedAt)}</small></p><${Button} small run=${() => api(inGame(game, `feedback/${item.id}/retry`), {})}>되살리기</${Button}></li>`)}</ul>`}
       ${hidden > 0 && html`<div class="row-buttons pad"><${Button} small run=${() => setAll(!all)}>${all ? '접기' : `지난 것 ${hidden}개 더 보기`}</${Button}></div>`}`}
     </aside></div>`;
 }

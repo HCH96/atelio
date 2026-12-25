@@ -172,7 +172,9 @@ function Pair({ game, name, before, after }) {
   return html`<figure class="pair">${[['고치기 전', before], ['고친 뒤', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} alt=${`${name} ${title}`} /></div>`)}</figure>
     ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '달라진 곳만 크게 보기' : '전체 화면으로 보기'}</button>`}`;
 }
-export const Shots = ({ game, shots }) => shots.map((shot) => html`<${Pair} key=${shot.name} game=${game} ...${shot} />`);
+export const Shots = ({ game, shots, conditions = [] }) => shots.map((shot, index) => { const said = conditions.find(({ id }) => shot.name.startsWith(`${id}-`))?.text.replaceAll('`', '').replace(/\s*\(R\d[^)]*\)/g, '');
+  // 조건에는 찍는 방법이 섞여 있다. 사람이 읽을 수 있는 문장일 때만 제목으로 쓴다.
+  const about = shots.length > 1 && (said && !/[{}_:]|\b(?:click|store|wait|key|hold)/.test(said) ? said : `${index + 1}번째로 확인한 화면`); return html`<div key=${shot.name}>${about && html`<p class="quiet">${about}</p>`}<${Pair} game=${game} ...${shot} /></div>`; });
 
 /** 먼저 끝나야 하는 것부터 차례대로. 어느 화면에서나 같은 순서로 보인다. */
 export function inOrder(tasks) {
