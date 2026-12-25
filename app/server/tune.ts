@@ -22,7 +22,11 @@ const numberAt = (code: string, value: number): RegExpExecArray | undefined => {
   const found = [...code.matchAll(NUMBER)].filter(([text]) => Number(text) === value);
   return found.length === 1 ? found[0] : undefined;
 };
-const once = (text: string, part: string): boolean => part !== '' && text.split(part).length === 2;
+/** 딱 한 번 나오고, 양 끝의 숫자가 더 긴 숫자의 일부가 아니다. */
+const once = (text: string, part: string): boolean => {
+  const around = part === '' ? [] : text.split(part);
+  return around.length === 2 && !(/[\d.]$/.test(part) && /^(?:\d|\.\d)/.test(around[1])) && !(/^[\d.]/.test(part) && /[\d.]$/.test(around[0]));
+};
 
 /** AI가 적은 것 중에 정말로 바꿔 끼울 수 있는 것만 남긴다. */
 export function usable(game: Game, knobs: Knob[], most = 3): Knob[] {
