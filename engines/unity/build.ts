@@ -69,19 +69,23 @@ export function pairUp(root: string): void {
 const KEPT = '.workflow/unity/before';
 const settings = (root: string): string[] => ['ProjectSettings', 'Packages'].flatMap((folder) => (existsSync(join(root, folder)) ? readdirSync(join(root, folder), { withFileTypes: true }).filter((entry) => entry.isFile()).map(({ name }) => join(folder, name)) : []));
 /** 유니티가 켜지면서 설정 파일을 새로 만들거나 고쳐 쓴다. 고친 것을 합칠 때 부딪히지 않게 켜기 전 것을 따로 두었다가 되돌린다. */
-function keepSettings(root: string): void {
+export function keepSettings(root: string): void {
   putBack(root); // 지난번에 빌드하다 꺼졌으면 그때 것이 남아 있다.
   const making = join(root, `${KEPT}-making`);
   rmSync(making, { recursive: true, force: true });
   for (const file of settings(root)) cpSync(join(root, file), join(making, file), { preserveTimestamps: true });
   renameSync(making, join(root, KEPT));
 }
-function putBack(root: string): void {
+export function putBack(root: string): void {
   rmSync(join(root, PACKAGE), { recursive: true, force: true });
   const kept = join(root, KEPT);
   if (!existsSync(kept)) return;
-  for (const file of settings(root)) if (!existsSync(join(kept, file))) rmSync(join(root, file));
-  for (const file of settings(kept)) if (!existsSync(join(root, file)) || !readFileSync(join(root, file)).equals(readFileSync(join(kept, file)))) cpSync(join(kept, file), join(root, file), { preserveTimestamps: true });
+  // 그사이 합쳐진 작업이 바꾼 설정은 깃에 적힌 것과 같다. 그것은 건드리지 않는다.
+  const { status, stdout } = spawnSync('git', ['-c', 'core.quotepath=off', 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', 'ProjectSettings', 'Packages'], { cwd: root, encoding: 'utf8', windowsHide: true });
+  const dirty = status === 0 ? new Set(stdout.split('\0').map((line) => line.slice(3))) : undefined;
+  const ours = (file: string): boolean => !dirty || dirty.has(file.replaceAll('\\', '/'));
+  for (const file of settings(root)) if (!existsSync(join(kept, file)) && ours(file)) rmSync(join(root, file));
+  for (const file of settings(kept)) if (ours(file)) if (!existsSync(join(root, file)) || !readFileSync(join(root, file)).equals(readFileSync(join(kept, file)))) cpSync(join(kept, file), join(root, file), { preserveTimestamps: true });
   rmSync(kept, { recursive: true, force: true });
 }
 
@@ -97,6 +101,17 @@ async function borrowLibrary(root: string, say?: (text: string) => void): Promis
 
 const TOOK = '.workflow/unity/took.json';
 /** 유니티를 화면 없이 켜서 일을 하나 시킨다. 다리는 그동안만 넣어 둔다. */
+/** 빌드하는 동안 사람이 직접 커밋해도 도우미 코드가 섞이지 않게, 이 컴퓨터에서만 쓰는 깃 목록에서 뺀다. */
+export function hideBridge(root: string): void {
+  const { status, stdout } = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'], { cwd: root, encoding: 'utf8', windowsHide: true });
+  if (status !== 0) return;
+  const file = stdout.trim();
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  if (text.includes(`${PACKAGE}/`)) return;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${PACKAGE}/\n`);
+}
+
 async function batch(project: Project, name: string, args: string[], { say, what, bridge = false, skip, before }: { say?: (text: string) => void; what: string; bridge?: boolean; /** 차례를 기다리는 동안 남이 끝냈으면 하지 않는다. */ skip?: () => boolean; before?: () => void }): Promise<Ran> {
   const { root, engine } = project;
   return alone('unity', async () => {
@@ -120,6 +135,7 @@ async function batch(project: Project, name: string, args: string[], { say, what
     };
     const timer = setInterval(tell, 1000);
     try {
+      if (bridge) hideBridge(root);
       if (bridge) cpSync(BRIDGE, join(root, PACKAGE), { recursive: true });
       tell();
       const { ok } = await run(engine.exe, ['-batchmode', '-nographics', '-projectPath', root, '-logFile', log, ...args], { cwd: root });

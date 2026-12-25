@@ -1,10 +1,11 @@
 // 유니티는 라이선스가 있어야 켜진다. 켜지 않고도 알 수 있는 것을 시험한다.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { pairUp, readResults, versionOf } from '../../engines/unity/build.ts';
+import { hideBridge, keepSettings, pairUp, putBack, readResults, versionOf } from '../../engines/unity/build.ts';
 import { engine } from '../../engines/unity/engine.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'atelio-unity-test-'));
@@ -45,4 +46,28 @@ test('적힌 버전으로만 연다', () => {
   put('ProjectSettings/ProjectVersion.txt', 'm_EditorVersion: 1999.1.1f1\nm_EditorVersionWithRevision: 1999.1.1f1 (abc)\n');
   assert.equal(versionOf(root), '1999.1.1f1');
   assert.throws(() => engine.detect(root), /1999\.1\.1f1.*그 버전이 없어요/);
+});
+
+test('빌드하는 동안 들어가는 도우미 코드는 직접 커밋해도 섞이지 않는다', () => {
+  const git = (...args: string[]): string => { const { status, stdout } = spawnSync('git', args, { cwd: root, encoding: 'utf8' }); assert.equal(status, 0); return stdout; };
+  git('init', '-q');
+  hideBridge(root); hideBridge(root);
+  put('Packages/com.atelio.bridge/Runtime/Bridge.cs', 'x');
+  put('Packages/manifest.json', '{}');
+  git('add', '-A');
+  assert.equal(git('ls-files', 'Packages').trim(), 'Packages/manifest.json');
+  assert.equal(readFileSync(join(root, '.git/info/exclude'), 'utf8').match(/com\.atelio\.bridge/g)?.length, 1);
+});
+
+test('유니티가 고친 설정은 되돌리고, 그사이 합쳐진 설정은 그대로 둔다', () => {
+  const git = (...args: string[]): void => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root }).status, 0);
+  put('ProjectSettings/Time.asset', 'a'); put('ProjectSettings/Tag.asset', 'a');
+  git('add', '-A'); git('commit', '-qm', 'a');
+  keepSettings(root);
+  put('ProjectSettings/Time.asset', 'merged'); git('commit', '-qam', 'b');
+  put('ProjectSettings/Tag.asset', 'engine'); put('ProjectSettings/New.asset', 'engine');
+  putBack(root);
+  assert.equal(readFileSync(join(root, 'ProjectSettings/Time.asset'), 'utf8'), 'merged');
+  assert.equal(readFileSync(join(root, 'ProjectSettings/Tag.asset'), 'utf8'), 'a');
+  assert.ok(!existsSync(join(root, 'ProjectSettings/New.asset')));
 });

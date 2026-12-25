@@ -122,6 +122,8 @@ try {
   });
   await step('처음 살펴보기가 모두 통과', async () => { const { checks } = await settled(); const bad = checks.filter(({ state }: Any) => state !== 'ok'); need(bad.length === 0, bad.map(({ name, problem }: Any) => `${name}: ${problem}`).join('\n')); });
   await step('도우미 코드가 게임에 남지 않음', async () => {
+    // 고친 게임을 미리 빌드하는 중이면 끝날 때까지만 있다.
+    await until(async () => !/atelio.?bridge/i.test(git(root, 'status', '--porcelain', '--ignored')), 3, '빌드가 끝났는데도 도우미 코드가 게임 폴더에 남아 있음');
     const dirty = git(root, 'status', '--porcelain').trim();
     need(dirty === '', `켜고 고친 뒤에 남은 파일:\n${dirty}`);
     need(!/atelio.?bridge/i.test(git(root, 'ls-files')), '도우미 코드가 게임의 기록에 들어갔음');
