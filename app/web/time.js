@@ -22,7 +22,7 @@ function Lanes({ slices, titles }) {
   const now = sessions[Math.min(at, sessions.length - 1)];
   if (!now) return null;
   const own = parts.filter(({ start, end }) => end > now.start && start < now.end);
-  const lanes = [...Map.groupBy(own, ({ task }) => task)].sort((a, b) => a[1][0].start - b[1][0].start);
+  const lanes = [...Map.groupBy(own, ({ task }) => task)].sort((a, b) => Math.min(...a[1].map(({ start }) => start)) - Math.min(...b[1].map(({ start }) => start)));
   const long = now.end - now.start || 1;
   const step = [1, 2, 5, 10, 15, 30, 60, 120, 240].map((minutes) => minutes * 60_000).find((size) => long / size <= 6) ?? 480 * 60_000;
   const ticks = [];

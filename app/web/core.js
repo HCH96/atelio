@@ -203,7 +203,7 @@ export function Left({ until, from }) {
   const [, tick] = useState(0);
   useEffect(() => { const timer = setInterval(() => tick((old) => old + 1), 5000); return () => clearInterval(timer); }, []);
   const left = (until - Date.now()) / 1000;
-  return html`<span class="quiet"> · ${left > 90 ? `약 ${Math.round(left / 60)}분 남았어요` : left > 20 ? '1분쯤 남았어요' : left > -20 ? '거의 다 됐어요' : `보통보다 오래 걸려요. 시작한 지 ${Math.max(1, Math.round((Date.now() - (from ?? until)) / 60000))}분`}</span>`;
+  return html`<span class="quiet"> · ${left > 90 ? `약 ${Math.round(left / 60)}분 남았어요` : left > 20 ? '1분쯤 남았어요' : left > -20 ? '예상한 시간이 다 돼 가요' : `보통보다 오래 걸려요. 시작한 지 ${Math.max(1, Math.round((Date.now() - (from ?? until)) / 60000))}분`}</span>`;
 }
 /** 바뀌는 값. 색이면 견본을 함께 보여 준다. */
 export const Value = ({ text }) => { const color = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3})\b/i.exec(text)?.[0]; return html`${color && html`<i class="swatch" style=${{ background: color }} aria-hidden="true"></i>`}${text}`; };

@@ -1,6 +1,6 @@
 // 떠오른 것을 적는 곳. 먼저 해 볼 수도 있고, 바로 기획할 수도 있다. 지금까지의 아이디어가 그림과 함께 모인다.
 import { useEffect, useRef, useState } from './vendor/preact.js';
-import { ago, api, Button, go, html, Icon, inGame, link } from './core.js';
+import { ago, api, Button, flow, go, html, Icon, inGame, link } from './core.js';
 
 const PROTO = { thinking: ['▶', '만드는 중', 'run'], ready: ['✓', '해 볼 수 있어요', 'done'], failed: ['■', '멈췄어요', 'stuck'], dropped: ['·', '버렸어요', 'wait'], real: ['✓', '게임으로 넘겼어요', 'done'] };
 const TALK = { thinking: ['▶', '기획하는 중', 'run'], asking: ['?', '정할 것이 있어요', 'ask'], ready: ['?', '승인해 주세요', 'ask'], approved: ['✓', '승인했어요', 'done'], making: ['▶', '만드는 중', 'run'], made: ['✓', '게임에 들어갔어요', 'done'], failed: ['■', '멈췄어요', 'stuck'] };
@@ -27,7 +27,7 @@ function Write({ game, name }) {
       ${game && html`<label class="fresh-game"><input type="checkbox" checked=${fresh} onChange=${(event) => setFresh(event.target.checked)} />이 게임 말고 새 게임으로</label>`}</div></section>`;
 }
 
-const Card = ({ to, picture, title, tag, at, text }) => { const [bad, setBad] = useState(false); return html`<li><a href=${to}><span class="picture">${picture && !bad ? html`<img src=${picture} alt="" onError=${() => setBad(true)} />` : html`<q>${text}</q>`}</span><b>${title}</b><span>${tag} <small>${ago(at)}</small></span></a></li>`; };
+const Card = ({ to, scene, picture, title, tag, at, text }) => { const [bad, setBad] = useState(false); return html`<li><a href=${to}><span class="picture">${picture && !bad ? html`<img src=${picture} alt="" onError=${() => setBad(true)} />` : html`${scene && html`<img src=${scene} alt="" onError=${(event) => { event.target.hidden = true; }} />`}<q>${text}</q>`}</span><b>${title}</b><span>${tag} <small>${ago(at)}</small></span></a></li>`; };
 
 export function Ideas({ game, state, home }) {
   const [old, setOld] = useState(false);
@@ -41,6 +41,6 @@ export function Ideas({ game, state, home }) {
   const cards = [...(state?.talks ?? []).map((item) => ({ key: item.id, at: item.startedAt, to: link(game, 'plan', item.id), picture: picture(tried.get(item.id)), title: item.name ?? item.title.split(': 프로토타입을')[0], text: item.title, tag: html`<${TalkTag} status=${item.status === 'approved' && item.tasks?.length > 0 ? stageOf(item.tasks, state.tasks) : item.status} />` })),
     ...kept.filter((item) => !(item.talk && state?.talks.some(({ id }) => id === item.talk.id))).map(protoCard)].sort((a, b) => b.at - a.at);
   return html`<div class="ideas">${!game && html`<p><a href="#/"><${Icon} of="←" /> 프로젝트</a></p>`}<${Write} key=${game} game=${game} name=${state?.name} />
-    ${cards.length > 0 && html`<section class="shelf"><h2>${game ? '이 게임의 아이디어' : '해 본 것'}</h2><ul>${cards.map((card) => html`<${Card} ...${card} />`)}</ul></section>`}
+    ${cards.length > 0 && html`<section class="shelf"><h2>${game ? '이 게임의 아이디어' : '해 본 것'}</h2><ul>${cards.map((card) => html`<${Card} ...${card} scene=${game && flow(game, '.workflow/cover.png')} />`)}</ul></section>`}
     ${dropped.length > 0 && html`<section class="shelf">${old ? html`<h2>버린 것</h2><ul>${dropped.map((item) => html`<${Card} ...${protoCard(item)} />`)}</ul>` : html`<p><${Button} small run=${() => setOld(true)}>버린 것 ${dropped.length}개 보기</${Button}></p>`}</section>`}</div>`;
 }

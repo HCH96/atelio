@@ -180,7 +180,9 @@ h1.mark.run .ico { color: var(--run); } h1.mark.done .ico { color: var(--done); 
 .frame { position: relative; flex: 1; min-height: 0; border: 2px solid var(--bezel-edge); border-radius: 4px; background: var(--screen); transition: border-color var(--fast); }
 .frame:has(.shot-layer) { border-color: var(--pencil); box-shadow: 0 0 0 2px var(--pencil); }
 .frame iframe { display: block; width: 100%; height: 100%; border: 0; }
-.frame.off { display: grid; place-items: center; }
+.frame.off { display: grid; place-items: center; overflow: hidden; }
+.start > .dim { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .35; }
+.start > .dim ~ * { position: relative; }
 .start { display: grid; justify-items: center; gap: var(--g4); padding: var(--g5); text-align: center; }
 .start p { color: var(--text2); }
 .start p.mark.run { color: var(--run); } .start p.mark.stuck { color: var(--stuck); }
@@ -227,7 +229,7 @@ aside > .pad, aside .links.pad { padding-inline: 0; }
 .fix-head { display: grid; gap: var(--g3); }
 .fix-head img { width: 100%; aspect-ratio: 2 / 1; border-radius: var(--r1); object-fit: cover; }
 .sheet-body .fix-head:has(img) { grid-template-columns: 240px minmax(0, 1fr); }
-.fix-head > div { display: grid; gap: 6px; }
+.fix-head > div { display: grid; gap: var(--g4); }
 .fix-head > div:only-child { grid-column: 1 / -1; }
 .choose { display: grid; gap: var(--g2); }
 .choose .btn, .choose .button-box { width: 100%; }
@@ -305,6 +307,7 @@ aside .setup { margin-bottom: 10px; padding: var(--g4); border-radius: var(--r2)
 .number { display: inline-grid; grid-template-columns: auto 36px; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; }
 .number input { width: 5.4em; min-height: 34px; padding: 2px 8px; color: var(--text); font-size: var(--t3); font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; }
 .number input::-webkit-inner-spin-button { display: none; }
+.numbers .one:last-child { margin-bottom: calc(-1 * var(--g4)); }
 .numbers .range { visibility: hidden; grid-column: 1 / -1; line-height: 1.2; }
 .numbers .one:focus-within .range { visibility: visible; }
 .picks { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: var(--g2); }
@@ -318,7 +321,7 @@ dialog::backdrop { background: var(--veil); animation: fade var(--move); }
 @keyframes fade { from { opacity: 0; } }
 dialog.side { margin: 0 0 0 auto; width: min(760px, 100vw); height: 100dvh; max-width: none; max-height: none; border-radius: var(--r3) 0 0 var(--r3); box-shadow: var(--float); animation: slide var(--move); }
 .sheet { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
-.sheet > header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--g4); padding: var(--g6) var(--g6) var(--g3); }
+.sheet > header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--g4); padding: var(--g6) calc(var(--g6) + 12px) var(--g3) var(--g6); }
 .sheet > header h2 { font-size: var(--t4); font-weight: 800; line-height: 1.3; letter-spacing: -.03em; }
 .sheet > header .btn { flex: none; }
 .sheet-body { display: grid; align-content: start; gap: var(--g5); padding: var(--g3) var(--g6) var(--g6); overflow: auto; }
@@ -531,13 +534,16 @@ details > .options { padding-top: var(--g4); }
 .fresh-game input { width: 18px; height: 18px; }
 .ideas .shelf a { display: grid; gap: 2px; text-decoration: none; }
 .ideas .shelf b { margin-top: 10px; font-weight: 650; }
-.ideas .shelf .picture:has(q) { place-items: start; background: var(--mine); color: var(--mine-text); }
-.ideas .shelf ul:not(:has(img)) .picture { aspect-ratio: auto; min-height: 120px; }
+/* 아직 해 보지 않은 것은 지금 게임 그림 옆에 내가 적은 말을 둔다. */
+.ideas .shelf .picture:has(q) { display: flex; align-items: stretch; background: var(--s1); }
+.ideas .shelf .picture:has(q) img { flex: none; width: 42%; height: auto; min-height: 0; object-fit: cover; }
+.ideas .shelf ul:not(:has(img:only-child)) .picture { aspect-ratio: auto; height: 148px; }
 .ideas q { quotes: none; padding: 20px; font-size: 17px; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* 해 본 것 */
 .decide { display: grid; gap: 10px; margin-bottom: 10px; padding: var(--g4); border-radius: var(--r2); background: var(--s1); }
 .decide > .btn, .decide > .button-box { width: 100%; }
+.decide.bare { padding: 0; background: none; }
 .said { display: grid; align-content: start; justify-items: start; gap: var(--g4); }
 .said .slip { justify-self: end; max-width: 88%; display: grid; gap: var(--g2); border-radius: var(--r3) var(--r3) 4px var(--r3); }
 .said .slip img { border-radius: var(--r1); }
@@ -547,7 +553,7 @@ details > .options { padding-top: var(--g4); }
 .plan-page { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
 .plan-page.approved { grid-template-columns: 1fr; }
 .plan-page > article { overflow: auto; padding: var(--g4) var(--g5) 0; display: grid; align-content: start; gap: var(--g5); }
-.plan-page > article > * { width: 100%; max-width: 860px; }
+.plan-page > article > * { width: 100%; max-width: 1040px; }
 .plan-page > article::after { content: ''; height: var(--g2); }
 .plan-page > article > header { display: flex; justify-content: space-between; gap: var(--g4); }
 .plan-page > article > header a { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); text-decoration: none; }
@@ -558,11 +564,11 @@ details > .options { padding-top: var(--g4); }
 .asked { color: var(--text2); font-size: var(--t1); }
 .picked { font-weight: 650; }
 .picked + .asked { margin-top: 2px; }
-.working .scene { width: 100%; max-width: 680px; aspect-ratio: 16 / 9; margin-top: var(--g4); border-radius: var(--r2); object-fit: cover; object-position: top; box-shadow: 0 0 0 1px var(--s4); }
+.working .scene { width: 100%; height: min(52vh, 560px); margin-top: var(--g4); border-radius: var(--r2); object-fit: cover; object-position: top; box-shadow: 0 0 0 1px var(--s4); }
 .said details { width: 100%; }
 .said details[open] > .said { margin-top: var(--g3); }
 .working { padding: 0; display: grid; justify-items: start; gap: var(--g4); }
-.working .stages { width: 100%; max-width: 680px; margin: var(--g3) 0; }
+.working .stages { width: 100%; margin: var(--g3) 0; }
 .plan-page .stages span { white-space: normal; }
 .questions { display: grid; gap: var(--g6); width: 100%; }
 .questions legend { font-size: 22px; font-weight: 750; letter-spacing: -.02em; }
@@ -670,9 +676,10 @@ ol.steps details > :not(summary) { margin: var(--g2) 0 0 20px; }
   .under .btn.main { min-width: 0; }
   .page, .making, .ideas, .blank { padding-inline: var(--g4); }
   .app-bar { gap: 6px; padding-left: var(--g4); padding-right: 146px; }
-  .app-bar nav a, .gear { padding: 0 8px; }
-  .app-bar nav a::after, .gear::after { inset-inline: 8px; }
-  .app-bar nav a .mark { right: -4px; }
+  .app-bar nav a, .gear { padding: 0 11px; }
+  .app-bar nav a::after, .gear::after { inset-inline: 11px; }
+  .app-bar nav a .mark { right: -1px; }
+  .pitch { align-items: start; }
   .pick { width: 112px; }
   .app-bar select { padding-left: 6px; }
   .settings { grid-template-columns: minmax(0, 1fr); }

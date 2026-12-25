@@ -1,10 +1,12 @@
 // 앱을 켜면 처음 보는 화면: 최근 프로젝트, 새 프로젝트, 기존 게임 열기, 프로젝트 설정
-import { useEffect, useRef, useState } from './vendor/preact.js';
+import { useEffect, useState } from './vendor/preact.js';
 import { ago, api, Button, flow, go, html, Icon, inGame, link, useData, Wait } from './core.js';
 
 const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?${cover}`;
 /** 위치는 끝의 두 칸만 보여 주고, 올려 두면 전체가 나온다. */
 const where = (root) => { const parts = root.split(/[\\/]/); return parts.length > 4 ? `… \\ ${parts.slice(-3, -1).join(' \\ ')}` : root; };
+/** 긴 위치는 앞을 줄인다. 중요한 것은 끝이다. */
+const tail = (path) => { const parts = path.split(/[\\/]/); return path.length > 48 && parts.length > 4 ? `… \\ ${parts.slice(-3).join(' \\ ')}` : path; };
 const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정을 읽지 못함</span>` : game.needs > 0 ? html`<span class="mark ask"><${Icon} of="?" /> 답할 것 ${game.needs}개</span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 만드는 중</span>` : game.left > 0 ? html`<small>할 일 ${game.left}개</small>` : '');
 
 const Project = ({ item, game, big, twin, proto }) => (item.found ? html`<a title=${item.root} class=${`project ${big ? 'big' : ''}`} href=${link(item.id, 'play')}>
@@ -76,7 +78,7 @@ function Options({ value, change }) {
 }
 const clean = (options) => ({ ...options, heavy: options.heavy.map((line) => line.trim()).filter(Boolean) });
 
-const Folder = ({ value, change, label, title, kind }) => { const box = useRef(); const end = () => { if (box.current && document.activeElement !== box.current) box.current.scrollLeft = box.current.scrollWidth; }; useEffect(end, [value]); return html`<label class="folder"><b>${label}</b><span><input type="text" ref=${box} title=${value} onBlur=${() => setTimeout(end)} value=${value} spellcheck="false" onInput=${(event) => change(event.target.value)} /><${Button} kind=${kind} run=${async () => { const picked = await window.atelio.pickFolder(title); if (picked) change(picked); }}>폴더 고르기</${Button}></span></label>`; };
+const Folder = ({ value, change, label, title, kind }) => { const [typing, setTyping] = useState(false); return html`<label class="folder"><b>${label}</b><span><input type="text" title=${value} onFocus=${() => setTyping(true)} onBlur=${() => setTyping(false)} value=${typing ? value : tail(value)} spellcheck="false" onInput=${(event) => change(event.target.value)} /><${Button} kind=${kind} run=${async () => { const picked = await window.atelio.pickFolder(title); if (picked) change(picked); }}>폴더 고르기</${Button}></span></label>`; };
 
 export function NewProject() {
   const { data, error } = useData('start');
