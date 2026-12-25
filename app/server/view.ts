@@ -23,6 +23,8 @@ export interface TaskView {
   /** 지금 상태를 한 문장으로 */
   line: string;
   stages: Stage[];
+  /** 먼저 끝나야 하는 작업 */
+  waits: string[];
   since?: number; doneAt?: number; attempts: number;
   shots: { name: string; before?: string; after: string }[];
 }
@@ -163,9 +165,10 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
     : record.status === 'blocked' ? (record.waiting === 'plan' ? 'plan' : isStuck(record) ? 'stuck' : 'ask')
     : running ? 'running' : 'queued';
   const waiting = task.depends.filter((id) => !done.merged.has(id));
+  const before = waiting.map((id) => `「${done.tasks.find((item) => item.id === id)?.title ?? id}」`);
   const line = {
     running: DOING[state?.step ?? 'implement'] ?? '일하는 중',
-    queued: waiting.length > 0 ? `${waiting.join(', ')}이 끝나면 시작해요` : !alive ? (record.prepared ? '멈춰 있어요. 루프를 켜면 이어서 해요' : '루프를 켜면 시작해요')
+    queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive ? (record.prepared ? '멈춰 있어요. 루프를 켜면 이어서 해요' : '루프를 켜면 시작해요')
       : state?.state === 'merge-wait' ? '다 됐고, 합칠 차례를 기다려요' : state?.reason?.includes('기다림') ? '같은 파일을 고치는 작업이 끝나길 기다려요' : '차례를 기다려요',
     ask: '정해 주실 것이 있어요', plan: '계획을 보고 승인해 주세요', stuck: record.questions.some(({ aiError, answer }) => aiError && !answer) ? 'AI가 오류로 멈췄어요' : '여러 번 해 봤지만 되지 않았어요',
     done: '게임에 들어갔어요', reverted: '되돌렸어요',
@@ -173,7 +176,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   return {
     id: task.id, title: task.title, category: task.category, feature: task.feature, grade: record.raised ? 'heavy' : task.grade, gradeReason: record.raised ?? task.gradeReason,
     ...(record.raised ? { raised: record.raised } : {}), ...(task.cause ? { cause: CAUSE_NAMES[task.cause] } : {}),
-    status, line, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), attempts: record.totalAttempts,
+    status, line, waits: waiting, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), attempts: record.totalAttempts,
     shots: shotsOf(game, task.id),
   };
 }

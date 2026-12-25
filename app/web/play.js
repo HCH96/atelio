@@ -1,7 +1,7 @@
 // 게임을 켜고, 이상한 곳을 멈춰 찍고, 한마디 적는 화면
 import { useEffect, useRef, useState } from './vendor/preact.js';
 import { Setup } from './home.js';
-import { api, Button, flow, GRADES, html, inGame, Mark, Say, Stages } from './core.js';
+import { ago, api, Button, flow, GRADES, html, inGame, Mark, Say, Stages } from './core.js';
 
 const RED = '#e0382a';
 
@@ -70,7 +70,7 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover }) {
   // 찍지 않고 놀기만 해도 시작 화면에 그림이 남게, 켜고 조금 뒤에 한 번 담아 둔다.
   useEffect(() => {
     if (!cover) return undefined;
-    const wait = setTimeout(async () => { if (canvas.current || !frame.current) return; const { left, top, width, height } = frame.current.getBoundingClientRect(); cover(await window.atelio.capture({ x: left, y: top, width, height })).catch(() => {}); }, 8000);
+    const wait = setTimeout(async () => { if (canvas.current || !frame.current || document.querySelector('dialog[open]')) return; const { left, top, width, height } = frame.current.getBoundingClientRect(); cover(await window.atelio.capture({ x: left, y: top, width, height })).catch(() => {}); }, 8000);
     return () => clearTimeout(wait);
   }, [url, version]);
 
@@ -104,21 +104,18 @@ export function Stage({ url, version, send, sendLabel, hint, note, cover }) {
     resume();
   }
 
-  const points = lines.flat();
-  // 말풍선이 표시를 가리지 않게 넓은 쪽에 둔다.
-  const right = points.length > 0 && points.reduce((sum, [x]) => sum + x, 0) / points.length > (shot?.w ?? 0) / 2;
   return html`<div class="stage"><div class="frame"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div>
       <iframe ref=${frame} key=${`${url} ${version}`} src=${url} title="게임" allow="autoplay; gamepad; fullscreen"></iframe>
       ${shot && html`<div class="shot-layer"><img src=${shot.image} alt="멈춘 화면" />
         <svg ref=${canvas} viewBox=${`0 0 ${shot.w} ${shot.h}`} preserveAspectRatio="none" onPointerDown=${down} onPointerMove=${move} onPointerUp=${() => { drawing.current = false; }}>
-          ${lines.map((line) => html`<path d=${path(line)} fill="none" stroke=${RED} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`)}</svg>
-        <div class=${`slip note ${right ? 'left' : ''}`}><p>${lines.length === 0 ? '이상한 곳에 동그라미를 그리고 한마디 적어 주세요' : '무엇이 이상한가요?'}</p>
-          <${Say} focus placeholder=${hint} label=${sendLabel} rows=${3} send=${submit} />
-          <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines([])}>표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>계속하기</button></div></div></div>`}</div>
-    <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. Esc를 누르면 이어서 해요</span>` : html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
+          ${lines.map((line) => html`<path d=${path(line)} fill="none" stroke=${RED} stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`)}</svg></div>`}</div>
+    ${shot && html`<div class="note"><div class="slip"><h2>${lines.length === 0 ? '무엇이 이상한가요?' : '여기가 어떤가요?'}</h2><p>${lines.length === 0 ? '화면에 색연필로 동그라미를 그리면 더 정확해요. 말만 적어도 돼요.' : '한마디면 돼요. 원인은 AI가 찾아요.'}</p>
+      <${Say} focus placeholder=${hint} label=${sendLabel} rows=${4} send=${submit} />
+      <div class="row-buttons">${lines.length > 0 && html`<button type="button" class="btn small" onClick=${() => setLines([])}>표시 지우기</button>`}<button type="button" class="btn small" onClick=${resume}>그만두고 이어 하기</button></div></div></div>`}
+    <div class="under">${shot ? html`<span class="quiet">게임이 멈춰 있어요. 이상한 곳에 동그라미를 그려 보세요. Esc를 누르면 이어서 해요</span>` : html`<${Button} kind="main" run=${stop}>멈추고 찍기 <kbd>F2</kbd></${Button}>`}${!shot && note}${problem && html`<span class="problem" role="alert">${problem}</span>`}</div></div>`;
 }
 
-function Slip({ game, item, task, open, replay }) {
+export function Slip({ game, item, task, open, replay }) {
   const path = inGame(game, `feedback/${item.id}`);
   const [more, setMore] = useState(false);
   const { proposal } = item;
@@ -151,21 +148,25 @@ export function Play({ game, state, open, replays, replay }) {
   // 열면 바로 켠다. 켜려고 한 번 더 누르지 않게.
   useEffect(() => { if (!playing.get(game)) start(); }, [game]);
   const byId = new Map(state.tasks.map((task) => [task.id, task]));
-  const order = (item) => (item.status !== 'approved' ? 0 : ['done', 'reverted'].includes(byId.get(item.task)?.status) ? 2 : 1);
-  const list = [...state.feedback].sort((a, b) => order(a) - order(b) || b.at - a.at);
+  const groupOf = (item) => { const status = byId.get(item.task)?.status; return item.status === 'thinking' ? 'working' : item.status !== 'approved' || ['ask', 'plan', 'stuck'].includes(status) ? 'mine' : ['done', 'reverted'].includes(status) ? 'ended' : 'working'; };
+  const list = [...state.feedback].sort((a, b) => b.at - a.at);
+  const { mine = [], working = [], ended = [] } = Object.groupBy(list, groupOf);
   const ready = list.filter(({ status, proposal }) => status === 'ready' && proposal.kind === 'fix');
   const fresh = state.tasks.filter(({ doneAt, status }) => url && status === 'done' && doneAt > started);
   const [all, setAll] = useState(false);
-  const shown = all ? list : list.slice(0, 12);
+  const old = all ? ended : ended.slice(0, 8);
+  const slips = (items) => html`<ul class="fixes">${items.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} task=${byId.get(item.task)} open=${open} replay=${replay} />`)}</ul>`;
   return html`<div class="play"><section class="desk">
-      ${url ? html`<${Stage} url=${url} version=${replays} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="원인 찾기" send=${(body) => api(inGame(game, 'feedback'), body)} cover=${(image) => keepCover(game, image)}
+      ${url ? html`<${Stage} url=${url} version=${replays} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="보내기" send=${(body) => api(inGame(game, 'feedback'), body)} cover=${(image) => keepCover(game, image)}
           note=${fresh.length > 0 ? html`<span class="fresh"><span class="mark done"><i>✓</i> ${fresh.length === 1 ? fresh[0].title : `${fresh.length}가지가 게임에 들어갔어요`}</span><${Button} small run=${replay}>새로 켜서 해 보기</${Button}></span>` : html`<${Button} run=${replay}>처음부터 다시</${Button}>`} />`
         : html`<div class="stage"><div class="frame off"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div><div class="start"><h1>${state.name}</h1>${problem ? html`<p class="mark stuck long" role="alert"><i>■</i> ${problem}</p><${Button} kind="main" run=${start}>다시 켜기</${Button}>` : html`<p class="mark run"><i>▶</i> 게임을 켜는 중</p>`}</div></div></div>`}
     </section>
-    <aside class="paper"><header><h2>고칠 것</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>
-      <${Setup} game=${game} setup=${state.setup} />
-      ${list.length === 0 ? html`<div class="empty"><p>게임을 하다가 이상하면 <b>F2</b>를 눌러 찍고 말해 주세요. 원인과 고칠 방법이 여기에 나와요.</p></div>` : html`<ul class="fixes">${shown.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} task=${byId.get(item.task)} open=${open} replay=${replay} />`)}</ul>`}
-      ${list.length > shown.length && html`<div class="row-buttons pad"><${Button} small run=${() => setAll(true)}>앞에 한 것 ${list.length - shown.length}개 더 보기</${Button}></div>`}
+    <aside class="paper"><${Setup} game=${game} setup=${state.setup} />
+      ${mine.length > 0 && html`<header><h2>내가 볼 것 ${mine.length}</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>${slips(mine)}`}
+      ${working.length > 0 && html`<header><h2>고치는 중 ${working.length}</h2></header>${slips(working)}`}
+      ${mine.length + working.length === 0 && html`<div class="empty tip-slip"><p class="slip">이상하거나 아쉬우면 <b>F2</b>를 누르고 한마디 적으세요.<br />원인과 고칠 방법이 여기에 나와요.</p></div>`}
+      ${ended.length > 0 && html`<header><h2>고친 것 ${ended.length}</h2></header><ul class="ended">${old.map((item) => { const task = byId.get(item.task); return html`<li key=${item.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status=${task.status} text=${task.title} /><small>${ago(task.doneAt ?? item.at)}</small></button></li>`; })}</ul>`}
+      ${ended.length > old.length && html`<div class="row-buttons pad"><${Button} small run=${() => setAll(true)}>${ended.length - old.length}개 더 보기</${Button}></div>`}
     </aside></div>`;
 }
 const playing = new Map();

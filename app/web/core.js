@@ -155,6 +155,7 @@ export const Shots = ({ game, shots }) => shots.map(({ name, before, after }) =>
 
 export const Usage = ({ usage }) => {
   const parts = [['5시간 한도', usage?.fiveHour], ['7일 한도', usage?.week]].filter(([, value]) => value);
-  if (parts.length === 0) return null;
-  return html`<span class="usage" title=${parts.map(([name, { used, resetsAt }]) => `${name} ${Math.round(used * 100)}% 씀, ${ago(resetsAt).includes('월') ? ago(resetsAt) : clock(resetsAt)}에 풀림`).join('\n')}>${parts.map(([name, { used }]) => html`<span>${name} ${Math.round(used * 100)}%</span>`)}</span>`;
+  // 넉넉할 때는 볼 까닭이 없다. 많이 썼을 때만 알려 준다.
+  if (!parts.some(([, { used }]) => used >= .7)) return null;
+  return html`<span class="usage" title=${parts.map(([name, { used, resetsAt }]) => `${name} ${Math.round(used * 100)}% 씀, ${ago(resetsAt).includes('월') ? ago(resetsAt) : clock(resetsAt)}에 풀림`).join('\n')}>${parts.map(([name, { used }]) => html`<span>${name} ${Math.round(used * 100)}% 씀</span>`)}</span>`;
 };

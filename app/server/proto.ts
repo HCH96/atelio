@@ -1,10 +1,12 @@
 // 아이디어를 HTML 하나로 바로 만들어 본다. 명세, 등급, 루프를 거치지 않는다.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { capture, SCREEN_FILE, SHOTS_FOLDER } from '../../kit/loop/screen.ts';
 import { ask, type Usage } from './claude.ts';
 import { features, listOf, object, textType } from './docs.ts';
 import { git, Problem, PROTOS, readJson, writeJson, writeText } from './files.ts';
 import { explain } from './fix.ts';
+import { protoUrl } from './games.ts';
 import { createProject, defaults, findGame, freeName, type Game } from './projects.ts';
 import { settings } from './settings.ts';
 import { startTalk, type Talk } from './talk.ts';
@@ -23,6 +25,8 @@ export interface Proto {
   decided: Decision[];
   open: string[];
   version: number;
+  /** 그림을 찍어 둔 판 */
+  cover?: number;
   session?: string;
   error?: string;
   retryAt?: number;
@@ -171,6 +175,20 @@ export function makeReal(id: string, name: string): { game: string; talk: Talk }
   const talk = startTalk(game, `${item.title}: 프로토타입을 해 보니 괜찮아서 진짜로 만들고 싶다.${item.game ? '' : ' 이 게임의 첫 기능이다. 지금 게임은 빈 화면뿐이다.'}`, { id, html: readFileSync(join(folder(id), 'index.html'), 'utf8'), summary });
   save({ ...item, status: 'real', talk: { game: game.id, id: talk.id } });
   return { game: game.id, talk };
+}
+
+const shooting = new Set<string>();
+/** 목록에 보일 그림을 찍는다. 키트의 화면 도구를 그대로 쓴다. */
+export async function shootProtos(): Promise<boolean> {
+  const item = protos().find(({ id, version, cover, status }) => status !== 'thinking' && version > 0 && cover !== version && !shooting.has(`${id} ${version}`));
+  if (!item || shooting.size > 50) return false;
+  const { id, version } = item;
+  shooting.add(`${id} ${version}`);
+  mkdirSync(join(folder(id), SHOTS_FOLDER), { recursive: true });
+  writeJson(join(folder(id), SCREEN_FILE), { url: await protoUrl(id, version) });
+  await capture(folder(id), 'cover', ['wait:1500']);
+  save({ ...proto(id), cover: version });
+  return true;
 }
 
 export function resumeProtos(starting: boolean): void {

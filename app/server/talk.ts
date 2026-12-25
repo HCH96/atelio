@@ -132,7 +132,7 @@ ${TASK_RULES()}
 - P1 연달아 눌렀을 때 답답하지 않다.
 \`\`\`
 - \`draft.tasks\`: \`id\`는 F01-01 형식. 범위에는 하지 않을 일도 적는다
-- \`draft.decided\`: 내가 묻지 않고 정한 것과 \`(임시)\` 값. \`draft.leftOut\`: 뺀 것과 이유. \`draft.playCheck\`: 다 되면 플레이하며 볼 것 3개까지`;
+- \`draft.decided\`: 내가 묻지 않고 정한 것과 \`(임시)\` 값. 하나에 한 문장. 앞의 다섯 개만 바로 보이므로, 플레이 느낌이 많이 달라지는 것부터 쓴다. \`draft.leftOut\`: 뺀 것과 이유. \`draft.playCheck\`: 다 되면 플레이하며 볼 것 3개까지`;
 }
 
 export function draftFiles(game: Game, item: Talk): Record<string, string> {

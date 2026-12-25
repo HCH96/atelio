@@ -16,7 +16,7 @@ import { configOf, play, protoUrl, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
-import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, startProto } from './proto.ts';
+import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
 import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks } from './talk.ts';
 import { activity, committed, featureDetail, hasReadyWork, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
 
@@ -210,7 +210,8 @@ function tick(): void {
       parts.push((error as Error).message);
     }
   }
-  parts.push(...protos().map(({ id, status, progress, version, said }) => [id, status, progress, version, said.length].join()));
+  shootProtos().then((made) => { if (made) tick(); }, (error: Error) => console.error(`프로토타입 그림을 찍지 못함: ${error.message}`));
+  parts.push(...protos().map(({ id, status, progress, version, said, cover }) => [id, status, progress, version, said.length, cover].join()));
   const now = parts.join('\n');
   // 도는 동안에는 바뀐 기록이 없어도 지금 하는 일을 가끔 새로 보여 준다.
   const busy = listGames().some(({ root }) => runningLoop(root) !== undefined);

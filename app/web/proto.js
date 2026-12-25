@@ -1,10 +1,8 @@
-// 아이디어를 HTML 하나로 바로 해 보는 화면
+// HTML 하나로 만든 아이디어를 해 보고, 고치고, 진짜로 만드는 화면
 import { useEffect, useState } from './vendor/preact.js';
-import { ago, api, Button, go, html, link, Say } from './core.js';
+import { api, Button, go, html, link, Say } from './core.js';
+import { ProtoTag as Tag } from './ideas.js';
 import { Stage } from './play.js';
-
-const STATE = { thinking: ['▶', '만드는 중', 'run'], ready: ['✓', '해 볼 수 있음', 'done'], failed: ['■', '멈춤', 'stuck'], dropped: ['·', '버림', 'wait'], real: ['✓', '진짜로 만듦', 'done'] };
-const Tag = ({ status }) => { const [sign, name, tone] = STATE[status]; return html`<span class=${`mark ${tone}`}><i aria-hidden="true">${sign}</i> ${name}</span>`; };
 
 function One({ item, games }) {
   const [url, setUrl] = useState();
@@ -29,17 +27,7 @@ function One({ item, games }) {
       ${item.decided.length > 0 && html`<details class="pad"><summary>지금까지 정해진 것 ${item.decided.length}개</summary><ul>${item.decided.map(({ what, why }) => html`<li><b>${what}</b><br /><span class="quiet">${why}</span></li>`)}</ul></details>`}</aside></div>`;
 }
 
-export function Protos({ game, home, id }) {
-  const [into, setInto] = useState(game ?? '');
-  const [old, setOld] = useState(false);
+export function Proto({ home, id }) {
   const item = home.protos.find((one) => one.id === id);
-  if (id) return item ? html`<${One} key=${id} item=${item} games=${home.games} />` : html`<div class="empty">이 프로토타입은 없어요</div>`;
-  const live = home.protos.filter(({ status }) => status !== 'dropped');
-  const dropped = home.protos.filter(({ status }) => status === 'dropped');
-  const Item = ({ one }) => html`<li key=${one.id}><a href=${link(game ?? '-', 'proto', one.id)}><b>${one.title}</b><small>${one.said[0].text}</small><span><${Tag} status=${one.status} /> <small>${ago(one.startedAt)}</small></span></a></li>`;
-  return html`<div class="page"><div class="paper begin"><h1>떠오른 것을 바로 해 봐요</h1><p>HTML 하나로 빨리 만들어요. 재미없으면 버리고, 재미있으면 그때 진짜로 만들어요.</p>
-      <${Say} focus rows=${3} placeholder="예: 줄에 매달려 흔들리다가 손을 놓으면 날아가는 게임" label="만들어 보기" keep="proto" send=${async (text) => { const made = await api('proto', { text, game: into }); go(game ?? '-', 'proto', made.id); }} />
-      <fieldset class="into"><legend class="sr">어디에 쓸 것인지</legend>${[['', '새 게임'], ...home.games.map((one) => [one.id, `${one.name}의 새 기능`])].map(([value, name]) => html`<label class=${into === value ? 'on' : ''}><input type="radio" name="into" checked=${into === value} onChange=${() => setInto(value)} />${name}</label>`)}</fieldset></div>
-    ${live.length > 0 && html`<section class="paper"><h2>만들어 본 것</h2><ul class="protos">${live.map((one) => html`<${Item} one=${one} />`)}</ul></section>`}
-    ${dropped.length > 0 && (old ? html`<section class="paper"><h2>버린 것</h2><ul class="protos">${dropped.map((one) => html`<${Item} one=${one} />`)}</ul></section>` : html`<${Button} small run=${() => setOld(true)}>버린 것 ${dropped.length}개 보기</${Button}>`)}</div>`;
+  return item ? html`<${One} key=${id} item=${item} games=${home.games} />` : html`<div class="empty">이 프로토타입은 없어요</div>`;
 }

@@ -1,16 +1,19 @@
 // 앱의 틀: 게임 고르기, 여섯 화면, 알림
 import { render, useEffect, useRef, useState } from './vendor/preact.js';
-import { api, go, html, inGame, link, listen, Usage, useData } from './core.js';
+import { api, go, html, inGame, link, listen, Mark, Sheet, Usage, useData } from './core.js';
 import { Home, NewProject, OpenProject, Settings } from './home.js';
+import { Ideas } from './ideas.js';
 import { Loop } from './loop.js';
 import { Plan } from './plan.js';
-import { Play } from './play.js';
-import { Protos } from './proto.js';
-import { TaskSheet } from './task.js';
+import { Play, Slip } from './play.js';
+import { Proto } from './proto.js';
+import { Needs, TaskSheet } from './task.js';
 import { Time } from './time.js';
 import { Tree } from './tree.js';
 
-const PAGES = { play: '플레이', loop: '루프', plan: '기획', proto: '프로토타입', features: '기능', time: '시간' };
+const PAGES = { play: '플레이', loop: '만드는 중', ideas: '아이디어', features: '기능', time: '시간' };
+/** 아이디어 하나를 연 화면 */
+const INSIDE = { plan: 'ideas', proto: 'ideas' };
 const read = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
 
 function useRoute() {
@@ -34,8 +37,21 @@ function useNews(game, state) {
   }, [state]);
 }
 
-function Game({ game, page, id, home }) {
-  const { data: state, error } = useData(inGame(game));
+/** 어느 화면에 있든 내가 답할 것을 모아 그 자리에서 답한다. */
+const waitingFor = (state) => ({
+  tasks: state.tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)),
+  fixes: state.feedback.filter(({ status }) => ['ready', 'failed'].includes(status)),
+  talks: state.talks.filter(({ status }) => ['asking', 'ready', 'failed'].includes(status)),
+});
+function Inbox({ game, state, close, open }) {
+  const { tasks, fixes, talks } = waitingFor(state);
+  return html`<${Sheet} title="내가 답할 것" close=${close}>${tasks.length + fixes.length + talks.length === 0 && html`<p>다 답했어요.</p>`}
+    ${talks.map((item) => html`<section key=${item.id}><h3>${item.title}</h3><p><${Mark} status=${item.status === 'failed' ? 'stuck' : 'ask'} text=${{ asking: '기획에서 정할 것이 있어요', ready: '기획을 승인해 주세요', failed: '기획하다가 멈췄어요' }[item.status]} /></p><p><a class="btn main" href=${link(game, 'plan', item.id)} onClick=${close}>보러 가기</a></p></section>`)}
+    ${tasks.map((task) => html`<section key=${task.id}><h3>${task.title}</h3><p><${Mark} status=${task.status} text=${task.line} /></p><${Needs} game=${game} task=${task} /></section>`)}
+    ${fixes.length > 0 && html`<ul class="fixes">${fixes.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} open=${open} />`)}</ul>`}</${Sheet}>`;
+}
+
+function Game({ game, page, id, home, state, error, inbox, closeInbox }) {
   const [task, setTask] = useState();
   const [replays, setReplays] = useState(0);
   useNews(game, state);
@@ -44,27 +60,31 @@ function Game({ game, page, id, home }) {
   if (!state) return html`<div class="empty">${error ?? '읽는 중'}</div>`;
   const replay = () => { setReplays(replays + 1); go(game, 'play'); };
   return html`${{
-    play: () => html`<${Play} key=${game} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} />`, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} />`,
-    plan: () => html`<${Plan} game=${game} state=${state} id=${id} />`, proto: () => html`<${Protos} game=${game} home=${home} id=${id} />`,
+    play: () => html`<${Play} key=${game} game=${game} state=${state} open=${setTask} replays=${replays} replay=${replay} />`, loop: () => html`<${Loop} key=${game} game=${game} state=${state} open=${setTask} replay=${replay} />`,
+    ideas: () => html`<${Ideas} game=${game} state=${state} home=${home} />`, plan: () => html`<${Plan} key=${id} game=${game} state=${state} id=${id} />`, proto: () => html`<${Proto} home=${home} id=${id} />`,
     features: () => html`<${Tree} game=${game} state=${state} id=${id} open=${setTask} />`, time: () => html`<${Time} key=${game} game=${game} />`, settings: () => html`<${Settings} key=${game} game=${game} />`,
-  }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} />`}`;
+  }[page]()}${task && html`<${TaskSheet} key=${task} game=${game} id=${task} close=${() => setTask(undefined)} replay=${replay} />`}${inbox && html`<${Inbox} game=${game} state=${state} close=${closeInbox} open=${(one) => { closeInbox(); setTask(one); }} />`}`;
 }
 
 function App() {
   const [game, page = 'play', id] = useRoute();
   const [linked, setLinked] = useState(true);
   const { data: home } = useData('home');
+  const { data: state, error } = useData(home?.games.some((one) => one.id === game) ? inGame(game) : undefined);
+  const [inbox, setInbox] = useState(false);
   useEffect(() => { listen(setLinked); window.atelio?.onGo((to) => { location.hash = to; }); }, []);
   if (!home) return html`<div class="empty">${linked ? '여는 중' : 'Atelio 서버와 연결이 끊겼어요. 다시 켜는 중이에요'}</div>`;
   const real = home.games.find((one) => one.id === game);
-  const known = PAGES[page] || page === 'settings' ? page : 'play';
+  const known = INSIDE[page] ? (id ? page : INSIDE[page]) : PAGES[page] || page === 'settings' ? page : 'play';
+  const { tasks = [], fixes = [], talks = [] } = state ? waitingFor(state) : {};
+  const waiting = tasks.length + fixes.length + talks.length;
   const Page = { new: NewProject, open: OpenProject }[page];
   return html`<header class="app-bar"><a class="logo" href="#/" title="프로젝트 고르기">Atelio</a>
       ${real && html`<select aria-label="게임" value=${game} onChange=${(event) => { if (event.target.value) go(event.target.value, known); else location.hash = '#/'; }}>${home.games.map((one) => html`<option value=${one.id}>${one.name}</option>`)}<option value="">모든 프로젝트…</option></select>
-      <nav>${Object.entries(PAGES).map(([name, title]) => html`<a class=${name === known ? 'on' : ''} aria-current=${name === known ? 'page' : undefined} href=${link(game, name)}>${title}${name === 'loop' && (real.needs > 0 ? html`<span class="mark ask"><i>?</i>${real.needs}</span>` : real.running ? html`<span class="mark run"><i>▶</i><span class="sr">도는 중</span></span>` : '')}</a>`)}</nav>`}
-      <${Usage} usage=${home.usage} />${real && html`<a class=${`gear ${known === 'settings' ? 'on' : ''}`} href=${link(game, 'settings')}>설정</a>`}</header>
+      <nav>${Object.entries(PAGES).map(([name, title]) => html`<a class=${name === (INSIDE[known] ?? known) ? 'on' : ''} aria-current=${name === (INSIDE[known] ?? known) ? 'page' : undefined} href=${link(game, name)}>${title}${name === 'loop' && real.running && html`<span class="mark run"><i>▶</i><span class="sr">도는 중</span></span>`}</a>`)}</nav>`}
+      ${waiting > 0 && html`<button type="button" class="inbox" onClick=${() => setInbox(true)}><i aria-hidden="true">?</i> 답할 것 ${waiting}</button>`}<${Usage} usage=${home.usage} />${real && html`<a class=${`gear ${known === 'settings' ? 'on' : ''}`} href=${link(game, 'settings')}>설정</a>`}</header>
     ${!linked && html`<p class="offline" role="alert">연결이 끊겨 다시 잇는 중이에요. 하던 작업은 그대로 남아 있어요.</p>`}
-    <main>${real ? html`<${Game} key=${game} game=${game} page=${known} id=${id} home=${home} />` : page === 'proto' && game === '-' ? html`<${Protos} home=${home} id=${id} />` : Page && game === '-' ? html`<${Page} />` : html`<${Home} home=${home} />`}</main>`;
+    <main>${real ? html`<${Game} key=${game} game=${game} page=${known} id=${id} home=${home} state=${state} error=${error} inbox=${inbox} closeInbox=${() => setInbox(false)} />` : ['proto', 'ideas'].includes(page) && game === '-' ? (id ? html`<${Proto} home=${home} id=${id} />` : html`<${Ideas} home=${home} />`) : Page && game === '-' ? html`<${Page} />` : html`<${Home} home=${home} />`}</main>`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
