@@ -22,7 +22,9 @@ function Lanes({ slices, titles }) {
   const now = sessions[Math.min(at, sessions.length - 1)];
   if (!now) return null;
   const own = parts.filter(({ start, end }) => end > now.start && start < now.end);
-  const lanes = [...Map.groupBy(own, ({ task }) => task)].sort((a, b) => Math.min(...a[1].map(({ start }) => start)) - Math.min(...b[1].map(({ start }) => start)));
+  // 기다린 때가 아니라 일을 시작한 때의 차례로 세운다.
+  const begun = (list) => Math.min(...list.map(({ kind, start }) => (['ai', 'script'].includes(kindOf(kind)) ? start : Infinity)));
+  const lanes = [...Map.groupBy(own, ({ task }) => task)].sort((a, b) => (begun(a[1]) < begun(b[1]) ? -1 : 1));
   const long = now.end - now.start || 1;
   const step = [1, 2, 5, 10, 15, 30, 60, 120, 240].map((minutes) => minutes * 60_000).find((size) => long / size <= 6) ?? 480 * 60_000;
   const ticks = [];

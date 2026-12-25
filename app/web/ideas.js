@@ -27,7 +27,7 @@ function Write({ game, name }) {
       ${game && html`<label class="fresh-game"><input type="checkbox" checked=${fresh} onChange=${(event) => setFresh(event.target.checked)} />이 게임 말고 새 게임으로</label>`}</div></section>`;
 }
 
-const Card = ({ to, scene, picture, title, tag, at, text }) => { const [bad, setBad] = useState(false); return html`<li><a href=${to}><span class="picture">${picture && !bad ? html`<img src=${picture} alt="" onError=${() => setBad(true)} />` : html`${scene && html`<img src=${scene} alt="" onError=${(event) => { event.target.hidden = true; }} />`}<q>${text}</q>`}</span><b>${title}</b><span>${tag} <small>${ago(at)}</small></span></a></li>`; };
+const Card = ({ to, picture, title, tag, at, text }) => { const [bad, setBad] = useState(false); return html`<li><a href=${to}><span class="picture">${picture && !bad ? html`<img src=${picture} alt="" onError=${() => setBad(true)} />` : html`<q>${text}</q>`}</span><b>${title}</b><span>${tag} <small>${ago(at)}</small></span></a></li>`; };
 
 export function Ideas({ game, state, home }) {
   const [old, setOld] = useState(false);
@@ -36,11 +36,13 @@ export function Ideas({ game, state, home }) {
   const dropped = own.filter(({ status }) => status === 'dropped');
   const tried = new Map(kept.filter(({ talk }) => talk).map((item) => [item.talk.id, item]));
   const picture = (item) => item?.cover && `/proto-file/${item.id}/.workflow/screens/cover.png?${item.cover}`;
+  // 해 보지 않고 만든 것은 게임에 들어간 뒤의 화면을 보여 준다.
+  const made = ({ tasks = [] }) => { const shot = state.tasks.filter(({ id, status }) => tasks.includes(id) && status === 'done').flatMap(({ shots }) => shots ?? []).findLast(({ after }) => after); return shot && flow(game, shot.after); };
   const protoCard = (item) => ({ key: item.id, at: item.startedAt, to: link(game ?? '-', 'proto', item.id), picture: picture(item), title: item.title, text: item.said[0].text, tag: html`<${ProtoTag} status=${item.status} />` });
   // 해 본 것이 기획으로 넘어갔으면 카드 하나로 보여 준다.
-  const cards = [...(state?.talks ?? []).map((item) => ({ key: item.id, at: item.startedAt, to: link(game, 'plan', item.id), picture: picture(tried.get(item.id)), title: item.name ?? item.title.split(': 프로토타입을')[0], text: item.title, tag: html`<${TalkTag} status=${item.status === 'approved' && item.tasks?.length > 0 ? stageOf(item.tasks, state.tasks) : item.status} />` })),
+  const cards = [...(state?.talks ?? []).map((item) => ({ key: item.id, at: item.startedAt, to: link(game, 'plan', item.id), picture: picture(tried.get(item.id)) ?? made(item), title: item.name ?? item.title.split(': 프로토타입을')[0], text: item.title, tag: html`<${TalkTag} status=${item.status === 'approved' && item.tasks?.length > 0 ? stageOf(item.tasks, state.tasks) : item.status} />` })),
     ...kept.filter((item) => !(item.talk && state?.talks.some(({ id }) => id === item.talk.id))).map(protoCard)].sort((a, b) => b.at - a.at);
   return html`<div class="ideas">${!game && html`<p><a href="#/"><${Icon} of="←" /> 프로젝트</a></p>`}<${Write} key=${game} game=${game} name=${state?.name} />
-    ${cards.length > 0 && html`<section class="shelf"><h2>${game ? '이 게임의 아이디어' : '해 본 것'}</h2><ul>${cards.map((card) => html`<${Card} ...${card} scene=${game && flow(game, '.workflow/cover.png')} />`)}</ul></section>`}
+    ${cards.length > 0 && html`<section class="shelf"><h2>${game ? '이 게임의 아이디어' : '해 본 것'}</h2><ul>${cards.map((card) => html`<${Card} ...${card} />`)}</ul></section>`}
     ${dropped.length > 0 && html`<section class="shelf">${old ? html`<h2>버린 것</h2><ul>${dropped.map((item) => html`<${Card} ...${protoCard(item)} />`)}</ul>` : html`<p><${Button} small run=${() => setOld(true)}>버린 것 ${dropped.length}개 보기</${Button}></p>`}</section>`}</div>`;
 }
