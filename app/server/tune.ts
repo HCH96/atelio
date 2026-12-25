@@ -25,13 +25,25 @@ const numberAt = (code: string, value: number): RegExpExecArray | undefined => {
 const once = (text: string, part: string): boolean => part !== '' && text.split(part).length === 2;
 
 /** AI가 적은 것 중에 정말로 바꿔 끼울 수 있는 것만 남긴다. */
-export function usable(game: Game, knobs: Knob[]): Knob[] {
+export function usable(game: Game, knobs: Knob[], most = 3): Knob[] {
   return knobs.filter((knob) => {
     const { file, code, now, next, min, max, step } = knob;
     const inside = relative(game.root, resolve(game.root, file));
     if (inside === '' || inside.startsWith('..') || !/\.(?:[cm]?[jt]sx?|html?)$/.test(file)) return false;
     return once(readText(resolve(game.root, file)) ?? '', code) && numberAt(code, now) !== undefined && step > 0 && min < max && now >= min && now <= max && next >= min && next <= max;
-  }).slice(0, 3);
+  }).slice(0, most);
+}
+
+/** 숫자만 바뀐 코드 조각을 다시 찾아 지금 값으로 고쳐 준다. */
+export function followed<T extends Knob>(text: string, knob: T): T[] {
+  if (once(text, knob.code)) return [knob];
+  const found = numberAt(knob.code, knob.now);
+  if (!found) return [];
+  const plain = (part: string): string => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const seen = [...text.matchAll(new RegExp(`${plain(knob.code.slice(0, found.index))}(-?(?:\\d+\\.?\\d*|\\.\\d+))(?![\\w.])${plain(knob.code.slice(found.index + found[0].length))}`, 'g'))];
+  if (seen.length !== 1) return [];
+  const now = Number(seen[0][1]);
+  return [{ ...knob, code: seen[0][0], now, next: now, min: Math.min(knob.min, now), max: Math.max(knob.max, now) }];
 }
 
 const tunings = new Map<string, Tuning>();

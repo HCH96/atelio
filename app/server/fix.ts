@@ -47,6 +47,8 @@ export interface Feedback {
   diff?: string;
   way?: 'out' | 'in';
   target?: string;
+  /** 숫자 판에서 맞춘 값. 그대로 따른다. */
+  exact?: string;
   /** 사람을 기다린 시간. 걸린 시간에서 AI가 일한 것과 나눠 적는다. */
   waited?: { from: number; to: number; reason: string }[];
   /** 멈추기 전 4초를 차례로 늘어놓은 그림 */
@@ -100,7 +102,7 @@ ${item.image ? `\n찍은 화면: \`${item.image}\` 를 먼저 연다. 빨간 색
 ${item.film ? `멈추기 전 4초의 흐름: \`${item.film}\` 에 차례로 있다. 움직임, 타이밍, 잠깐 나타난 것에 대한 말이면 꼭 연다. 값이나 글자에 대한 말이면 열지 않아도 된다.` : ''}
 ${context?.elements.length ? `찍은 자리의 화면 요소: ${context.elements.join(' > ')}` : ''}
 ${context?.errors.length ? `그때까지 난 오류:\n${context.errors.map((line) => `- ${line}`).join('\n')}` : ''}
-${item.diff ? `\n그 작업이 바꾼 내용: \`${item.diff}\` 를 먼저 읽는다. ${item.way === 'out' ? '그 뒤에 다른 작업이 같은 곳을 또 고쳤을 수 있다. 이 작업이 만든 결과만 없애고 나중에 한 것은 모두 그대로 살린다.' : '한 번 넣었다가 되돌린 것이다. 지금 코드에 맞게 같은 결과를 다시 만든다.'} 종류는 반드시 fix로 하고 되묻지 않는다. \`knobs\`는 비운다.\n` : ''}
+${item.diff ? `\n그 작업이 바꾼 내용: \`${item.diff}\` 를 먼저 읽는다. ${item.way === 'out' ? '그 뒤에 다른 작업이 같은 곳을 또 고쳤을 수 있다. 이 작업이 만든 결과만 없애고 나중에 한 것은 모두 그대로 살린다.' : '한 번 넣었다가 되돌린 것이다. 지금 코드에 맞게 같은 결과를 다시 만든다.'} 종류는 반드시 fix로 하고 되묻지 않는다. \`knobs\`는 비운다.\n` : ''}${item.exact ? `\n${item.exact}\n` : ''}
 ${gameBrief(game)}
 
 # 하는 일
@@ -207,14 +209,14 @@ const run = (game: Game, id: string, message: string): void => {
   });
 };
 
-export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context'], more: { ago?: number; film?: Buffer; tape?: unknown } = {}): Feedback {
+export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context'], more: { ago?: number; film?: Buffer; tape?: unknown; exact?: string } = {}): Feedback {
   if (!text.trim()) throw new Problem('무엇이 이상한지 한마디 적어 주세요');
   const id = `n${Date.now().toString(36)}`;
   if (image) writeText(join(folder(game), `${id}.png`), image);
   if (more.film) writeText(join(folder(game), `${id}-film.jpg`), more.film);
   if (more.tape) writeText(join(folder(game), `${id}-tape.json`), JSON.stringify(more.tape));
   const item: Feedback = {
-    id, at: Date.now(), text: text.trim(), ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [],
+    id, at: Date.now(), text: text.trim(), ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [], ...(more.exact ? { auto: true, exact: more.exact } : {}),
   };
   save(game, item);
   run(game, id, prompt(game, item));

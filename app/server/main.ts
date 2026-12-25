@@ -18,6 +18,7 @@ import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
 import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
 import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks } from './talk.ts';
+import { board, openBoard, scanBoard, settleBoard } from './board.ts';
 import { setTuning, stopTuning, tuningOf } from './tune.ts';
 import { activity, committed, featureDetail, hasReadyWork, helpers, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
 
@@ -67,6 +68,7 @@ const GET: Record<string, Handler> = {
   'game/*/tree': inGame((game) => tree(game)),
   'game/*/feature/*': inGame((game, _, [id]) => featureDetail(game, id) ?? { missing: true }),
   'game/*/time': inGame((game) => timeView(game)),
+  'game/*/board': inGame((game) => board(game)),
   'game/*/tune': inGame((game) => tuningOf(game) ?? {}),
   'game/*/talk/*': inGame((game, _, [id]) => {
     const { session: _s, ...item } = talk(game, id);
@@ -130,6 +132,9 @@ const POST: Record<string, Handler> = {
   'game/*/talk/*/retry': inGame((game, _, [id]) => retryTalk(game, id)),
   'game/*/talk/*/drop': inGame((game, _, [id]) => dropTalk(game, id)),
   'game/*/talk/*/approve': inGame((game, _, [id]) => approveTalk(game, id)),
+  'game/*/board/scan': inGame((game) => scanBoard(game)),
+  'game/*/board/open': inGame((game, body) => openBoard(game, Array.isArray(body.values) ? body.values.map(Number) : [])),
+  'game/*/board/settle': inGame((game, body) => settleBoard(game, (body.values as number[]).map(Number))),
   'game/*/map': inGame((game) => startMap(game)),
   proto: ({ body }) => ({ id: startProto(word(body, 'text'), word(body, 'game') || undefined).id }),
   'proto/*/play': async ({ path: [id], body }) => ({ url: await protoUrl(proto(id).id, body.version ? Number(body.version) : undefined) }),
