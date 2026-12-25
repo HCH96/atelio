@@ -12,9 +12,10 @@ import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
 import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, type Feedback } from './fix.ts';
-import { configOf, createGame, findGame, importGame, listGames, play, protoUrl, stopGames, type Game } from './games.ts';
+import { configOf, play, protoUrl, stopGames } from './games.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
+import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
 import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, startProto } from './proto.ts';
 import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks } from './talk.ts';
 import { activity, committed, featureDetail, hasReadyWork, loopView, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
@@ -35,7 +36,7 @@ function gameState(game: Game) {
     id: game.id, name: game.name, loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
     feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, ...item }) => item),
     talks: talks(game).filter(({ status }) => status !== 'dropped').map(({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made }) => ({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made })),
-    names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game),
+    names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
   };
 }
 
@@ -48,7 +49,7 @@ const home = () => ({
       return { id: game.id, name: game.name, running: false, needs: 0, left: 0, problem: (error as Error).message };
     }
   }),
-  protos: protos().map(({ session: _, usage: __, ...item }) => item), usage,
+  projects: recent(), protos: protos().map(({ session: _, usage: __, ...item }) => item), usage,
 });
 
 type Handler = (request: { body: Body; path: string[]; query: URLSearchParams }) => unknown;
@@ -58,7 +59,9 @@ const GET: Record<string, Handler> = {
   home: () => home(),
   /** 창을 닫아도 남아 있어야 하는 일이 있는지 */
   busy: () => ({ busy: listGames().some((game) => runningLoop(game.root) !== undefined || feedbacks(game).some(({ status }) => status === 'thinking') || talks(game).some(({ status }) => status === 'thinking') || mapJob(game)?.status === 'thinking') || protos().some(({ status }) => status === 'thinking') }),
+  start: () => { const { location, options } = defaults(); return { engines: templates(), location, options, name: freeName(location, '새 게임') }; },
   'game/*': inGame((game) => gameState(game)),
+  'game/*/settings': inGame((game) => settingsOf(game)),
   'game/*/task/*': inGame((game, _, [id]) => ({ ...(taskDetail(game, id) ?? { missing: true }), said: feedbacks(game).find(({ task }) => task === id) })),
   'game/*/tree': inGame((game) => tree(game)),
   'game/*/feature/*': inGame((game, _, [id]) => featureDetail(game, id) ?? { missing: true }),
@@ -71,7 +74,14 @@ const GET: Record<string, Handler> = {
 
 const again = (game: Game): Promise<void> => ensureLoop(game, () => hasReadyWork(game));
 const POST: Record<string, Handler> = {
-  games: ({ body }) => (word(body, 'folder') ? importGame(word(body, 'folder')) : createGame(word(body, 'name'))),
+  'projects/new': ({ body }) => createProject({ name: word(body, 'name'), location: word(body, 'location') || undefined, engine: word(body, 'engine') || undefined, template: word(body, 'template') || undefined, options: (body.options ?? {}) as Options }),
+  'projects/inspect': ({ body }) => inspect(word(body, 'folder')),
+  'projects/open': ({ body }) => openProject(word(body, 'folder'), (body.options ?? {}) as Options),
+  'projects/forget': ({ body }) => forget(word(body, 'id')),
+  'game/*/touch': inGame((game) => touch(game.id)),
+  'game/*/cover': inGame((game, body) => { const image = picture(body.image); if (image) saveCover(game, image); }),
+  'game/*/verify': inGame((game) => verify(game)),
+  'game/*/settings': inGame((game, body) => changeSettings(game, word(body, 'name'), (body.options ?? {}) as Options)),
   'game/*/play': inGame(async (game) => ({ url: await play(game) })),
   'game/*/feedback': inGame((game, body) => addFeedback(game, word(body, 'text'), picture(body.image), body.context as Feedback['context'])),
   'game/*/feedback/approve': inGame((game, body) => approveFeedback(game, (body.ids as string[]).map(String))),
@@ -162,6 +172,7 @@ const server = createServer(async (request, response) => {
       return json(200, value);
     }
     if (parts[0] === 'flow') return sendFile(response, join(findGame(decodeURIComponent(parts[1])).root, '.workflow'), parts.slice(2).map(decodeURIComponent).join('/'));
+    if (parts[0] === 'template') return sendFile(response, join(ROOT, 'app/templates'), `${parts.slice(1, 3).map(decodeURIComponent).join('/')}/cover.png`);
     if (parts[0] === 'proto-file') return sendFile(response, PROTOS, parts.slice(1).map(decodeURIComponent).join('/'));
     return sendFile(response, WEB, url.pathname === '/' ? 'index.html' : url.pathname);
   } catch (error) {
@@ -212,6 +223,7 @@ function tick(): void {
 function resume(starting: boolean): void {
   for (const game of listGames()) {
     try {
+      if (starting) resumeSetup(game);
       resumeFeedback(game, starting);
       resumeTalks(game, starting);
       resumeMap(game, starting);

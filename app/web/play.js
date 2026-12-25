@@ -1,11 +1,24 @@
 // 게임을 켜고, 이상한 곳을 멈춰 찍고, 한마디 적는 화면
 import { useEffect, useRef, useState } from './vendor/preact.js';
-import { ago, api, Button, flow, GRADES, html, inGame, Mark, Say, Stages } from './core.js';
+import { Setup } from './home.js';
+import { api, Button, flow, GRADES, html, inGame, Mark, Say, Stages } from './core.js';
 
 const RED = '#e0382a';
 
+/** 시작 화면에 보일 그림. 작게 줄여 남긴다. */
+async function keepCover(game, image) {
+  const picture = new Image();
+  picture.src = image;
+  await picture.decode();
+  const paper = document.createElement('canvas');
+  paper.width = 960;
+  paper.height = Math.round((960 * picture.height) / picture.width);
+  paper.getContext('2d').drawImage(picture, 0, 0, paper.width, paper.height);
+  await api(inGame(game, 'cover'), { image: paper.toDataURL('image/png') });
+}
+
 /** 게임이나 프로토타입을 틀 안에서 켜고, 멈춰서 색연필로 표시하게 한다. send가 있으면 표시한 그림과 말을 넘긴다. */
-export function Stage({ url, version, send, sendLabel, hint, note }) {
+export function Stage({ url, version, send, sendLabel, hint, note, cover }) {
   const frame = useRef();
   const canvas = useRef();
   const wait = useRef({});
@@ -33,6 +46,7 @@ export function Stage({ url, version, send, sendLabel, hint, note }) {
     try {
       const image = await window.atelio.capture({ x: left, y: top, width, height });
       setLines([]);
+      cover?.(image).catch(() => {});
       setShot({ image, w: state?.w ?? width, h: state?.h ?? height, errors: state?.errors ?? [], url: state?.url ?? url });
       if (!state) setProblem('게임이 멈추지 않아서 지금 보이는 화면만 찍었어요');
     } catch (error) { talk('thaw'); setProblem(`화면을 찍지 못했어요. ${error.message}`); }
@@ -53,6 +67,12 @@ export function Stage({ url, version, send, sendLabel, hint, note }) {
     return () => { window.removeEventListener('message', hear); window.removeEventListener('keydown', key); };
   }, []);
   useEffect(() => { setShot(undefined); setLines([]); }, [url, version]);
+  // 찍지 않고 놀기만 해도 시작 화면에 그림이 남게, 켜고 조금 뒤에 한 번 담아 둔다.
+  useEffect(() => {
+    if (!cover) return undefined;
+    const wait = setTimeout(async () => { if (canvas.current || !frame.current) return; const { left, top, width, height } = frame.current.getBoundingClientRect(); cover(await window.atelio.capture({ x: left, y: top, width, height })).catch(() => {}); }, 8000);
+    return () => clearTimeout(wait);
+  }, [url, version]);
 
   const place = (event) => { const box = canvas.current.getBoundingClientRect(); return [((event.clientX - box.left) / box.width) * shot.w, ((event.clientY - box.top) / box.height) * shot.h]; };
   const path = (points) => (points.length < 3 ? `M${points[0][0] - 28} ${points[0][1]}a28 28 0 1 0 56 0a28 28 0 1 0 -56 0` : `M${points.map((point) => point.map((value) => value.toFixed(1)).join(' ')).join('L')}`);
@@ -126,8 +146,10 @@ export function Play({ game, state, open, replays, replay }) {
   const [started, setStarted] = useState(Date.now());
   useEffect(() => { setUrl(playing.get(game)); }, [game]);
   useEffect(() => { setStarted(Date.now()); }, [replays]);
-  const start = async () => { const { url: found } = await api(inGame(game, 'play'), {}); playing.set(game, found); setUrl(found); setStarted(Date.now()); };
-  useEffect(() => { if (replays > 0 && !playing.get(game)) start(); }, [replays]);
+  const [problem, setProblem] = useState('');
+  const start = async () => { setProblem(''); try { const { url: found } = await api(inGame(game, 'play'), {}); playing.set(game, found); setUrl(found); setStarted(Date.now()); } catch (error) { setProblem(error.message); } };
+  // 열면 바로 켠다. 켜려고 한 번 더 누르지 않게.
+  useEffect(() => { if (!playing.get(game)) start(); }, [game]);
   const byId = new Map(state.tasks.map((task) => [task.id, task]));
   const order = (item) => (item.status !== 'approved' ? 0 : ['done', 'reverted'].includes(byId.get(item.task)?.status) ? 2 : 1);
   const list = [...state.feedback].sort((a, b) => order(a) - order(b) || b.at - a.at);
@@ -136,12 +158,13 @@ export function Play({ game, state, open, replays, replay }) {
   const [all, setAll] = useState(false);
   const shown = all ? list : list.slice(0, 12);
   return html`<div class="play"><section class="desk">
-      ${url ? html`<${Stage} url=${url} version=${replays} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="원인 찾기" send=${(body) => api(inGame(game, 'feedback'), body)}
+      ${url ? html`<${Stage} url=${url} version=${replays} hint="예: 대시하고 멈칫하는 느낌이 너무 길어" sendLabel="원인 찾기" send=${(body) => api(inGame(game, 'feedback'), body)} cover=${(image) => keepCover(game, image)}
           note=${fresh.length > 0 ? html`<span class="fresh"><span class="mark done"><i>✓</i> ${fresh.length === 1 ? fresh[0].title : `${fresh.length}가지가 게임에 들어갔어요`}</span><${Button} small run=${replay}>새로 켜서 해 보기</${Button}></span>` : html`<${Button} run=${replay}>처음부터 다시</${Button}>`} />`
-        : html`<div class="stage"><div class="frame off"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div><div class="start"><h1>${state.name}</h1><${Button} kind="main big" run=${start}>게임 켜기</${Button}><p>하다가 이상하면 F2를 눌러 찍고 말해 주세요</p></div></div></div>`}
+        : html`<div class="stage"><div class="frame off"><div class="peg" aria-hidden="true"><i></i><i></i><i></i></div><div class="start"><h1>${state.name}</h1>${problem ? html`<p class="mark stuck long" role="alert"><i>■</i> ${problem}</p><${Button} kind="main" run=${start}>다시 켜기</${Button}>` : html`<p class="mark run"><i>▶</i> 게임을 켜는 중</p>`}</div></div></div>`}
     </section>
     <aside class="paper"><header><h2>고칠 것</h2>${ready.length > 1 && html`<${Button} kind="main" small run=${() => api(inGame(game, 'feedback/approve'), { ids: ready.map(({ id }) => id) })}>${ready.length}개 모두 고치기</${Button}>`}</header>
-      ${list.length === 0 ? html`<div class="empty"><p>아직 없어요.</p><p>게임을 하다가 이상한 곳을 찍으면 원인과 고칠 방법이 여기에 나와요.</p></div>` : html`<ul class="fixes">${shown.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} task=${byId.get(item.task)} open=${open} replay=${replay} />`)}</ul>`}
+      <${Setup} game=${game} setup=${state.setup} />
+      ${list.length === 0 ? html`<div class="empty"><p>게임을 하다가 이상하면 <b>F2</b>를 눌러 찍고 말해 주세요. 원인과 고칠 방법이 여기에 나와요.</p></div>` : html`<ul class="fixes">${shown.map((item) => html`<${Slip} key=${item.id} game=${game} item=${item} task=${byId.get(item.task)} open=${open} replay=${replay} />`)}</ul>`}
       ${list.length > shown.length && html`<div class="row-buttons pad"><${Button} small run=${() => setAll(true)}>앞에 한 것 ${list.length - shown.length}개 더 보기</${Button}></div>`}
     </aside></div>`;
 }

@@ -1,29 +1,13 @@
-// 게임 폴더를 찾고, 새로 만들고, 켠다.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+// 게임을 켠다. 만들고 찾는 일은 projects.ts가 한다.
+import { readFileSync, statSync } from 'node:fs';
 import { createServer, request as forward, type Server } from 'node:http';
-import { basename, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { loadConfig, type Config } from '../../kit/loop/config.ts';
 import { startScreen } from '../../kit/loop/screen.ts';
-import { initProject } from '../../kit/loop/setup.ts';
-import { GAMES, git, HOME, Problem, PROTOS, readJson, readText, ROOT, writeJson, writeText } from './files.ts';
+import { HOME, Problem, PROTOS, readJson, readText, ROOT, writeJson } from './files.ts';
+import type { Game } from './projects.ts';
 
-export interface Game { id: string; name: string; root: string }
-
-/** 화면에 보여 줄 이름은 게임 폴더의 .workflow/atelio.json에 둔다. 없으면 index.html의 제목을 쓴다. */
-export function listGames(): Game[] {
-  if (!existsSync(GAMES)) return [];
-  return readdirSync(GAMES).filter((id) => existsSync(join(GAMES, id, 'workflow.config.json'))).map((id) => {
-    const root = join(GAMES, id);
-    const title = /<title>([^<]+)<\/title>/.exec(readText(join(root, 'index.html')) ?? '')?.[1];
-    return { id, root, name: readJson<{ name?: string }>(join(root, '.workflow/atelio.json'))?.name ?? title ?? id };
-  });
-}
-
-export function findGame(id: string): Game {
-  const game = listGames().find((item) => item.id === id);
-  if (!game) throw new Problem('게임을 찾을 수 없음');
-  return game;
-}
+export { findGame, listGames, type Game } from './projects.ts';
 
 const configs = new Map<string, { at: number; config: Config }>();
 /** 설정은 파일이 바뀌었을 때만 다시 읽는다. */
@@ -34,55 +18,6 @@ export function configOf({ root }: Game): Config {
   const config = loadConfig(root);
   configs.set(root, { at, config });
   return config;
-}
-
-function freeId(name: string): string {
-  const base = name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 30) || 'game';
-  let id = base;
-  for (let index = 2; existsSync(join(GAMES, id)); index += 1) id = `${base}-${index}`;
-  return id;
-}
-
-/** 빈 웹 게임을 만들고 키트를 깐다. */
-export function createGame(name: string): Game {
-  if (!name.trim()) throw new Problem('게임 이름을 적어 주세요');
-  const id = freeId(name);
-  const root = join(GAMES, id);
-  mkdirSync(root, { recursive: true });
-  cpSync(join(ROOT, 'app/new-game'), root, { recursive: true });
-  for (const file of ['index.html', 'AGENTS.md']) writeText(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', name.trim().replace(/[<>&]/g, '')));
-  initProject(root);
-  writeJson(join(root, '.workflow/atelio.json'), { name: name.trim() });
-  git(root, 'add', '-A');
-  git(root, 'commit', '-q', '-m', `${name.trim()} 시작`);
-  return { id, root, name: name.trim() };
-}
-
-/** 다른 곳에 있는 웹 게임을 복사해 온다. 원본은 건드리지 않는다. */
-export function importGame(folder: string): Game {
-  const from = resolve(folder.trim().replace(/^"|"$/g, ''));
-  if (!existsSync(join(from, 'index.html'))) throw new Problem('그 폴더에 index.html이 없어요. 웹 게임 폴더의 전체 경로를 적어 주세요');
-  if (resolve(GAMES).startsWith(from)) throw new Problem('이 프로그램이 들어 있는 폴더는 가져올 수 없어요');
-  const id = freeId(basename(from));
-  const root = join(GAMES, id);
-  cpSync(from, root, { recursive: true, filter: (path) => !/[\\/](node_modules|\.git|\.workflow)$/.test(path) });
-  const had = existsSync(join(root, 'workflow.config.json'));
-  for (const file of ['tools/serve.mjs', 'checks/rules.mjs', 'workflow.config.json', 'AGENTS.md']) {
-    if (!existsSync(join(root, file))) cpSync(join(ROOT, 'app/new-game', file), join(root, file));
-  }
-  const title = /<title>([^<]+)<\/title>/.exec(readText(join(root, 'index.html')) ?? '')?.[1] ?? id;
-  writeText(join(root, 'AGENTS.md'), readFileSync(join(root, 'AGENTS.md'), 'utf8').replaceAll('{{이름}}', title));
-  if (!had) {
-    // 어느 폴더에 코드가 있는지 모르므로, 게임 파일 전체를 고칠 수 있게 하고 문서와 도구만 막는다.
-    const config = readJson<Config>(join(root, 'workflow.config.json'))!;
-    config.paths = { editable: ['**'], protected: ['docs/**', 'tools/**', 'checks/**', 'workflow.config.json', '*.md'], tests: ['tests/**'], heavy: ['**/save*/**', '**/save*.js'] };
-    writeJson(join(root, 'workflow.config.json'), config);
-  }
-  initProject(root);
-  writeJson(join(root, '.workflow/atelio.json'), { name: title });
-  git(root, 'add', '-A');
-  git(root, 'commit', '-q', '-m', `${title} 가져오기`);
-  return { id, root, name: title };
 }
 
 // ---- 켜기 ----

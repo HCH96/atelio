@@ -128,7 +128,7 @@ else {
     return (await window.webContents.capturePage(Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, Math.round(value * zoom)])))).toDataURL();
   });
   ipcMain.on('notify', (_, note) => toast(note));
-  ipcMain.handle('pick-folder', async () => (await dialog.showOpenDialog(window, { title: '웹 게임 폴더 고르기', properties: ['openDirectory'] })).filePaths[0]);
+  ipcMain.handle('pick-folder', async (_, title) => (await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'createDirectory'] })).filePaths[0]);
   app.on('window-all-closed', () => {});
   app.on('before-quit', () => { quitting = true; });
   app.on('will-quit', () => server?.stdin.end());

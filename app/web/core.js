@@ -53,7 +53,7 @@ export function Button({ run, kind = '', small, disabled, children, title }) {
     try { await run(); } catch (problem) { if (alive.current) setError(problem.message); }
     if (alive.current) setBusy(false);
   };
-  return html`<span class="button-box"><button type="button" class=${`btn ${kind} ${small ? 'small' : ''}`} disabled=${busy || disabled} title=${title} onClick=${click}>${children}</button>${error && html`<span class="problem" role="alert">${error}</span>`}</span>`;
+  return html`<span class="button-box"><button type="button" class=${`btn ${kind} ${small ? 'small' : ''}`} disabled=${busy || disabled} aria-busy=${busy} title=${title} onClick=${click}>${children}</button>${error && html`<span class="problem" role="alert">${error}</span>`}</span>`;
 }
 
 /** 엔터로 보내고, 줄을 바꾸려면 시프트와 엔터를 누른다. */
@@ -74,7 +74,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
   return html`<form class="say" onSubmit=${(event) => { event.preventDefault(); submit(); }}>
     <textarea ref=${box} rows=${rows} value=${text} placeholder=${placeholder} aria-label=${placeholder} onInput=${(event) => type(event.target.value)}
       onKeyDown=${(event) => { event.stopPropagation(); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } }}></textarea>
-    <button class=${`btn ${kind}`} disabled=${busy || disabled || !text.trim()}>${label}</button>
+    <button class=${`btn ${kind}`} aria-busy=${busy} disabled=${busy || disabled || !text.trim()}>${label}</button>
     ${error && html`<p class="problem" role="alert">${error}</p>`}
   </form>`;
 }

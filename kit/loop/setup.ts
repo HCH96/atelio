@@ -12,12 +12,15 @@ export interface SetupResult { done: string[]; skipped: string[] }
 
 const git = (root: string, ...args: string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true });
 
-/** 이미 있는 파일은 건드리지 않는다. 커밋은 설정을 채운 뒤 사용자가 확인하고 한다. */
-export function initProject(root: string): SetupResult {
+/**
+ * 이미 있는 파일은 건드리지 않는다. 커밋은 설정을 채운 뒤 사용자가 확인하고 한다.
+ * skip: 넣지 않을 템플릿 파일. dry: 무엇이 생길지만 알려 준다. exclude: .gitignore 대신 .git 안에만 적어, 있던 파일을 하나도 바꾸지 않는다.
+ */
+export function initProject(root: string, { dry = false, exclude = false, skip = [] as string[] } = {}): SetupResult {
   const inside = git(root, 'rev-parse', '--show-prefix');
   if (inside.error) throw new StartError(`Git을 실행할 수 없음: ${inside.error.message}`);
-  if (inside.status === 0 && inside.stdout.trim()) throw new StartError('다른 저장소의 안쪽 폴더임. 프로젝트의 맨 위 폴더에서 실행한다');
-  if (inside.status !== 0) {
+  if (!dry && inside.status === 0 && inside.stdout.trim()) throw new StartError('다른 저장소의 안쪽 폴더임. 프로젝트의 맨 위 폴더에서 실행한다');
+  if (!dry && inside.status !== 0) {
     const made = git(root, 'init', '-q', '-b', 'main');
     if (made.status !== 0) throw new StartError(`git init 실패: ${made.stderr}`);
   }
@@ -29,14 +32,25 @@ export function initProject(root: string): SetupResult {
     if (!entry.isFile()) continue;
     const from = join(entry.parentPath, entry.name);
     const file = from.slice(template.length + 1).replaceAll('\\', '/');
-    if (file === 'gitignore' || (file === '.gitattributes' && hasCommits)) continue;
+    if (skip.includes(file) || file === 'gitignore' || (file === '.gitattributes' && hasCommits)) continue;
     if (existsSync(join(root, file))) {
       result.skipped.push(file);
       continue;
     }
+    result.done.push(file);
+    if (dry) continue;
     mkdirSync(dirname(join(root, file)), { recursive: true });
     cpSync(from, join(root, file));
-    result.done.push(file);
+  }
+  if (dry) return result;
+  if (exclude) {
+    if (git(root, 'check-ignore', '-q', `${IGNORED}x`).status !== 0) {
+      const file = join(root, git(root, 'rev-parse', '--git-path', 'info/exclude').stdout.trim());
+      mkdirSync(dirname(file), { recursive: true });
+      const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${IGNORED}\n`);
+    }
+    return result;
   }
   const ignore = join(root, '.gitignore');
   const before = existsSync(ignore) ? readFileSync(ignore, 'utf8') : undefined;

@@ -5,7 +5,7 @@ import { ask, type Usage } from './claude.ts';
 import { features, listOf, object, textType } from './docs.ts';
 import { git, Problem, PROTOS, readJson, writeJson, writeText } from './files.ts';
 import { explain } from './fix.ts';
-import { createGame, findGame, type Game } from './games.ts';
+import { createProject, defaults, findGame, freeName, type Game } from './projects.ts';
 import { settings } from './settings.ts';
 import { startTalk, type Talk } from './talk.ts';
 
@@ -165,7 +165,7 @@ export function deleteProto(id: string): void {
 export function makeReal(id: string, name: string): { game: string; talk: Talk } {
   const item = proto(id);
   if (item.status !== 'ready') throw new Problem('아직 해 볼 수 있는 상태가 아니에요');
-  const game = item.game ? findGame(item.game) : createGame(name || item.title);
+  const game = item.game ? findGame(item.game) : createProject({ name: freeName(defaults().location, name || item.title) });
   const said = item.said.filter(({ who }) => who === 'me').map(({ text }) => `- ${text.replace(/\s+/g, ' ')}`).join('\n');
   const summary = `해 보며 한 말:\n${said}\n\n프로토타입에서 정해진 것과 이유:\n${item.decided.map(({ what, why }) => `- ${what} (이유: ${why})`).join('\n')}\n\n아직 정하지 않은 것:\n${item.open.map((line) => `- ${line}`).join('\n') || '- 없음'}`;
   const talk = startTalk(game, `${item.title}: 프로토타입을 해 보니 괜찮아서 진짜로 만들고 싶다.${item.game ? '' : ' 이 게임의 첫 기능이다. 지금 게임은 빈 화면뿐이다.'}`, { id, html: readFileSync(join(folder(id), 'index.html'), 'utf8'), summary });

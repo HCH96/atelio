@@ -289,7 +289,7 @@ export function stampOf(game: Game): string {
     const path = join(flow, name);
     return existsSync(path) ? readdirSync(path).map((file) => `${file}${stat(join(path, file))}`).join() : '';
   };
-  return [headStamp(game), stat(join(flow, 'events.jsonl')), folder('tasks'), folder('feedback'), folder('talks'), stat(join(flow, 'loop.lock')), stat(join(flow, 'limit.json')), stat(join(flow, 'stop')), String(isStarting(game)), folder('screens')].join('|');
+  return [headStamp(game), stat(join(flow, 'events.jsonl')), folder('tasks'), folder('feedback'), folder('talks'), stat(join(flow, 'loop.lock')), stat(join(flow, 'limit.json')), stat(join(flow, 'stop')), stat(join(flow, 'setup.json')), stat(join(flow, 'atelio.json')), String(isStarting(game)), folder('screens')].join('|');
 }
 export const readFlow = <T>(game: Game, file: string): T | undefined => readJson<T>(join(game.root, '.workflow', file));
 export const readBinary = (file: string): Buffer | undefined => (existsSync(file) ? readFileSync(file) : undefined);
