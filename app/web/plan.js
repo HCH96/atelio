@@ -33,14 +33,15 @@ function Talk({ game, id }) {
   const { data: talk, error } = useData(inGame(game, `talk/${id}`));
   const end = useRef();
   const lines = talk?.said.length;
-  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [lines, talk?.status]);
+  // 새 답은 처음부터 읽을 수 있게 그 첫 줄을 맨 위로 올린다.
+  useEffect(() => { if (talk?.status === 'thinking') end.current?.scrollIntoView({ block: 'nearest' }); else end.current?.parentElement.querySelector('.latest')?.scrollIntoView({ block: 'start' }); }, [lines, talk?.status]);
   if (!talk) return html`<div class="empty">${error ?? '읽는 중'}</div>`;
   const path = inGame(game, `talk/${id}`);
   const say = (text) => api(`${path}/say`, { text });
   const last = talk.said.at(-1);
   const asks = talk.status === 'asking' && last?.who === 'ai' ? last.questions : [];
   return html`<article class="talk"><header><h1>${talk.title}</h1><${Tag} status=${talk.status} /></header>
-    <div class="said">${talk.said.map((line, index) => (line.who === 'me' ? html`<blockquote class="slip long" key=${index}>${line.text}</blockquote>` : html`<div class="ai" key=${index}><p class="long">${line.text}</p>${line !== last && line.questions.length > 0 && html`<p class="quiet">질문 ${line.questions.length}개를 물었어요</p>`}</div>`))}
+    <div class="said">${talk.said.map((line, index) => (line.who === 'me' ? html`<blockquote class="slip long" key=${index}>${line.text}</blockquote>` : html`<div class=${`ai ${line === last ? 'latest' : ''}`} key=${index}><p class="long">${line.text}</p>${line !== last && line.questions.length > 0 && html`<p class="quiet">질문 ${line.questions.length}개를 물었어요</p>`}</div>`))}
       ${talk.status === 'thinking' && html`<p><span class="mark run"><i>▶</i> ${talk.progress}</span></p>`}
       ${talk.status === 'failed' && html`<p class="mark stuck long"><i>■</i> ${talk.error}</p><${Button} kind="main" run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}>`}
       ${asks.length > 0 && html`<${Questions} key=${lines} questions=${asks} send=${say} />`}
