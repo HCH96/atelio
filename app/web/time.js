@@ -31,7 +31,7 @@ function Lanes({ slices, titles }) {
   return html`<section class="paper"><header class="bar"><h2>언제 무엇이 겹쳐 돌았나</h2><div class="row-buttons"><${Button} small disabled=${at <= 0} run=${() => setAt(at - 1)}>← 이전</${Button}><span>${new Date(now.start).getMonth() + 1}월 ${new Date(now.start).getDate()}일 ${clock(now.start)}~${clock(now.end)}</span><${Button} small disabled=${at >= sessions.length - 1} run=${() => setAt(at + 1)}>다음 →</${Button}></div></header>
     <div class="lanes">${lanes.map(([task, list]) => html`<div class="lane" key=${task}><span title=${titles[task]}>${titles[task] ?? '기획'}</span><div class="track">${ticks.map((time) => html`<u style=${{ left: place(time) }}></u>`)}
       ${list.map((part) => html`<i tabindex="0" role="img" aria-label=${say(part)} class=${KINDS[kindOf(part.kind)][1]} style=${{ left: place(part.start), width: `max(3px, calc(${place(part.end)} - ${place(part.start)} - 2px))` }} onMouseEnter=${() => setTip(say(part))} onFocus=${() => setTip(say(part))} onMouseLeave=${() => setTip()} onBlur=${() => setTip()}></i>`)}</div></div>`)}
-      <div class="lane axis"><span></span><div class="track">${ticks.map((time) => html`<b style=${{ left: place(time) }}>${clock(time)}</b>`)}</div></div></div>
+      <div class="lane axis"><span></span><div class="track">${ticks.filter((time) => (time - now.start) / (now.end - now.start) < .97).map((time) => html`<b style=${{ left: place(time) }}>${clock(time)}</b>`)}</div></div></div>
     <p class="tip" aria-live="polite">${tip ?? html`<span class="legend">${Object.values(KINDS).map(([name, tone]) => html`<span><i class=${tone}></i>${name}</span>`)}</span>`}</p></section>`;
 }
 
