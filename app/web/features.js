@@ -15,7 +15,7 @@ function Detail({ game, id, state }) {
   const save = (doc) => (text, was) => api(inGame(game, 'doc'), { path: doc.path, text, was });
   const of = (kind) => feature.docs.filter((doc) => doc.kind === kind);
   const [specs, designs] = [of('spec'), of('design')];
-  return html`<section class="main-pane feature"><header class="feature-head"><div><h2>${feature.name}</h2><p><span class="id">${feature.id}</span><span class="quiet">${feature.category}</span><${Tag} state=${feature.state} />${feature.total > 0 && html`<span class="quiet">작업 ${feature.done}/${feature.total}</span>`}</p></div>
+  return html`<section class="main-pane feature"><header class="feature-head"><div><h2>${feature.name}</h2><p><span class="id">${feature.id}</span><span class="quiet">${feature.category}</span><${Tag} state=${feature.state} />${feature.total > 0 && html`<span class="quiet">작업 ${feature.done}/${feature.total}</span>`}${feature.needs > 0 && html`<a class="mark ask" href=${link(game, 'work')}><${Icon} of="?" /> 내 차례 ${feature.needs}</a>`}</p></div>
         ${!talking && html`<button type="button" class="btn small" onClick=${() => setTalking(true)}><${Icon} of="meet" />이야기하기</button>`}</header>
       <${Tabs} label="기능" now=${tab} pick=${setTab} items=${[['rules', '지금 규칙'], ['tasks', '작업', feature.tasks.length], ['why', '정한 이유', designs.length + feature.changes.length]]} />
       <div class="papers">${tab === 'rules' ? (specs.length > 0 ? specs.map((doc) => html`<${Doc} key=${doc.path} doc=${doc} save=${save(doc)} />`) : html`<p class="quiet">아직 명세가 없어요. 기획 문서만 있어요.</p>`)

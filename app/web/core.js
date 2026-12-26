@@ -133,7 +133,7 @@ export function ago(at) {
   if (minutes < 60) return `${minutes}분 전`;
   if (minutes < 60 * 12) return `${Math.floor(minutes / 60)}시간 전`;
   const date = new Date(at);
-  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${two(date.getHours())}:${two(date.getMinutes())}`;
+  return `${date.getMonth() + 1}.${date.getDate()} ${two(date.getHours())}:${two(date.getMinutes())}`;
 }
 export const clock = (at) => { const date = new Date(at); return `${two(date.getHours())}:${two(date.getMinutes())}`; };
 export function span(ms) {
@@ -229,7 +229,7 @@ export const Usage = ({ usage }) => {
   const parts = [['5시간 한도', usage?.fiveHour], ['7일 한도', usage?.week]].filter(([, value]) => value);
   // 넉넉할 때는 볼 까닭이 없다. 많이 썼을 때만 알려 준다.
   if (!parts.some(([, { used }]) => used >= .7)) return null;
-  return html`<span class="usage" title=${parts.map(([name, { used, resetsAt }]) => `${name} ${Math.round(used * 100)}% 씀, ${ago(resetsAt).includes('월') ? ago(resetsAt) : clock(resetsAt)}에 풀림`).join('\n')}>${parts.map(([name, { used }]) => html`<span>${name} ${Math.round(used * 100)}% 씀</span>`)}</span>`;
+  return html`<span class="usage" title=${parts.map(([name, { used, resetsAt }]) => `${name} ${Math.round(used * 100)}% 씀, ${ago(resetsAt).includes('.') ? ago(resetsAt) : clock(resetsAt)}에 풀림`).join('\n')}>${parts.map(([name, { used }]) => html`<span>${name} ${Math.round(used * 100)}% 씀</span>`)}</span>`;
 };
 
 // ---- 작업대의 부품 ----
@@ -238,6 +238,8 @@ export const Usage = ({ usage }) => {
 export const Track = ({ grade, reason }) => { const name = GRADES[grade] ?? grade; const level = ['가벼움', '보통', '무거움'].indexOf(name); return html`<span class="track" title=${reason}><span class="weight" aria-hidden="true">${[0, 1, 2].map((at) => html`<i class=${at <= level ? 'on' : ''}></i>`)}</span>${name}</span>`; };
 export const Branch = ({ name }) => html`<code class="branch"><${Icon} of="git" />${name}</code>`;
 
+/** 좁은 창에서는 목록이 고르기로 접혀 표시가 숨는다. 거기서 기다리는 것으로 바로 가게 한다. */
+export const Turn = ({ to, count }) => count > 0 && html`<a class="btn small turn" href=${to}><span class="mark ask"><${Icon} of="?" /> 내 차례 ${count}</span></a>`;
 /** 화면의 제목 줄. 단추는 오른쪽에 모은다. */
 export const Head = ({ title, note, children }) => html`<header class="head"><h1>${title}</h1>${note && html`<span class="quiet">${note}</span>`}<span class="grow"></span>${children}</header>`;
 

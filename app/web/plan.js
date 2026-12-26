@@ -1,6 +1,6 @@
 // 기획. 회의에서 넘어온 것을 AI가 평가하고, 명세를 쓰고, 작업으로 쪼개고, 트랙을 정한다. 왼쪽은 대화, 오른쪽은 문서.
 import { useEffect, useState } from './vendor/preact.js';
-import { ago, answersText, api, Ask, Button, clock, Doc, go, GRADES, Head, html, Icon, inGame, Lines, link, Say, Tabs, Track, useData, Wait } from './core.js';
+import { ago, answersText, api, Ask, Button, clock, Doc, go, GRADES, Head, html, Icon, inGame, Lines, link, Say, Tabs, Track, Turn, useData, Wait } from './core.js';
 import { TaskGraph, TaskHead } from './draw.js';
 
 const TAG = { thinking: ['▶', 'run', '쓰는 중'], asking: ['?', 'ask', '질문'], ready: ['?', 'ask', '승인 대기'], approved: ['✓', 'done', '승인함'], failed: ['■', 'stuck', '멈춤'], dropped: ['·', 'wait', '그만둠'] };
@@ -70,10 +70,11 @@ export function Plan({ game, state, id }) {
   const { plans } = state;
   const { data: plan, error } = useData(id ? inGame(game, `plan/${id}`) : undefined);
   const live = plans.filter(({ status }) => !['approved', 'dropped'].includes(status));
+  const waiting = plans.filter((one) => ['asking', 'ready', 'failed'].includes(one.status) && !one.retryAt && one.id !== id);
   const old = plans.filter(({ status }) => status === 'approved');
   useEffect(() => { if (!id && plans.length > 0) go(game, 'plan', (live[0] ?? plans[0]).id); }, [id, plans.length]);
   const row = (one) => html`<li key=${one.id}><a href=${link(game, 'plan', one.id)} class=${one.id === id ? 'on' : ''}><b>${one.title}</b><small><span>${KIND[one.kind]}</span>${ago(one.at)}</small><${Tag} status=${one.status} /></a></li>`;
-  return html`<div class="screen"><${Head} title="기획" note=${plan ? html`<span class="kind">${KIND[plan.kind]}</span> <span class="same">${plan.title}</span>` : ''}>${plans.length > 0 && html`<select class="narrow" aria-label="기획 고르기" value=${id} onChange=${(event) => go(game, 'plan', event.target.value)}>${plans.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`}</${Head}>
+  return html`<div class="screen"><${Head} title="기획" note=${plan ? html`<span class="kind">${KIND[plan.kind]}</span> <span class="same">${plan.title}</span>` : ''}><${Turn} to=${link(game, 'plan', waiting[0]?.id ?? '')} count=${waiting.length} />${plans.length > 0 && html`<select class="narrow" aria-label="기획 고르기" value=${id} onChange=${(event) => go(game, 'plan', event.target.value)}>${plans.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`}</${Head}>
     ${plans.length === 0 ? html`<div class="empty"><h2>넘어온 것이 없어요</h2><p>회의에서 정해진 것을 새 기능이나 수정으로 넘기면 여기서 문서가 돼요.</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>`
       : html`<div class=${`columns plan ${plan?.docs.length > 0 ? '' : 'no-doc'}`}><nav class="list" aria-label="기획 목록">${live.length > 0 && html`<h2>진행 중 <small>${live.length}</small></h2><ul>${live.map(row)}</ul>`}${old.length > 0 && html`<h2>승인함 <small>${old.length}</small></h2><ul>${old.map(row)}</ul>`}</nav>
         ${plan ? html`<${One} key=${plan.id} game=${game} plan=${plan} tasks=${state.tasks} />` : html`<${Wait} error=${error} />`}</div>`}</div>`;

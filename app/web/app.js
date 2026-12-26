@@ -113,7 +113,7 @@ function useKeys(game) {
       const page = event.ctrlKey && Object.keys(PAGES)[Number(event.key) - 1];
       if (page && game) go(game, page);
       else if (event.ctrlKey && event.key.toLowerCase() === 'n' && game) go(game, 'meet', 'new');
-      else if (event.ctrlKey && event.key === 'Enter') { const main = document.querySelector('main > :not([hidden]) [data-enter] .btn.main:not(:disabled)'); if (!main) return; main.click(); }
+      else if (event.ctrlKey && event.key === 'Enter') { if (event.target.matches?.('textarea') && event.target.value.trim()) return; const main = document.querySelector('main > :not([hidden]) [data-enter] .btn.main:not(:disabled)'); if (!main) return; main.click(); }
       else if (!typing && !event.ctrlKey && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
         const all = [...document.querySelectorAll('.columns > .list li > a')].filter((one) => one.offsetParent);
         const next = all[all.findIndex((one) => one.classList.contains('on')) + (event.key === 'ArrowDown' ? 1 : -1)];
@@ -123,8 +123,9 @@ function useKeys(game) {
       } else return;
       event.preventDefault();
     };
-    addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
+    // 입력칸은 게임으로 키가 새지 않게 붙잡으므로 그보다 먼저 듣는다.
+    addEventListener('keydown', key, true);
+    return () => removeEventListener('keydown', key, true);
   }, [game]);
 }
 

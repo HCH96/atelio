@@ -99,7 +99,7 @@ export function Setup({ game, setup, always }) {
   const bad = setup.checks.filter(({ state }) => state === 'bad');
   if (setup.done && bad.length === 0 && !always) return null;
   const SIGN = { wait: ['·', 'wait'], now: ['▶', 'run'], ok: ['✓', 'done'], bad: ['■', 'stuck'] };
-  return html`<section class="setup" aria-live="polite"><h3>${!setup.done ? '제대로 됐는지 확인하는 중이에요' : bad.length > 0 ? `손볼 것이 ${bad.length}개 있어요` : '점검한 것이 모두 정상이에요'}</h3>
+  return html`<section class="setup" aria-live="polite"><h3>${!setup.done ? '제대로 됐는지 확인하는 중이에요' : bad.length > 0 ? `손볼 것이 ${bad.length}개 있어요` : setup.checks.length > 0 ? '점검한 것이 모두 정상이에요' : '아직 점검하지 않았어요'}</h3>
     <ul>${setup.checks.map(({ name, state, problem }) => html`<li><span class=${`mark ${SIGN[state][1]}`}><${Icon} of=${SIGN[state][0]} /> ${name}</span>${problem && html`<p class="long">${problem.split('\n')[0]}</p>${problem.includes('\n') && html`<details><summary>자세한 내용</summary><pre>${problem.split('\n').slice(1).join('\n')}</pre></details>`}`}</li>`)}</ul>
     ${setup.done && html`<${Button} small run=${() => api(inGame(game, 'verify'), {})}>다시 확인하기</${Button}>`}</section>`;
 }

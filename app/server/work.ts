@@ -87,7 +87,7 @@ export function logOf(events: WorkflowEvent[]): { at: number; text: string; kind
         if (event.state === 'done') return line(`${event.task} ${event.reason ?? 'main에 합침'}`, event.reason ? '' : 'good');
         return event.reason ? line(`${event.task} ${short(event.reason)}`) : line(`${event.task} 줄에 섬`);
       }
-      case 'result': return line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} ${event.ok ? '통과' : `떨어짐: ${short(event.reason ?? '')}`}`, event.ok ? 'good' : 'bad');
+      case 'result': return line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} ${event.ok ? '통과' : `떨어짐: ${short(event.reason ?? '')}`}`, event.ok ? '' : 'bad');
       case 'ai': return event.result === 'ok' || event.role === 'talk' ? [] : line(`${event.task ?? event.feature} ${STEP_TITLES[event.step] ?? event.step}: ${event.result === 'limit' ? '사용 한도' : 'AI 실행 오류'} (${event.model})`, 'bad');
       case 'answer': return line(`${event.task ?? event.feature} 질문에 다른 에이전트가 답함: ${short(event.answer)}`);
       case 'revert': return line(`${event.task} 되돌림${event.reason ? `: ${short(event.reason)}` : ''}`);

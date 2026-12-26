@@ -20,9 +20,9 @@ function LoopLog({ lines }) {
   return html`<ol class="log" ref=${box}>${lines.map(({ at, text, kind }, index) => html`<li key=${index} class=${kind}>${at && html`<time>${clock(at)}</time>`}${text}</li>`)}</ol>`;
 }
 
-function LoopState({ loop }) {
+function LoopState({ loop, none }) {
   if (loop.limit) return html`<span class="mark ask"><${Icon} of="·" /> 사용 한도. ${loop.limit.known ? `${clock(loop.limit.until)}에 이어서 돌아요` : '풀리면 이어서 돌아요'}</span>`;
-  return loop.stopping ? html`<span class="mark wait"><${Icon} of="·" /> 하던 단계만 끝내고 멈춰요</span>` : loop.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 도는 중</span>` : loop.starting ? html`<span class="mark run"><${Icon} of="▶" /> 켜는 중</span>` : html`<span class="mark wait">루프 꺼짐</span>`;
+  return loop.stopping ? html`<span class="mark wait"><${Icon} of="·" /> 하던 단계만 끝내고 멈춰요</span>` : loop.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 도는 중</span>` : loop.starting ? html`<span class="mark run"><${Icon} of="▶" /> 켜는 중</span>` : html`<span class="mark wait">루프 꺼짐${none ? ', 돌릴 작업 없음' : ''}</span>`;
 }
 
 /** 기다림에서 슬롯, 합치기를 거쳐 메인으로. 작업 하나는 언제나 한 칸에만 있다. 선은 먼저 끝나야 하는 작업에서 나온다. */
@@ -60,13 +60,13 @@ export function Work({ game, state }) {
     ...state.feedback.filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).map((one) => ({ to: link(game, 'play'), title: one.text, what: one.status === 'ready' ? '플레이 수정 승인' : '플레이 수정 멈춤' }))];
   const turns = mine.length + away.length;
   const nothing = state.tasks.length === 0;
-  return html`<div class="screen"><${Head} title="작업" note=${html`<${LoopState} loop=${loop} />`}>${loop.limit && html`<${Button} small run=${() => api(inGame(game, 'resume'), {})}>지금 다시</${Button}>`}
+  return html`<div class="screen"><${Head} title="작업" note=${html`<${LoopState} loop=${loop} none=${work.queue.length + mine.length === 0} />`}>${loop.limit && html`<${Button} small run=${() => api(inGame(game, 'resume'), {})}>지금 다시</${Button}>`}
       ${loop.running || loop.starting ? html`<${Button} small disabled=${loop.stopping} run=${() => api(inGame(game, 'stop'), {})}>루프 멈춤</${Button}>` : html`<${Button} small kind=${mine.length > 0 || work.queue.length === 0 ? '' : 'main'} disabled=${nothing || work.queue.length + mine.length === 0} title=${work.queue.length + mine.length === 0 ? '돌릴 작업이 없어요' : undefined} run=${() => api(inGame(game, 'start'), {})}>루프 시작</${Button}>`}</${Head}>
     ${nothing && turns === 0 ? html`<div class="empty"><h2>아직 돌릴 작업이 없어요</h2><p>회의에서 정한 것을 기획으로 넘기고 승인하면, 작업이 여기서 슬롯을 거쳐 main으로 흘러가요.</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>` : html`<div class="columns work"><div class="scroll">
       ${loop.stopped && html`<p class="notice mark stuck long"><${Icon} of="■" /> ${loop.stopped}</p>`}
       <${Flow} game=${game} state=${state} work=${work} />
       ${log.length > 0 && html`<section><h2>로그</h2><${LoopLog} lines=${log} /></section>`}</div>
-      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}</h2>
+      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}<small>모든 화면</small></h2>
         ${turns === 0 && html`<p class="quiet">지금은 없어요. 질문, 승인, 실패가 생기면 여기 나와요.</p>`}
         ${mine.map((task, index) => html`<details class="my-turn" key=${task.id} open=${index === 0}><summary><b>${task.title}</b><span><${Mark} status=${task.status} /><span class="id">${task.id}</span></span></summary><${Needs} game=${game} task=${task} /></details>`)}
         ${mine.length > 0 && !loop.running && !loop.starting && html`<p class="quiet">루프가 꺼져 있어요. 답한 뒤 루프를 시작하면 이어서 돌아요.</p>`}

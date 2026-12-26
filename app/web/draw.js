@@ -24,7 +24,7 @@ export function Edges({ links, lit, down }) {
       const d = down ? (blocked(a, b) && a.x > zero.width / 2 + 20 ? `M${a.right} ${a.y}C${zero.width} ${a.y} ${zero.width} ${a.y} ${zero.width} ${a.y + 20}V${b.y - 20}C${zero.width} ${b.y} ${zero.width} ${b.y} ${b.right + 3} ${b.y}` : blocked(a, b) ? `M${a.left} ${a.y}C${a.left - 22} ${a.y} ${b.left - 22} ${b.y} ${b.left - 3} ${b.y}` : `M${a.x} ${a.bottom}C${a.x} ${(a.bottom + b.top) / 2} ${b.x} ${(a.bottom + b.top) / 2} ${b.x} ${b.top - 3}`)
         : b.left >= a.right && blocked(a, b) ? `M${a.x} ${a.bottom}C${a.x} ${low} ${a.x + 10} ${low} ${a.x + 24} ${low}H${b.x - 24}C${b.x - 10} ${low} ${b.x} ${low} ${b.x} ${b.bottom + 3}` : b.left >= a.right ? flat(a.right, a.y, b.left - 3, b.y) : a.left >= b.right ? flat(a.left, a.y, b.right + 3, b.y)
         : a.bottom + 20 >= b.top && b.top >= a.bottom ? `M${a.x} ${a.bottom}V${b.top - 3}` : `M${a.left} ${a.y}C${a.left - 22} ${a.y} ${b.left - 22} ${b.y} ${b.left - 3} ${b.y}`;
-      return [{ from, to, d }];
+      return [{ from, to, d, back: !down && (b.right <= a.left || (b.left < a.right && a.bottom + 20 < b.top)) }];
     });
     setLines((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
   };
@@ -34,7 +34,7 @@ export function Edges({ links, lit, down }) {
     watch.observe(svg.current.parentElement);
     return () => watch.disconnect();
   }, []);
-  return html`<svg class="edges" ref=${svg} aria-hidden="true"><defs><marker id="tip" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L6 3L0 6z" /></marker></defs>${lines.map(({ from, to, d }) => html`<path key=${`${from} ${to}`} class=${lit && (lit === from || lit === to) ? 'lit' : ''} d=${d} marker-end="url(#tip)" />`)}</svg>`;
+  return html`<svg class="edges" ref=${svg} aria-hidden="true"><defs><marker id="tip" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L6 3L0 6z" /></marker></defs>${lines.map(({ from, to, d, back }) => html`<path key=${`${from} ${to}`} class=${`${lit && (lit === from || lit === to) ? 'lit' : ''} ${back ? 'back' : ''}`} d=${d} marker-end="url(#tip)" />`)}</svg>`;
 }
 
 /** 자리가 바뀐 카드는 있던 곳에서 새 자리로 미끄러진다. 다른 칸으로 넘어간 것이 눈에 보인다. */
@@ -81,7 +81,7 @@ export function TaskGraph({ tasks, known = [], card }) {
     watch.observe(box.current);
     return () => watch.disconnect();
   }, [count]);
-  return html`<div class=${`graph ${wide ? '' : 'down'} ${layers.every(({ length }) => length === 1) ? 'even' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${tasks.flatMap(({ id, depends }) => depends.map((from) => [from, id]))} lit=${over} down=${!wide} />
+  return html`<div class=${`graph ${wide ? '' : 'down'} ${layers.every(({ length }) => length === 1) ? 'even' : ''} ${tasks.some(({ id, depends }) => depends.some((one) => all.has(one) && deep(id) - deep(one) > 1)) ? 'skip' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${tasks.flatMap(({ id, depends }) => depends.map((from) => [from, id]))} lit=${over} down=${!wide} />
     ${layers.map((layer, index) => html`<ol key=${index} class="layer">${layer.map((task) => html`<li key=${task.id} data-node=${task.id} class=${`node ${task.outside ? 'outside' : ''}`}>${task.outside ? html`<span class="node-head"><span class="id">${task.id}</span>${task.status && html`<${Mark} status=${task.status} />`}</span><b>${task.title || '이미 있는 작업'}</b>` : card(task)}</li>`)}</ol>`)}</div>`;
 }
 
@@ -112,7 +112,7 @@ export function BranchLines({ rows, height, chosen }) {
 
 // ---- 시간 ----
 
-const KINDS = { work: '에이전트와 검사', human: '나를 기다림', wait: '차례를 기다림' };
+const KINDS = { work: '에이전트와 검사', human: '나를 기다림', wait: '차례를 기다림 (끊긴 곳은 루프가 꺼진 때)' };
 const RANGE = 10 * 60_000;
 /** 쉬지 않고 이어진 때끼리 묶는다. */
 export function sessionsOf(lanes) {
