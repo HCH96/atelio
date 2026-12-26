@@ -151,4 +151,4 @@ export function Days({ days, pick }) {
   return html`<div class="days-row">${one('time', '돈 시간', span)}${one('tokens', '토큰', count)}${one('merged', '합친 작업', (value) => `${value}개`)}</div>`;
 }
 
-export const TaskHead = ({ task }) => html`<span class="node-head"><span class="id">${task.id}</span><${Track} grade=${task.grade} reason=${task.gradeReason} />${task.status && html`<${Mark} status=${task.status} />`}</span>`;
+export const TaskHead = ({ task }) => html`<span class="node-head"><span class="id">${task.id}</span>${task.status && html`<${Mark} status=${task.status} />`}</span>`;

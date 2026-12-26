@@ -256,7 +256,7 @@ p.notice { display: block; }
 .decided { display: grid; gap: var(--g2); padding: var(--g3); border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--s1); }
 .decided-text { padding: 0; border: 0; background: none; text-align: left; line-height: 1.5; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: 550; }
 .decided-text.open { display: block; }
-.decided.sent { padding: 0; border: 0; border-radius: var(--r1); background: none; }
+.decided.sent { min-width: 0; grid-template-columns: minmax(0, 1fr); padding: 0; border: 0; border-radius: var(--r1); background: none; }
 .decided.sent a { display: flex; align-items: center; gap: var(--g2); padding: 6px var(--g2); margin: 0 calc(-1 * var(--g2)); border-radius: var(--r1); color: var(--text2); }
 .decided.sent a:hover { background: var(--hover); color: var(--text); }
 .decided.sent b { flex: 1; min-width: 0; overflow: hidden; font-weight: 450; text-overflow: ellipsis; white-space: nowrap; }
@@ -318,8 +318,8 @@ p.notice { display: block; }
 .edges path { fill: none; stroke: var(--line); stroke-width: 1.5; transition: stroke var(--fast); }
 .edges marker path { fill: context-stroke; stroke: none; }
 .edges .lit { stroke: var(--text); }
-.graph { position: relative; display: flex; gap: 40px; overflow-x: auto; }
-.layer { flex: 0 1 240px; min-width: 168px; display: grid; align-content: center; gap: var(--g3); }
+.graph { position: relative; display: flex; gap: 28px; overflow-x: auto; }
+.layer { flex: 0 1 240px; min-width: 122px; display: grid; align-content: center; gap: var(--g3); }
 .node { position: relative; display: grid; gap: 5px; padding: var(--g3); border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--s1); transition: border-color var(--fast); }
 .node:hover { border-color: var(--text2); }
 .node.outside { border-style: dashed; color: var(--text2); }
@@ -357,6 +357,8 @@ p.notice { display: block; }
 .diff .cut { background: var(--cut-soft); color: var(--stuck); }
 .diff .at { color: var(--text2); }
 .plus { color: var(--done); } .minus { color: var(--stuck); }
+:is(.plus, .minus) { flex: none; white-space: nowrap; }
+.asked-why .clip { -webkit-line-clamp: 2; }
 .story { display: grid; gap: var(--g3); }
 .story li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--g3); }
 .story time { color: var(--text2); font-size: var(--t1); line-height: 1.8; }
@@ -377,7 +379,7 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 /* 네 칸은 작업이 거치는 차례다. 슬롯이 가장 넓다. */
 .flow { position: relative; display: grid; grid-template-columns: minmax(150px, 3fr) minmax(260px, 6fr) minmax(130px, 2.4fr) minmax(150px, 3fr); gap: 36px; align-items: start; }
 .flow > section { display: grid; gap: var(--g3); min-width: 0; }
-.flow > section > ol { display: grid; gap: var(--g2); }
+.flow > section > ol { display: grid; gap: 14px; }
 .flow > section > ol > li { position: relative; min-width: 0; }
 .flow h2 { display: flex; align-items: center; margin-right: -26px; }
 .flow .f-main h2 { margin-right: 0; }
@@ -396,7 +398,9 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 .slot .name b { font-size: var(--t3); }
 .slot-facts { display: flex; flex-wrap: wrap; gap: var(--g1) var(--g4); color: var(--text2); font-size: var(--t1); }
 .slot .stages { margin-top: var(--g1); }
-.activity { overflow: hidden; color: var(--text2); font-size: var(--t1); text-overflow: ellipsis; white-space: nowrap; }
+.activity { display: flex; align-items: center; gap: var(--g2); color: var(--text2); font-size: var(--t1); }
+.activity > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity .left { flex: none; }
 .time { font-variant-numeric: tabular-nums; }
 .log { max-height: 280px; overflow: auto; padding: var(--g3) var(--g4); border: 1px solid var(--edge); border-radius: var(--r2); background: var(--s1); color: var(--text2); font: var(--t1)/1.75 var(--mono); }
 .log time { margin-right: var(--g3); }
@@ -436,7 +440,7 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 .sizes .cut { background: var(--stuck); }
 .commit > header > p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g3); }
 .commit > header > .btn { justify-self: start; }
-.commit > .changes { padding: 0 var(--g5) var(--g5); }
+.commit > :is(.changes, .quiet) { padding: 0 var(--g5) var(--g5); }
 .changes { display: grid; gap: var(--g3); min-width: 0; }
 .file { min-width: 0; }
 .changes > .file { border-bottom: 1px solid var(--edge); }

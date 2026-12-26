@@ -45,13 +45,16 @@ export function useSeat(engine) {
 /** 서버가 바뀌었다고 하면 다시 읽는다. 주소가 바뀌면 앞의 값은 버린다. */
 export function useData(path) {
   const [state, set] = useState({});
-  const latest = useRef(0);
+  const asked = useRef(0);
+  const shown = useRef(0);
   const load = useCallback(() => {
     if (!path) return;
-    const mine = (latest.current += 1);
-    api(path).then((data) => { if (mine === latest.current) set({ path, data }); }, (error) => { if (mine === latest.current) set((old) => ({ ...(old.path === path ? old : {}), path, error: error.message })); });
+    const mine = (asked.current += 1);
+    // 알림이 답보다 자주 와도 멈추지 않게, 더 새로운 답이 이미 온 때만 버린다.
+    const fresh = () => mine > shown.current && (shown.current = mine);
+    api(path).then((data) => { if (fresh()) set({ path, data }); }, (error) => { if (fresh()) set((old) => ({ ...(old.path === path ? old : {}), path, error: error.message })); });
   }, [path]);
-  useEffect(() => { load(); watchers.add(load); return () => { watchers.delete(load); latest.current += 1; }; }, [load]);
+  useEffect(() => { load(); watchers.add(load); return () => { watchers.delete(load); shown.current = asked.current; }; }, [load]);
   return state.path === path ? state : {};
 }
 
@@ -118,9 +121,10 @@ export const STATUS = {
 export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${text ?? name}</span>`; };
 export const GRADES = Object.fromEntries([['light', '가벼움'], ['normal', '보통'], ['heavy', '무거움']].flatMap(([key, name]) => [[key, name], [name, name]]));
 
+const SHORT = { '테스트 작성': '테스트', '테스트 점검': '점검', '자동 검사': '검사' };
 /** 타임시트의 칸. 지금 어느 단계인지 이름과 함께 보여 준다. */
 export const Stages = ({ stages, names = true }) => html`<ol class=${`stages ${names ? '' : 'plain'}`} aria-label=${`단계: ${stages.map(({ name, state }) => `${name} ${{ done: '끝남', now: '하는 중', wait: '멈춤', todo: '아직' }[state]}`).join(', ')}`}>
-  ${stages.map(({ name, state }) => html`<li class=${state} title=${name}><i></i>${names && html`<span>${name}</span>`}</li>`)}</ol>`;
+  ${stages.map(({ name, state }) => html`<li class=${state} title=${name}><i></i>${names && html`<span>${SHORT[name] ?? name}</span>`}</li>`)}</ol>`;
 
 const two = (number) => String(number).padStart(2, '0');
 export function ago(at) {
@@ -209,11 +213,11 @@ export function inOrder(tasks) {
 
 /** 키트가 쓰는 원인 이름을 풀어 쓴 말 */
 /** 끝날 때까지 얼마나 남았는지. 비슷한 작업이 걸린 시간으로 어림한다. */
-export function Left({ until, from }) {
+export function Left({ until }) {
   const [, tick] = useState(0);
   useEffect(() => { const timer = setInterval(() => tick((old) => old + 1), 5000); return () => clearInterval(timer); }, []);
   const left = (until - Date.now()) / 1000;
-  return html`<span class="quiet"> · ${left > 90 ? `약 ${Math.round(left / 60)}분 남았어요` : left > 20 ? '1분쯤 남았어요' : left > -20 ? '예상한 시간이 다 돼 가요' : `보통보다 오래 걸려요. 시작한 지 ${Math.max(1, Math.round((Date.now() - (from ?? until)) / 60000))}분`}</span>`;
+  return html`<span class="quiet left">${left > 90 ? `약 ${Math.round(left / 60)}분 남았어요` : left > 20 ? '1분쯤 남았어요' : left > -20 ? '예상한 시간이 다 돼 가요' : `보통보다 ${Math.max(1, Math.round(-left / 60))}분 더 걸리는 중`}</span>`;
 }
 /** 바뀌는 값. 색이면 견본을 함께 보여 준다. */
 export const Value = ({ text }) => { const color = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3})\b/i.exec(text)?.[0]; return html`${color && html`<i class="swatch" style=${{ background: color }} aria-hidden="true"></i>`}${text}`; };
@@ -255,7 +259,7 @@ export function Ask({ questions, send, label = '답 보내기', keep = '', extra
   useEffect(() => { if (focus && !document.activeElement?.matches('textarea, input, select')) box.current?.querySelector('input:checked')?.focus({ preventScroll: true }); }, []);
   const enter = (event) => { if (event.key !== 'Enter' || event.isComposing || event.shiftKey || event.target.matches('button, summary')) return; event.preventDefault(); event.stopPropagation(); if (!missing) box.current.querySelector('.ask-send .btn')?.click(); };
   return html`<div class="choices" ref=${box} onKeyDown=${enter}>${questions.map(({ question, why, options, recommended, more }, index) => html`<fieldset key=${`${index} ${question}`}>
-      <legend>${questions.length > 1 && html`<span class="nth">${index + 1}/${questions.length}</span>`}${question}</legend>${why && html`<p class="quiet">${why}</p>`}
+      <legend>${questions.length > 1 && html`<span class="nth">${index + 1}/${questions.length}</span>`}${question}</legend>${why && html`<div class="asked-why quiet"><${Told} text=${why} limit=${90} /></div>`}
       ${options.map(({ label: name, result }, at) => html`<label class=${picks[index] === at ? 'on' : ''}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] === at} onChange=${() => put(picks, setPicks, index, at)} /><span><b>${name}</b>${at === recommended && html`<em>추천</em>`}${result && html`<small>${result}</small>`}</span></label>`)}
       <label class=${`direct ${picks[index] < 0 ? 'on' : ''}`}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] < 0} onChange=${() => put(picks, setPicks, index, -1)} aria-label="직접 적기" /><textarea rows="1" placeholder="직접 적기" aria-label="직접 적기" value=${words[index]} onFocus=${() => put(picks, setPicks, index, -1)} onInput=${(event) => { sessionStorage.setItem(`ask ${keep} ${index}`, event.target.value); put(words, setWords, index, event.target.value); }}
         ></textarea></label>${more}</fieldset>`)}
@@ -265,9 +269,9 @@ export function Ask({ questions, send, label = '답 보내기', keep = '', extra
 export const answersText = (answers) => answers.map(({ question, answer }, index) => `${answers.length > 1 ? `${index + 1}. ` : ''}${question}\n→ ${answer}`).join('\n');
 
 /** 길게 넘어온 말은 앞부분만 보이고, 누르면 다 나온다. */
-export function Told({ text }) {
+export function Told({ text, limit = 180 }) {
   const [open, setOpen] = useState(false);
-  if (text.length < 180) return html`<p class="long">${text}</p>`;
+  if (text.length < limit) return html`<p class="long">${text}</p>`;
   return html`<p class=${`long ${open ? '' : 'clip'}`}>${text}</p><button type="button" class="text-button quiet" onClick=${() => setOpen(!open)}>${open ? '접기' : '전부 보기'}</button>`;
 }
 

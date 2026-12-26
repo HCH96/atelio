@@ -46,7 +46,7 @@ function Papers({ game, plan, tasks }) {
       ${plan.review && html`<${Review} review=${plan.review} reviewed=${plan.reviewed} />`}
       ${plan.proto && html`<${FromProto} game=${game} proto=${plan.proto} />`}
       ${plan.changes?.length > 0 && html`<section><h2>바뀌는 것</h2><table class="grid"><tbody>${plan.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td class="quiet">${before}</td><td aria-hidden="true"><${Icon} of="→" /></td><td><b>${after}</b></td></tr>`)}</tbody></table></section>`}
-      <section><h2>작업 <small>${made.length || plan.tasks.length}</small></h2>${made.length > 0 ? html`<${TaskGraph} tasks=${made} known=${tasks} card=${(task) => html`<${TaskHead} task=${task} /><a class="node-name" href=${link(game, 'work', task.id)}><b>${task.title}</b></a>`} />` : html`<${Tasks} game=${game} plan=${plan} known=${tasks} open=${(id) => { setTab('task'); setWanted(id); }} />`}</section>
+      <section><h2>작업 <small>${made.length || plan.tasks.length}</small></h2>${made.length > 0 ? html`<${TaskGraph} tasks=${made} known=${tasks} card=${(task) => html`<${TaskHead} task=${task} /><a class="node-name" href=${link(game, 'work', task.id)}><b>${task.title}</b></a><${Track} grade=${task.grade} reason=${task.gradeReason} />`} />` : html`<${Tasks} game=${game} plan=${plan} known=${tasks} open=${(id) => { setTab('task'); setWanted(id); }} />`}</section>
       <${Fold} title="AI가 정한 것" items=${plan.decided} show=${change ? 3 : 0} />
       <${Fold} title="뺀 것" items=${plan.leftOut} />
       <${Fold} title="합쳐진 뒤 해볼 것" items=${plan.playCheck} />`}</div>
