@@ -886,9 +886,9 @@ class Loop {
     if (session && session === asker) throw new StopLoop(`질문한 세션이 스스로 답했음: ${session}`);
     const noTests = step === 'implement' && !conditionsWith(task.conditions, ['테스트']);
     const questions = asked.map((question, index): Question => {
-      const { kind, answer, reason, fixTests, plain, plainChoice } = data.answers[index];
+      const { kind, answer, reason, fixTests, plain, plainChoice, options = [], recommended = 0 } = data.answers[index];
       const handed = HANDED[kind] ?? (!answer.trim() ? HANDED.unsure : undefined);
-      if (handed) return { ...question, ...(fixTests ? { fixTests } : {}), handed: `${handed}${reason.trim() ? `. ${reason.trim()}` : ''}`, ...(plain?.trim() ? { plain: plain.trim() } : {}), ...(plainChoice?.trim() ? { plainChoice: plainChoice.trim() } : {}) };
+      if (handed) return { ...question, ...(fixTests ? { fixTests } : {}), handed: `${handed}${reason.trim() ? `. ${reason.trim()}` : ''}`, ...(plain?.trim() ? { plain: plain.trim() } : {}), ...(plainChoice?.trim() ? { plainChoice: plainChoice.trim() } : {}), ...(options.length > 1 ? { options, recommended: options[recommended] ? recommended : 0 } : {}) };
       this.answeredByAi += 1;
       this.emit({ type: 'answer', feature: task.feature, task: task.id, step, question: question.content, answer, reason });
       return { ...question, answer, by: 'ai' };
@@ -1055,16 +1055,18 @@ function resume(root: string, record: TaskRecord, reason: string): void {
   eventWriter(root, `answer-${new Date().toISOString()}`)({ type: 'state', feature, task: id, state: 'ready', reason });
 }
 
-/** 멈춘 작업의 답을 적고 다시 시작할 수 있게 한다. 계획을 기다리는 작업이면 의견을 반영해 계획을 다시 세운다. 루프가 도는 동안에도 쓸 수 있다. */
-export function answerTask(root: string, id: string, answer: string): void {
+/** 멈춘 작업의 답을 적고 다시 시작할 수 있게 한다. 답이 여러 개면 열린 질문의 순서대로 적는다. 계획을 기다리는 작업이면 의견을 반영해 계획을 다시 세운다. 루프가 도는 동안에도 쓸 수 있다. */
+export function answerTask(root: string, id: string, answer: string | string[]): void {
   const record = new Store(root).load(id);
   if (record.status !== 'blocked') throw new StartError(`${id}는 답을 기다리는 작업이 아님`);
-  if (record.waiting === 'plan') record.feedback.push(answer);
+  const open = record.questions.filter((question) => !question.answer);
+  if (Array.isArray(answer) && (record.waiting === 'plan' || answer.length !== open.length)) throw new StartError(`${id}의 열린 질문은 ${open.length}개인데 답은 ${answer.length}개임`);
+  if (record.waiting === 'plan') record.feedback.push(String(answer));
   else {
-    for (const question of record.questions) {
-      if (question.answer) continue;
+    for (const [index, question] of open.entries()) {
+      const own = Array.isArray(answer) ? answer[index] : answer;
       // '추천대로'만 넘기면 새 세션은 무엇이 추천이었는지 모른다.
-      question.answer = AS_RECOMMENDED.test(answer.trim()) && !question.aiError ? `추천대로 한다: ${question.recommendation}` : answer;
+      question.answer = AS_RECOMMENDED.test(own.trim()) && !question.aiError ? `추천대로 한다: ${question.recommendation}` : own;
       if (question.fixTests) record.mayFixTests = true;
     }
   }

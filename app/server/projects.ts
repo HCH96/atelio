@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { CONFIG_FILE, loadConfig, ROLES, type Config, type ModelChoice, type Role } from '../../kit/loop/config.ts';
+import { CONFIG_FILE, loadConfig, ROLES, type Config, type ModelChoice, type NotifyConfig, type Role } from '../../kit/loop/config.ts';
 import { capture, SHOTS_FOLDER, startScreen } from '../../kit/loop/screen.ts';
 import { EngineProblem, type Can, type Engine, type Version, type Way } from '../../engines/common.ts';
 import { DEFAULT, ENGINES, loadEngines } from '../../engines/index.ts';
@@ -94,21 +94,23 @@ export const templates = (): EngineView[] => [...engines].map(([id, engine]) => 
 }));
 const commonConfig = (engine: string): Config => readJson<Config>(join(templatesOf(engine), '_common', CONFIG_FILE))!;
 
-export interface Options { slots?: number; roles?: Partial<Record<Role, ModelChoice>>; heavy?: string[]; notify?: 'windows' | 'none' }
+/** 웹훅 주소를 담는 환경 변수. 키트의 새 프로젝트 설정과 같은 이름이다. */
+const WEBHOOK = 'ATELIO_DISCORD_WEBHOOK';
+export interface Options { slots?: number; roles?: Partial<Record<Role, ModelChoice>>; heavy?: string[]; notify?: NotifyConfig['type']; webhookEnv?: string }
 
 export const optionsOf = (config: Config): Required<Options> => ({
   slots: config.slots, roles: Object.fromEntries(ROLES.map((role) => [role, { provider: config.roles[role].provider, model: config.roles[role].model, ...(config.roles[role].effort ? { effort: config.roles[role].effort } : {}) }])) as Record<Role, ModelChoice>,
-  heavy: config.paths.heavy, notify: config.notify.type === 'none' ? 'none' : 'windows',
+  heavy: config.paths.heavy, notify: config.notify.type, webhookEnv: config.notify.type === 'discord' ? config.notify.webhookEnv : WEBHOOK,
 });
 
 /** 설정 파일에서 고른 것만 바꾼다. 모르는 항목은 그대로 둔다. */
 function applyOptions(root: string, options: Options): void {
   const file = join(root, CONFIG_FILE);
-  const config = JSON.parse(readFileSync(file, 'utf8')) as { slots: number; roles: Record<string, object>; paths: { heavy: string[] }; notify: { type: string } };
+  const config = JSON.parse(readFileSync(file, 'utf8')) as { slots: number; roles: Record<string, object>; paths: { heavy: string[] }; notify: { type: string; webhookEnv?: string } };
   if (options.slots !== undefined) config.slots = options.slots;
   for (const [role, choice] of Object.entries(options.roles ?? {})) config.roles[role] = { ...config.roles[role], ...choice };
   if (options.heavy) config.paths.heavy = options.heavy.map((line) => line.trim().replaceAll('\\', '/')).filter(Boolean);
-  if (options.notify && (options.notify === 'none' || config.notify.type === 'none')) config.notify = { type: options.notify };
+  if (options.notify && options.notify !== config.notify.type) config.notify = options.notify === 'discord' ? { type: 'discord', webhookEnv: options.webhookEnv || WEBHOOK } : { type: options.notify };
   writeJson(file, config);
 }
 

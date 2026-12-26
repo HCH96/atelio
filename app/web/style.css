@@ -205,6 +205,7 @@ p.notice { display: block; }
 .grid tbody th small { display: block; }
 .grid .link { text-decoration: none; }
 .grid .link:hover { text-decoration: underline; }
+.tasks .files code { white-space: nowrap; }
 .files { display: flex; flex-wrap: wrap; gap: 0 var(--g3); }
 .facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--g2) var(--g3); }
 .facts dt { color: var(--text2); }
@@ -228,7 +229,7 @@ p.notice { display: block; }
 .choices { display: grid; gap: var(--g4); padding: var(--g4); border: 1px solid var(--me-edge); border-radius: var(--r2); background: var(--me-soft); }
 .choices fieldset { display: grid; gap: 6px; }
 .choices fieldset + fieldset { padding-top: var(--g4); border-top: 1px solid var(--me-edge); }
-.choices legend { margin-bottom: var(--g1); font-size: var(--t3); font-weight: 650; line-height: 1.45; white-space: pre-wrap; }
+.choices legend { float: left; width: 100%; margin-bottom: var(--g1); font-size: var(--t3); font-weight: 650; line-height: 1.45; white-space: pre-wrap; }
 .choices fieldset > p { margin-bottom: var(--g1); }
 .nth { margin-right: var(--g2); color: var(--text2); font-size: var(--t1); font-weight: 500; }
 .choices label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 9px 12px; border: 1px solid var(--edge2); border-radius: var(--r1); background: var(--bg); cursor: pointer; }

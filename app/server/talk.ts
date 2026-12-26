@@ -12,6 +12,7 @@ import { explain } from './fix.ts';
 import { configOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
 import { settings } from './settings.ts';
+import { edited, editsText, paperOf, type Paper } from './paper.ts';
 import { hasReadyWork } from './view.ts';
 
 export interface Choice { label: string; result: string }
@@ -23,6 +24,8 @@ export interface Draft {
   /** AI가 정한 것과 임시로 둔 값 */
   decided: string[];
   leftOut: string[];
+  /** 넣을 만한지 한 줄 평가와 살핀 것 */
+  review?: { verdict: string; points: string[] };
   playCheck: string[];
 }
 interface Turn { say: string; questions: Question[]; draft: Draft | null }
@@ -55,12 +58,18 @@ export interface Talk {
   waitingSince?: number;
   tasks?: string[];
   /** 다 만든 뒤 해 본 것. playCheck의 차례마다 좋았는지, 아쉽다고 말했는지 */
+  /** 회의에서 나눈 말. 왜 만드는지 알려 준다. */
+  background?: string;
+  /** 문서를 직접 고친 것 */
+  edits?: Record<string, string>;
+  /** 승인할 때의 문서 */
+  paper?: Paper[];
   tried?: ('good' | 'said' | null)[];
 }
 
 const DRAFT = object({
   features: listOf(object({ id: textType, name: textType, category: textType, design: textType, spec: textType })),
-  tasks: listOf(object({ id: textType, depends: listOf(textType), ...TASK_FIELDS })), decided: listOf(textType), leftOut: listOf(textType), playCheck: listOf(textType),
+  tasks: listOf(object({ id: textType, depends: listOf(textType), ...TASK_FIELDS })), decided: listOf(textType), leftOut: listOf(textType), playCheck: listOf(textType), review: object({ verdict: textType, points: listOf(textType) }),
 });
 const SCHEMA = object({
   say: textType, questions: listOf(object({ question: textType, why: textType, options: listOf(object({ label: textType, result: textType })), recommended: { type: 'integer' } })),
@@ -89,13 +98,13 @@ function firstPrompt(game: Game, item: Talk, idea: string): string {
 
 # 하고 싶은 말
 ${idea}
-${item.proto ? `\n# 해 본 프로토타입\n\`${item.proto.html}\` 에 있다. 꼭 읽는다. 여기서 이미 정해진 것은 다시 묻지 않고, 정해진 것과 이유를 기획 문서에 옮긴다. 이 파일은 승인하면 \`${item.proto.file}\` 로 커밋되므로, 작업의 범위에서 이 경로를 가리켜 구현하는 AI가 느낌과 값을 따라 하게 한다. 프로토타입 코드를 그대로 옮기라고 하지는 않는다.\n` : ''}
+${item.background ? `\n# 회의에서 여기까지 나눈 말\n${item.background}\n` : ''}${item.proto ? `\n# 해 본 프로토타입\n\`${item.proto.html}\` 에 있다. 꼭 읽는다. 여기서 이미 정해진 것은 다시 묻지 않고, 정해진 것과 이유를 기획 문서에 옮긴다. 이 파일은 승인하면 \`${item.proto.file}\` 로 커밋되므로, 작업의 범위에서 이 경로를 가리켜 구현하는 AI가 느낌과 값을 따라 하게 한다. 프로토타입 코드를 그대로 옮기라고 하지는 않는다.\n` : ''}
 ${gameBrief(game)}
 
 새 기능이면 번호는 ${item.feature}부터 이어서 쓴다. 이미 있는 기능을 고치는 것이면 그 번호를 쓰고, 끝난 작업 다음 번호로 작업을 만든다.
 
 # 순서
-1. 관련 있는 기획, 명세, 코드를 찾아 읽는다. 이미 정한 것은 다시 묻지 않는다.
+1. 관련 있는 기획, 명세, 코드를 찾아 읽는다. 이미 정한 것은 다시 묻지 않는다. 이 게임에 넣을 만한지, 지금 규칙과 부딪치지 않는지, 무엇이 위험한지 평가한다.
 2. **답에 따라 플레이어가 느끼는 결과가 달라지는 것만** 묻는다. 한 번에 5개까지, 중요한 것부터. 보기마다 고르면 게임이 어떻게 되는지를 적고 추천을 하나 정한다. 기술, 파일, 작은 수치는 묻지 않고 스스로 정한 뒤 \`decided\`에 적는다. 루프가 도중에 물을 만한 것도 지금 몰아서 묻는다. 물을 것이 없으면 바로 초안을 쓴다.
 3. 답을 받으면 초안을 쓴다. 질문과 초안을 한 번에 같이 내지 않는다. 물을 것이 남았으면 \`draft\`는 null이다.
 
@@ -134,6 +143,7 @@ ${TASK_RULES()}
 - P1 연달아 눌렀을 때 답답하지 않다.
 \`\`\`
 - \`draft.tasks\`: \`id\`는 F01-01 형식. 범위에는 하지 않을 일도 적는다
+- \`draft.review\`: \`verdict\`는 넣을 만한지와 까닭을 한 문장으로. 문제가 있으면 좋게 말하지 않고 그대로 적는다. \`points\`는 살핀 것 4개까지. 부딪치는 명세의 규칙, 위험과 막은 방법, 무거움으로 정한 까닭
 - \`draft.decided\`: 내가 묻지 않고 정한 것과 \`(임시)\` 값. 하나에 한 문장. 앞의 다섯 개만 바로 보이므로, 플레이 느낌이 많이 달라지는 것부터 쓴다. \`draft.leftOut\`: 뺀 것과 이유. \`draft.playCheck\`: 다 되면 플레이하며 볼 것 3개까지. 하나마다 무엇을 하면 볼 수 있는지 먼저 시키고, 그다음에 어떤지 묻는다. 예: 그림자에 한 번 닿은 뒤 빛을 10개 모아 보세요. 목숨이 돌아올 때 반가운가요?`;
 }
 
@@ -164,7 +174,7 @@ export function draftFiles(game: Game, item: Talk): Record<string, string> {
     const at = placeOf.get(feature) ?? (old?.category ? `${old.category}/` : '');
     files[`${docs.tasks}/${at}${fileName(task.id, task.title)}`] = taskText(task, spec ? [spec] : []);
   }
-  return files;
+  return edited(files, item.edits, docs.tasks);
 }
 
 /** 무거운 작업이 있으면, 승인받기 전에 다른 세션이 초안을 한 번 본다. 키트의 review와 같은 검토다. */
@@ -224,7 +234,7 @@ async function think(game: Game, id: string, message: string): Promise<void> {
     if (!draft || questions.length > 0) {
       return void change({ status: 'asking', progress: undefined, said: said(false), pending: undefined, waitingSince: Date.now() });
     }
-    const { problem, tasks } = checkTurn(game, before, draft);
+    const { problem, tasks } = checkTurn(game, { ...before, edits: undefined }, draft);
     if (problem) {
       fixes += 1;
       if (fixes > 2) return void change({ status: 'failed', progress: undefined, error: `작업 문서를 만들지 못했어요. ${problem}` });
@@ -233,7 +243,7 @@ async function think(game: Game, id: string, message: string): Promise<void> {
       continue;
     }
     if (!before.reviewed) {
-      change({ draft, progress: '다른 AI가 계획을 검토하는 중' });
+      change({ draft, edits: undefined, progress: '다른 AI가 계획을 검토하는 중' });
       const notes = await review(game, { ...before, draft }, tasks);
       if (notes !== undefined) change({ reviewed: true });
       if (talk(game, id).status === 'dropped') return;
@@ -242,7 +252,7 @@ async function think(game: Game, id: string, message: string): Promise<void> {
         continue;
       }
     }
-    return void change({ status: 'ready', progress: undefined, draft, said: said(true), pending: undefined, waitingSince: Date.now() });
+    return void change({ status: 'ready', progress: undefined, draft, edits: undefined, said: said(true), pending: undefined, waitingSince: Date.now() });
   }
 }
 
@@ -253,13 +263,13 @@ const run = (game: Game, id: string, message: string): void => {
   });
 };
 
-export function startTalk(game: Game, idea: string, proto?: { id: string; html: string; summary: string }): Talk {
+export function startTalk(game: Game, idea: string, proto?: { id: string; html: string; summary: string }, background?: string): Talk {
   if (!idea.trim()) throw new Problem('무엇을 만들고 싶은지 적어 주세요');
   const open = talks(game).filter(({ status }) => !['approved', 'dropped'].includes(status)).map(({ feature }) => feature);
   const id = `t${Date.now().toString(36)}`;
   const feature = nextFeature(game, open);
   const item: Talk = {
-    id, title: idea.trim().split('\n')[0].slice(0, 60), startedAt: Date.now(), status: 'thinking', progress: '읽어 보는 중', said: [{ who: 'me', at: Date.now(), text: idea.trim() }], feature, usage: [], waits: [],
+    id, title: idea.trim().split('\n')[0].slice(0, 60), startedAt: Date.now(), status: 'thinking', progress: '읽어 보는 중', said: [{ who: 'me', at: Date.now(), text: idea.trim() }], feature, usage: [], waits: [], ...(background ? { background } : {}),
     ...(proto ? { proto: { id: proto.id, file: `${configOf(game).docs.design}/prototypes/${proto.id}.html`, html: `.workflow/talks/${id}.html` } } : {}),
   };
   if (proto) writeText(join(folder(game), `${id}.html`), proto.html);
@@ -273,7 +283,7 @@ export function sayTalk(game: Game, id: string, text: string): void {
   const item = talk(game, id);
   if (item.status === 'thinking') throw new Problem('아직 생각하는 중이에요');
   save(game, { ...item, said: [...item.said, { who: 'me', at: Date.now(), text: text.trim() }] });
-  if (item.session) run(game, id, text.trim());
+  if (item.session) run(game, id, `${editsText(item.edits)}${text.trim()}`);
   else retryTalk(game, id);
 }
 
@@ -310,6 +320,7 @@ export async function approveTalk(game: Game, id: string): Promise<string[]> {
   const { problem } = checkTurn(game, item, item.draft);
   if (problem) throw new Problem(`그사이 다른 작업이 생겨 번호가 겹치거나 문서가 맞지 않아요. "다시 맞춰 줘"라고 말해 주세요. ${problem}`);
   const files = draftFiles(game, item);
+  const paper = paperOf(game, files);
   for (const [file, text] of Object.entries(files)) writeText(join(game.root, file), text);
   if (item.proto) writeText(join(game.root, item.proto.file), readFileSync(join(game.root, item.proto.html)));
   const [feature] = item.draft.features;
@@ -317,7 +328,7 @@ export async function approveTalk(game: Game, id: string): Promise<string[]> {
   commitFiles(game.root, [...Object.keys(files), ...(item.proto ? [item.proto.file] : [])], `${feature?.id ?? item.feature} 기획: ${feature?.name ?? item.title}\n\n한 말\n${mine}`);
   record(game, { ...item, waits: [...item.waits, ...(item.waitingSince ? [{ from: item.waitingSince, to: Date.now(), reason: '기획 승인' }] : [])] }, feature?.id ?? item.feature);
   const tasks = item.draft.tasks.map((task) => task.id);
-  save(game, { ...item, status: 'approved', tasks, waitingSince: undefined });
+  save(game, { ...item, status: 'approved', tasks, paper, edits: undefined, waitingSince: undefined });
   await ensureLoop(game, () => hasReadyWork(game));
   return tasks;
 }

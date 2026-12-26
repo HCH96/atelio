@@ -18,6 +18,8 @@ function findRoot() {
 const root = findRoot();
 /** 창의 색도 화면과 같은 곳(app/web/theme.css)에서 읽는다. */
 const colorOf = (name) => (root && new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(readFileSync(join(root, 'app/web/theme.css'), 'utf8'))?.[1]) || '#000000';
+/** 시험할 때 쓴다. 창, 트레이, 알림, 소리를 하나도 내지 않고 화면 밖에서 그린다. */
+const HIDDEN = process.env.ATELIO_HIDDEN === '1';
 app.setAppUserModelId('Atelio.Workshop');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // 다른 창에 가려져도 계속 그린다. 멈추면 옛 장면이 찍힌다.
@@ -41,6 +43,7 @@ const shown = new Set(); // 보낸 알림. 놓아 버리면 나중에 알림 센
 const icon = () => nativeImage.createFromPath(join(import.meta.dirname, 'icon.png'));
 
 function fail(message) {
+  if (HIDDEN) { console.error(message); return app.exit(1); }
   dialog.showErrorBox('Atelio를 켤 수 없어요', message);
   app.exit(1);
 }
@@ -81,7 +84,7 @@ function watch(rect) {
   frames = [];
   let busy = false;
   watching = setInterval(async () => {
-    if (busy || !window?.isVisible() || !window.isFocused()) return;
+    if (busy || !window || !(HIDDEN || (window.isVisible() && window.isFocused()))) return;
     busy = true;
     try {
       const at = Date.now();
@@ -92,16 +95,17 @@ function watch(rect) {
   }, EVERY);
 }
 
-/** 알림을 보낸 게임의 '만드는 중' 화면. 폴더 이름과 게임 번호는 다를 수 있어 서버에 묻는다. */
+/** 알림을 보낸 게임의 작업 화면. 폴더 이름과 게임 번호는 다를 수 있어 서버에 묻는다. */
 async function placeOf(folder) {
   const { projects } = await fetch(`${address}api/home`).then((answer) => answer.json());
   const same = (one) => resolve(one).toLowerCase() === resolve(folder).toLowerCase();
   const game = projects.find(({ root }) => root && same(root));
-  return game ? `#/${encodeURIComponent(game.id)}/loop` : '';
+  return game ? `#/${encodeURIComponent(game.id)}/work` : '';
 }
 
 function open(to = '') {
   if (window) {
+    if (HIDDEN) return void (to && window.webContents.send('go', to));
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
@@ -110,10 +114,10 @@ function open(to = '') {
   }
   window = new BrowserWindow({
     width: 1400, height: 880, minWidth: 820, minHeight: 560, title: 'Atelio', icon: icon(), backgroundColor: colorOf('bg'), show: false,
-    titleBarStyle: 'hidden', titleBarOverlay: { color: colorOf('bg'), symbolColor: colorOf('text'), height: 55 },
-    webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), backgroundThrottling: false, spellcheck: false },
+    titleBarStyle: 'hidden', titleBarOverlay: { color: colorOf('bg'), symbolColor: colorOf('text'), height: 51 },
+    webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), backgroundThrottling: false, spellcheck: false, offscreen: HIDDEN },
   });
-  window.once('ready-to-show', () => window.show());
+  if (HIDDEN) window.webContents.setAudioMuted(true); else window.once('ready-to-show', () => window.show());
   window.loadURL(`${address}${to}`);
   const { webContents } = window;
   webContents.setWindowOpenHandler(({ url }) => {
@@ -141,6 +145,7 @@ function open(to = '') {
 }
 
 function toast({ title, body, to, folder }) {
+  if (HIDDEN) return console.log(`알림: ${title} ${body ?? ''} ${to ?? ''}`);
   if (window?.isFocused() && window.isVisible() && !window.isMinimized()) return; // 보고 있으면 화면에 이미 나온다. 내려 둔 창도 isFocused가 참일 때가 있다.
   const note = new Notification({ title, body, icon: icon() });
   shown.add(note);
@@ -171,7 +176,7 @@ else {
     const handle = window.getNativeWindowHandle();
     return { x, y, w: width, h: height, owner: String(handle.length > 4 ? handle.readBigUInt64LE() : handle.readUInt32LE()), shown: window.isVisible() && !window.isMinimized() };
   });
-  ipcMain.on('front', () => { window?.show(); window?.focus(); window?.webContents.focus(); });
+  ipcMain.on('front', () => { if (HIDDEN) return; window?.show(); window?.focus(); window?.webContents.focus(); });
   ipcMain.on('watch', (_, rect) => watch(rect));
   ipcMain.handle('rewind', () => frames.map(({ at, picture }) => ({ at, image: `data:image/jpeg;base64,${picture.toString('base64')}` })));
   ipcMain.on('notify', (_, note) => toast(note));
@@ -183,6 +188,7 @@ else {
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     address = await startServer();
+    if (HIDDEN) return open();
     tray = new Tray(icon().resize({ width: 16, height: 16 }));
     tray.setToolTip('Atelio');
     tray.setContextMenu(Menu.buildFromTemplate([{ label: '열기', click: () => open() }, { label: '끝내기 (루프는 계속 돌아요)', click: () => app.quit() }]));

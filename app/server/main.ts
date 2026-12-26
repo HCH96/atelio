@@ -6,22 +6,29 @@ import { extname, join, normalize, sep } from 'node:path';
 import { ENGINES } from '../../engines/index.ts';
 import { compareTask } from '../../kit/loop/compare.ts';
 import { ConfigError } from '../../kit/loop/config.ts';
-import { answerTask, approvePlan, StartError } from '../../kit/loop/loop.ts';
+import { StartError } from '../../kit/loop/loop.ts';
 import { cancelTask, revertTask } from '../../kit/loop/revert.ts';
 import { runningLoop } from '../../kit/loop/store.ts';
 import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
-import { Problem, PROTOS, ROOT, readText } from './files.ts';
-import { addFeedback, approveFeedback, dropFeedback, feedbacks, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
+import { Problem, PROTOS, ROOT } from './files.ts';
+import { addFeedback, approveFeedback, dropFeedback, feedbacks, fixesToTry, fixTried, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
 import { askGame, buildAhead, configOf, isWanted, engineIdOf, engineOf, openingOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
+import { featureGroups, featurePage, saveDoc } from './feature.ts';
+import { branches, commit, commits, undoDoc } from './gitlog.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
+import { dropDecided, editDecided, handDecided, meet, meets, resumeMeets, retryMeet, sayMeet, startMeet, type About, type To } from './meet.ts';
+import { noticeTurns } from './notice.ts';
+import { approvePlanItem, dropPlan, editPlan, planDetail, plans, retryPlan, sayPlan, trackPlan } from './plan.ts';
+import { profile } from './profile.ts';
 import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
-import { approveTalk, draftFiles, dropTalk, resumeTalks, retryTalk, sayTalk, startTalk, talk, talks, toTry, tryDone } from './talk.ts';
+import { resumeTalks, startTalk, talks, toTry, tryDone } from './talk.ts';
+import { asksOf, chooseTask, taskLog, workView } from './work.ts';
 import { board, openBoard, scanBoard, settleBoard } from './board.ts';
 import { setTuning, stopTuning, tuningOf } from './tune.ts';
-import { headStamp, activity, committed, featureDetail, hasReadyWork, helpers, loopView, sceneOf, stampOf, taskDetail, taskViews, timeView, tree } from './view.ts';
+import { headStamp, activity, committed, hasReadyWork, helpers, loopView, sceneOf, stampOf, taskDetail, taskViews } from './view.ts';
 
 const WEB = join(ROOT, 'app/web');
 const TYPES: Record<string, string> = {
@@ -33,14 +40,21 @@ const picture = (value: unknown): Buffer | undefined => (typeof value === 'strin
 
 // ---- 읽기 ----
 
+const trying = (game: Game, tasks: { id: string; status: string }[]) => [...fixesToTry(game, tasks), ...toTry(game, tasks)];
+
+/** 메뉴의 숫자와 같은 것을 센다. 한도가 풀리면 알아서 다시 하는 것은 세지 않는다. */
+const needsOf = (game: Game, tasks: ReturnType<typeof taskViews>): number => tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length
+  + meets(game).filter(({ status, retryAt }) => ['asking', 'failed'].includes(status) && !retryAt).length + plans(game).filter(({ status, retryAt }) => ['asking', 'ready', 'failed'].includes(status) && !retryAt).length
+  + trying(game, tasks).length + feedbacks(game).filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).length;
+
 function gameState(game: Game) {
   const tasks = taskViews(game);
   return {
     id: game.id, name: game.name, engine: { id: engineIdOf(game), name: engineOf(game).name, can: engineOf(game).can }, opening: openingOf(game), loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
-    feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, ...item }) => item),
+    feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, talked: ___, background: ____, edits: _____, paper: ______, ...item }) => item),
     dropped: feedbacks(game).filter(({ status, droppedAt, way }) => status === 'dropped' && droppedAt && !way).sort((a, b) => b.droppedAt! - a.droppedAt!).slice(0, 8).map(({ id, text, droppedAt }) => ({ id, text, droppedAt })),
-    talks: talks(game).filter(({ status }) => status !== 'dropped').map(({ id, title, status, progress, startedAt, error, retryAt, feature, draft, tasks: made }) => ({ id, title, status, progress, startedAt, error, retryAt, feature, tasks: made, ...(draft ? { name: (draft.features.find((one) => one.id === feature) ?? draft.features[0])?.name } : {}) })),
-    toTry: toTry(game, tasks), names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
+    meets: meets(game).map(({ id, title, status, said, retryAt, decided, about }) => ({ id, title, status, at: said.at(-1)?.at, retryAt, open: decided.filter(({ to }) => !to).length, about })), plans: plans(game), notify: configOf(game).notify.type,
+    toTry: trying(game, tasks), names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
   };
 }
 
@@ -48,7 +62,7 @@ const home = () => ({
   games: listGames().map((game) => {
     try {
       const tasks = taskViews(game);
-      return { id: game.id, name: game.name, running: runningLoop(game.root) !== undefined, firstDone: Math.min(...tasks.flatMap(({ status, doneAt }) => (status === 'done' && doneAt ? [doneAt] : []))), needs: tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length, left: tasks.filter(({ status }) => status === 'queued' || status === 'running').length };
+      return { id: game.id, name: game.name, running: runningLoop(game.root) !== undefined, firstDone: Math.min(...tasks.flatMap(({ status, doneAt }) => (status === 'done' && doneAt ? [doneAt] : []))), needs: needsOf(game, tasks), left: tasks.filter(({ status }) => status === 'queued' || status === 'running').length };
     } catch (error) {
       return { id: game.id, name: game.name, running: false, firstDone: Infinity, needs: 0, left: 0, problem: (error as Error).message };
     }
@@ -62,25 +76,45 @@ const inGame = (work: (game: Game, body: Body, path: string[]) => unknown): Hand
 const GET: Record<string, Handler> = {
   home: () => home(),
   /** 창을 닫아도 남아 있어야 하는 일이 있는지 */
-  busy: () => ({ busy: listGames().some((game) => runningLoop(game.root) !== undefined || feedbacks(game).some(({ status }) => status === 'thinking') || talks(game).some(({ status }) => status === 'thinking') || mapJob(game)?.status === 'thinking') || protos().some(({ status }) => status === 'thinking') }),
+  busy: () => ({ busy: listGames().some((game) => runningLoop(game.root) !== undefined || feedbacks(game).some(({ status }) => status === 'thinking') || talks(game).some(({ status }) => status === 'thinking') || meets(game).some(({ status }) => status === 'thinking') || mapJob(game)?.status === 'thinking') || protos().some(({ status }) => status === 'thinking') }),
   start: () => { const { location, options } = defaults(); return { engines: templates(), location, options, name: freeName(location, '새 게임') }; },
   'game/*': inGame((game) => gameState(game)),
   'game/*/settings': inGame((game) => settingsOf(game)),
-  'game/*/task/*': inGame((game, _, [id]) => ({ ...(taskDetail(game, id) ?? { missing: true }), said: feedbacks(game).find(({ task }) => task === id) })),
-  'game/*/tree': inGame((game) => tree(game)),
-  'game/*/feature/*': inGame((game, _, [id]) => featureDetail(game, id) ?? { missing: true }),
-  'game/*/time': inGame((game) => timeView(game)),
+  'game/*/task/*': inGame((game, _, [id]) => ({ ...(taskDetail(game, id) ?? { missing: true }), asks: asksOf(game, id), said: feedbacks(game).find(({ task }) => task === id) })),
+  'game/*/task/*/log/*': inGame((game, _, [id, file]) => taskLog(game, id, file)),
+  'game/*/features': inGame((game) => featureGroups(game)),
+  'game/*/feature/*': inGame((game, _, [id]) => featurePage(game, id)),
+  'game/*/meet/*': inGame((game, _, [id]) => { const { session: _s, pending: _p, removed: _r, ...item } = meet(game, id); return item; }),
+  'game/*/plan/*': inGame((game, _, [id]) => planDetail(game, id)),
+  'game/*/work': inGame((game) => workView(game)),
+  'game/*/git': inGame((game) => branches(game)),
+  'game/*/git/*': inGame((game, _, [branch]) => commits(game, branch)),
+  'game/*/commit/*': inGame((game, _, [hash]) => commit(game, hash)),
+  'game/*/profile': inGame((game) => profile(game)),
   'game/*/board': inGame((game) => board(game)),
   'game/*/tune': inGame((game) => tuningOf(game) ?? {}),
   'game/*/task/*/scene': inGame((game, _, [id]) => ({ steps: sceneOf(game, id) ?? [] })),
-  'game/*/talk/*': inGame((game, _, [id]) => {
-    const { session: _s, ...item } = talk(game, id);
-    const known = features(game);
-    return { ...item, files: item.draft ? Object.keys(draftFiles(game, item)) : [], old: item.draft ? Object.fromEntries(item.draft.features.map(({ id: feature }) => { const spec = known.find((one) => one.id === feature)?.spec; return [feature, (spec && readText(join(game.root, spec))) ?? '']; })) : {} };
-  }),
 };
 
 const again = (game: Game): Promise<void> => ensureLoop(game, () => hasReadyWork(game));
+function revert(game: Game, id: string, reason: string): { overlaps?: boolean } {
+  // 뺐다가 다시 넣은 작업이면, 다시 넣은 것을 되돌린다.
+  const back = helpers(game).findLast(([, { target }]) => target === id);
+  const own = back?.[1].way === 'in' && taskViews(game).some((task) => task.id === back[0] && task.status === 'done') ? back[0] : id;
+  try { revertTask(game.root, configOf(game), own, reason); return {}; } catch (error) {
+    // 뒤의 작업과 겹치면 막다른 길로 두지 않고, AI가 골라 뺄지 묻는다.
+    if (/같은 곳을 고쳐서/.test((error as Error).message)) return { overlaps: true };
+    throw error;
+  }
+}
+function cancel(game: Game, id: string): void {
+  const drop = (): void => {
+    cancelTask(game.root, configOf(game), id);
+    const said = feedbacks(game).find(({ task }) => task === id);
+    if (said) dropFeedback(game, said.id);
+  };
+  if (taskViews(game).find((task) => task.id === id)?.status === 'running') quitRunning(game, id, drop); else drop();
+}
 const POST: Record<string, Handler> = {
   'projects/new': ({ body }) => createProject({ name: word(body, 'name'), location: word(body, 'location') || undefined, engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined, template: word(body, 'template') || undefined, options: (body.options ?? {}) as Options }),
   'projects/inspect': ({ body }) => inspect(word(body, 'folder')),
@@ -104,43 +138,41 @@ const POST: Record<string, Handler> = {
   'game/*/feedback/*/say': inGame((game, body, [id]) => sayFeedback(game, id, word(body, 'text'))),
   'game/*/feedback/*/retry': inGame((game, _, [id]) => retryFeedback(game, id)),
   'game/*/feedback/*/drop': inGame((game, _, [id]) => dropFeedback(game, id)),
-  'game/*/loop/start': inGame((game) => startLoop(game)),
-  'game/*/loop/stop': inGame((game) => stopLoop(game)),
-  'game/*/loop/now': inGame((game) => resumeNow(game)),
-  'game/*/task/*/answer': inGame(async (game, body, [id]) => {
-    if (!word(body, 'text').trim()) throw new Problem('답을 적어 주세요');
-    answerTask(game.root, id, word(body, 'text').trim());
+  'game/*/start': inGame((game) => startLoop(game)),
+  'game/*/stop': inGame((game) => stopLoop(game)),
+  'game/*/resume': inGame((game) => resumeNow(game)),
+  'game/*/meet': inGame((game, body) => ({ id: startMeet(game, word(body, 'text'), body.about as About | undefined).id })),
+  'game/*/meet/*/say': inGame((game, body, [id]) => sayMeet(game, id, word(body, 'text'))),
+  'game/*/meet/*/retry': inGame((game, _, [id]) => retryMeet(game, id)),
+  'game/*/meet/*/decided/*': inGame((game, body, [id, which]) => editDecided(game, id, which, word(body, 'text'))),
+  'game/*/meet/*/decided/*/hand': inGame((game, body, [id, which]) => handDecided(game, id, which, word(body, 'to') as To)),
+  'game/*/meet/*/decided/*/drop': inGame((game, _, [id, which]) => dropDecided(game, id, which)),
+  'game/*/plan/*/say': inGame((game, body, [id]) => sayPlan(game, id, word(body, 'text'))),
+  'game/*/plan/*/retry': inGame((game, _, [id]) => retryPlan(game, id)),
+  'game/*/plan/*/drop': inGame((game, _, [id]) => dropPlan(game, id)),
+  'game/*/plan/*/track': inGame((game, body, [id]) => trackPlan(game, id, word(body, 'task'), word(body, 'grade'))),
+  'game/*/plan/*/doc': inGame((game, body, [id]) => editPlan(game, id, word(body, 'path'), word(body, 'text'), word(body, 'was'))),
+  'game/*/plan/*/approve': inGame((game, _, [id]) => approvePlanItem(game, id)),
+  'game/*/doc': inGame((game, body) => saveDoc(game, word(body, 'path'), word(body, 'text'), word(body, 'was'))),
+  'game/*/commit/*/revert': inGame((game, body, [hash]) => {
+    const found = commits(game, configOf(game).mainBranch).commits.find((one) => one.hash === hash);
+    if (!found?.can) throw new Problem(found?.cannot ?? '여기서 되돌릴 수 없는 커밋이에요');
+    if (found.kind === 'task') return revert(game, found.task!, word(body, 'reason'));
+    undoDoc(game, hash, word(body, 'reason'));
+    return {};
+  }),
+  'game/*/task/*/choose': inGame(async (game, body, [id]) => {
+    if (chooseTask(game, id, (body.answers ?? []) as Parameters<typeof chooseTask>[2]) === 'cancel') return cancel(game, id);
     await again(game);
   }),
-  'game/*/task/*/approve': inGame(async (game, _, [id]) => {
-    approvePlan(game.root, id);
-    await again(game);
-  }),
-  'game/*/task/*/revert': inGame((game, body, [id]) => {
-    // 뺐다가 다시 넣은 작업이면, 다시 넣은 것을 되돌린다.
-    const again = helpers(game).findLast(([, { target }]) => target === id);
-    const own = again?.[1].way === 'in' && taskViews(game).some((task) => task.id === again[0] && task.status === 'done') ? again[0] : id;
-    try { revertTask(game.root, configOf(game), own, word(body, 'reason')); return {}; } catch (error) {
-      // 뒤의 작업과 겹치면 막다른 길로 두지 않고, AI가 골라 뺄지 묻는다.
-      if (/같은 곳을 고쳐서/.test((error as Error).message)) return { overlaps: true };
-      throw error;
-    }
-  }),
-  'game/*/task/*/cancel': inGame((game, _, [id]) => {
-    const drop = (): void => {
-      cancelTask(game.root, configOf(game), id);
-      const said = feedbacks(game).find(({ task }) => task === id);
-      if (said) dropFeedback(game, said.id);
-    };
-    if (taskViews(game).find((task) => task.id === id)?.status === 'running') quitRunning(game, id, drop); else drop();
-  }),
+  'game/*/task/*/revert': inGame((game, body, [id]) => revert(game, id, word(body, 'reason'))),
+  'game/*/task/*/cancel': inGame((game, _, [id]) => cancel(game, id)),
   'game/*/task/*/handle': inGame((game, body, [id]) => { const made = handleTask(game, id, taskDetail(game, id)?.title ?? id, body.way === 'in' ? 'in' : 'out', word(body, 'reason')); return { working: made !== undefined }; }),
   'game/*/talk': inGame((game, body) => ({ id: startTalk(game, word(body, 'text')).id })),
-  'game/*/talk/*/say': inGame((game, body, [id]) => sayTalk(game, id, word(body, 'text'))),
-  'game/*/talk/*/retry': inGame((game, _, [id]) => retryTalk(game, id)),
-  'game/*/talk/*/drop': inGame((game, _, [id]) => dropTalk(game, id)),
-  'game/*/talk/*/tried': inGame((game, body, [id]) => tryDone(game, id, body.index === undefined ? undefined : Number(body.index), body.state === 'said' ? 'said' : 'good')),
-  'game/*/talk/*/approve': inGame((game, _, [id]) => approveTalk(game, id)),
+  'game/*/try/*': inGame((game, body, [id]) => {
+    const state = body.state === 'said' ? 'said' : 'good';
+    if (id.startsWith('n')) fixTried(game, id, state); else tryDone(game, id, body.index === undefined ? undefined : Number(body.index), state);
+  }),
   'game/*/board/scan': inGame((game) => scanBoard(game)),
   'game/*/board/open': inGame((game, body) => openBoard(game, (body.held ?? []) as Parameters<typeof openBoard>[1])),
   'game/*/board/settle': inGame((game, body) => settleBoard(game, (body.held ?? []) as Parameters<typeof settleBoard>[1])),
@@ -247,6 +279,7 @@ function tick(): void {
     try {
       parts.push(game.id, game.name, stampOf(game), openingOf(game) ?? '');
       buildAhead(game, headStamp(game));
+      noticeTurns(game);
       shootNext(game);
     } catch (error) {
       parts.push((error as Error).message);
@@ -269,6 +302,7 @@ function resume(starting: boolean): void {
       if (starting) resumeSetup(game);
       resumeFeedback(game, starting);
       resumeTalks(game, starting);
+      resumeMeets(game, starting);
       resumeMap(game, starting);
       // 잠금 파일이 남았는데 프로세스가 없으면 도중에 꺼진 것이다.
       if (starting && existsSync(join(game.root, '.workflow/loop.lock')) && !runningLoop(game.root) && hasReadyWork(game)) startLoop(game).catch((error: Error) => console.error(error.message));

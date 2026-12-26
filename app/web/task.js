@@ -3,7 +3,7 @@ import { useState } from './vendor/preact.js';
 import { ago, api, Ask, Branch, Button, causeText, clock, DiffLines, flow, html, Icon, inGame, Left, link, Mark, Say, Sheet, Shots, span, Stages, Tabs, Track, useData, Value } from './core.js';
 import { SideTalk } from './meet.js';
 
-const PLAN = { approach: '방법', files: '바꾸는 파일', steps: '순서', risks: '조심할 것', testChanges: '기대값이 바뀌는 테스트' };
+const PLAN = { direction: '구현 순서', risks: '위험한 변경과 대비', source: '데이터 원본과 바꾸는 쪽', failure: '중간에 꺼지거나 실패하면', alternatives: '다른 방법과 고른 이유', weakest: '가장 먼저 깨질 곳' };
 const PlanText = ({ plan }) => html`<dl class="facts">${Object.entries(PLAN).map(([key, name]) => {
   const value = plan[key];
   if (!value || value.length === 0) return null;

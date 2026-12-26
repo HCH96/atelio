@@ -5,7 +5,7 @@ import type { Config } from './config.ts';
 import type { Step } from './events.ts';
 import type { ScreenDriver } from '../../engines/common.ts';
 import { screenCommand, SHOTS_FOLDER } from './screen.ts';
-import type { CodePlace, Plan, Question, TaskRecord } from './store.ts';
+import type { CodePlace, Option, Plan, Question, TaskRecord } from './store.ts';
 import { conditionIds, conditionsWith, GRADE_NAMES, screenConditions, testConditions, type Task } from './tasks.ts';
 
 export type NewQuestion = { content: string; recommendation: string };
@@ -29,7 +29,7 @@ export const HANDED: Record<string, string> = {
 };
 
 export interface Answers {
-  answers: { kind: string; answer: string; reason: string; fixTests: boolean; plain?: string; plainChoice?: string }[];
+  answers: { kind: string; answer: string; reason: string; fixTests: boolean; plain?: string; plainChoice?: string; options?: Option[]; recommended?: number }[];
 }
 
 export interface PlanReview {
@@ -72,7 +72,7 @@ export const REVIEW_SCHEMA = object(judged);
 export const CHECK_TESTS_SCHEMA = object({ ...judged, already: list(text) });
 
 export const ANSWER_SCHEMA = object({
-  answers: list(object({ kind: { type: 'string', enum: ['technical', ...Object.keys(HANDED)] }, answer: text, reason: text, plain: text, plainChoice: text, fixTests: { type: 'boolean' } })),
+  answers: list(object({ kind: { type: 'string', enum: ['technical', ...Object.keys(HANDED)] }, answer: text, reason: text, plain: text, plainChoice: text, options: list(object({ label: text, result: text })), recommended: { type: 'integer' }, fixTests: { type: 'boolean' } })),
 });
 
 export const PLAN_REVIEW_SCHEMA = object({ problems: list(object({ task: text, detail: text })), questions });

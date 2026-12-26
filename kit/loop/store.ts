@@ -4,6 +4,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { join } from 'node:path';
 import type { Grade } from './events.ts';
 
+/** 사람이 고를 수 있는 답 하나 */
+export interface Option {
+  label: string;
+  /** 고르면 무엇이 어떻게 되는지 */
+  result: string;
+}
+
 export interface Question {
   content: string;
   recommendation: string;
@@ -15,6 +22,9 @@ export interface Question {
   /** 사람에게 넘길 때 코드를 모르는 말로 다시 쓴 질문과 추천 */
   plain?: string;
   plainChoice?: string;
+  /** 사람에게 넘길 때 고를 수 있게 적은 답. recommended는 추천하는 것의 순서 */
+  options?: Option[];
+  recommended?: number;
   /** 답대로 하려면 기존 테스트의 기대값을 고쳐야 함 */
   fixTests?: boolean;
   /** 작업이 아니라 AI 실행이 실패해서 멈춘 것 */

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readEvents } from './events.ts';
 import { answerTask } from './loop.ts';
-import { answered, codeFile, commit, exists, git, implemented, leftovers, loop, project, read, reviewed, roles, taskText, testFile, testText, write } from './testing/helper.ts';
+import { answered, codeFile, commit, exists, git, implemented, leftovers, loop, ok, project, read, reviewed, roles, taskText, testFile, testText, write } from './testing/helper.ts';
 
 const ask = (content = '이름을 어디에 둘까?') => implemented({ questions: [{ content, recommendation: '상수로 둔다' }] });
 const steps = (requests: Parameters<typeof roles>[0]): string[] => roles(requests).map((item) => item.split(' ')[1]);
@@ -195,4 +195,19 @@ test('사람에게 넘기는 질문은 쉬운 말로 알리고, 원래 질문도
   const [question] = JSON.parse(read(root, '.workflow/tasks/F01-01.json')).questions;
   assert.equal(question.content, '이름을 어디에 둘까?');
   assert.equal(question.plainChoice, '지금 빠르기를 그대로 둬요');
+});
+
+test('사람에게 넘기는 질문에는 고를 수 있는 답이 붙고, 질문마다 다른 답을 적을 수 있다', async (t) => {
+  const root = project(t, { 'F01-01': {} });
+  const options = [{ label: '빠르게', result: '쉬워져요' }, { label: '느리게', result: '어려워져요' }];
+  await loop(root, (request) => {
+    if (request.role === 'answer') return ok({ answers: [{ kind: 'play', answer: '', reason: '느낌', fixTests: false, options, recommended: 1 }, { kind: 'play', answer: '', reason: '느낌', fixTests: false, options: [options[0]], recommended: 5 }] });
+    return request.role === 'implement' ? implemented({ questions: [{ content: '빠르기?', recommendation: '느리게' }, { content: '소리?', recommendation: '없음' }] }) : undefined;
+  });
+  const [first, second] = JSON.parse(read(root, '.workflow/tasks/F01-01.json')).questions;
+  assert.deepEqual([first.options, first.recommended], [options, 1]);
+  assert.equal(second.options, undefined); // 고를 것이 하나뿐이면 선택지가 아니다.
+  assert.throws(() => answerTask(root, 'F01-01', ['하나만']), /열린 질문은 2개인데 답은 1개/);
+  answerTask(root, 'F01-01', ['빠르게', '추천대로']);
+  assert.deepEqual(JSON.parse(read(root, '.workflow/tasks/F01-01.json')).questions.map(({ answer }: { answer: string }) => answer), ['빠르게', '추천대로 한다: 없음']);
 });

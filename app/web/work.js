@@ -7,7 +7,7 @@ const Since = ({ at }) => { const [, tick] = useState(0); useEffect(() => { cons
 const Name = ({ game, task }) => html`<a class="name" href=${link(game, 'work', task.id)}><span class="id">${task.id}</span><b>${task.title}</b></a>`;
 
 /** 슬롯 하나: 어떤 에이전트가 어떤 기능을 어느 브랜치에서 어느 단계까지 */
-const Slot = ({ game, number, job }) => (job ? html`<li class="slot"><header><span class="nth">슬롯 ${number}</span><b class="agent">${job.agent.role}</b><code>${job.agent.model}${job.agent.effort ? ` ${job.agent.effort}` : ''}</code><span class="grow"></span><${Since} at=${job.from} />${job.until && html`<${Left} until=${job.until} from=${job.from} />`}</header>
+const Slot = ({ game, number, job }) => (job ? html`<li class="slot"><header><span class="nth">슬롯 ${number}</span><b class="agent">${job.agent.role}</b>${job.agent.model && html`<code>${job.agent.model}${job.agent.effort ? ` ${job.agent.effort}` : ''}</code>`}<span class="grow"></span><${Since} at=${job.from} />${job.until && html`<${Left} until=${job.until} from=${job.from} />`}</header>
     <${Name} game=${game} task=${job} />
     <p class="slot-facts"><a href=${link(game, 'features', job.feature)}>${job.featureName}</a><${Branch} name=${job.branch} /><${Track} grade=${job.grade} />${job.attempts > 1 && html`<span class="mark stuck">${job.attempts}번째 시도</span>`}</p>
     <${Stages} stages=${job.stages} /><p class="activity"><span class="mark run"><${Icon} of="▶" /></span> ${job.activity ?? job.line}</p></li>`

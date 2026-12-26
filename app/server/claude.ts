@@ -16,6 +16,8 @@ export interface Ask {
   timeoutMinutes?: number;
   /** 무엇을 하는지 쉬운 말로 */
   onProgress?: (text: string) => void;
+  /** 답의 `say`를 쓰는 대로. 자주 부르지 않게 0.4초에 한 번만 */
+  onSay?: (text: string) => void;
 }
 
 export interface Usage { model: string; effort?: string; session?: string; tokens?: Tokens; durationMs: number }
@@ -75,6 +77,15 @@ export function describeTool(tool: string, input: Record<string, unknown> = {}):
   }
 }
 
+/** 다 쓰지 않은 JSON에서 지금까지 쓴 say만 꺼낸다. */
+export function sayOf(json: string): string {
+  const start = /"say"\s*:\s*"/.exec(json);
+  if (!start) return '';
+  const rest = json.slice(start.index + start[0].length);
+  const text = /^(?:[^"\\]|\\(?:u[\da-fA-F]{4}|[^u]))*/.exec(rest)![0];
+  try { return JSON.parse(`"${text}"`) as string; } catch { return ''; }
+}
+
 function readPlan(line: Line): void {
   const windows = line.rate_limit_info?.unifiedWindows;
   const read = (key: string) => {
@@ -86,7 +97,7 @@ function readPlan(line: Line): void {
 }
 
 export function ask<T>(request: Ask): { done: Promise<Reply<T>>; stop: () => void } {
-  const { model, effort, cwd, prompt, schema, access, resume, timeoutMinutes = 20, onProgress } = request;
+  const { model, effort, cwd, prompt, schema, access, resume, timeoutMinutes = 20, onProgress, onSay } = request;
   const args = [
     '-p', '--model', model, ...(effort ? ['--effort', effort] : []), ...(resume ? ['--resume', resume] : []),
     '--strict-mcp-config', '--setting-sources', 'project', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--json-schema', JSON.stringify(schema),
@@ -105,6 +116,8 @@ export function ask<T>(request: Ask): { done: Promise<Reply<T>>; stop: () => voi
   let failed = '';
   let written = 0;
   let writing = false;
+  let answer: string | undefined; // 쓰는 중인 답
+  let toldAt = 0;
   const kept: string[] = []; // 결과를 읽는 데 필요한 줄만 남긴다. 조각난 글자까지 쌓으면 몇십 MB가 된다.
   const onLine = (text: string): void => {
     let line: Line;
@@ -126,7 +139,13 @@ export function ask<T>(request: Ask): { done: Promise<Reply<T>>; stop: () => voi
     if (event?.type === 'content_block_start') {
       writing = ['Write', 'Edit', 'StructuredOutput'].includes(event.content_block?.name ?? '');
       written = 0;
+      answer = event.content_block?.name === 'StructuredOutput' ? '' : undefined;
       if (event.content_block?.type === 'thinking') onProgress?.('생각하는 중');
+    }
+    if (onSay && answer !== undefined && event?.delta?.partial_json) {
+      answer += event.delta.partial_json;
+      const said = Date.now() - toldAt > 400 ? sayOf(answer) : '';
+      if (said) { toldAt = Date.now(); onSay(said); }
     }
     if (writing && event?.delta?.partial_json) {
       const before = Math.floor(written / 20);

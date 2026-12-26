@@ -36,7 +36,7 @@ export interface TaskView {
 }
 
 export const STAGE_NAMES: Partial<Record<Step, string>> = {
-  plan: '계획', 'write-tests': '테스트 쓰기', 'check-tests': '테스트 점검', implement: '만들기', checks: '자동 검사', review: '검토', merge: '합치기',
+  plan: '계획', 'write-tests': '테스트 작성', 'check-tests': '테스트 점검', implement: '구현', checks: '자동 검사', review: '검토', merge: '합치기',
 };
 const DOING: Partial<Record<Step, string>> = {
   prepare: '고칠 준비를 하는 중', plan: '어떻게 만들지 계획을 세우는 중', 'write-tests': '맞게 됐는지 볼 테스트를 먼저 쓰는 중', 'check-tests': '다른 AI가 테스트를 점검하는 중', implement: '코드를 고치는 중',
@@ -177,11 +177,17 @@ const isStuck = (record: TaskRecord): boolean => openQuestions(record).some(({ a
 /** 기록이 없을 때 쓰는 어림. 단위는 초 */
 const USUAL: Record<Grade | 'fixed', number> = { fixed: 45, light: 150, normal: 300, heavy: 600 };
 const kindOf = (task: Task): Grade | 'fixed' => (task.fixed.length > 0 ? 'fixed' : task.grade);
-/** 작업마다 처음 시작한 때 */
+/** 작업마다 루프가 처음 시작한 때. 기획하며 이야기한 시간은 넣지 않는다. */
 function firstState(events: WorkflowEvent[]): Map<string, number> {
   const found = new Map<string, number>();
-  for (const event of events) if (event.type === 'state' && event.task && event.state === 'running' && !found.has(event.task)) found.set(event.task, Date.parse(event.at));
+  for (const event of events) if (event.type === 'state' && event.task && event.state === 'running' && !['design', 'spec', 'split'].includes(event.step ?? '') && !found.has(event.task)) found.set(event.task, Date.parse(event.at));
   return found;
+}
+/** 지금 이어서 도는 일을 언제 시작했는지. 답을 기다리다가 다시 돌면 그때부터 센다. */
+function runningSince(events: WorkflowEvent[], id: string): number | undefined {
+  let from: number | undefined;
+  for (const event of events) if (event.type === 'state' && event.task === id) from = event.state === 'running' ? from ?? Date.parse(event.at) : undefined;
+  return from;
 }
 /** 최근에 끝난 비슷한 작업 다섯 개의 가운데 값 */
 function usualOf(done: Committed, started: Map<string, number>, slow: number): (task: Task) => number {
@@ -202,7 +208,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   const before = waiting.map((id) => `「${done.tasks.find((item) => item.id === id)?.title ?? id}」`);
   const line = {
     running: DOING[state?.step ?? 'implement'] ?? '일하는 중',
-    queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive && isStarting(game) ? '곧 시작해요' : !alive ? (record.prepared ? '멈춰 있어요. 이어서 만들기를 누르면 계속해요' : '이어서 만들기를 누르면 시작해요')
+    queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive && isStarting(game) ? '곧 시작해요' : !alive ? (record.prepared ? '멈춰 있어요. 루프를 켜면 이어서 해요' : '루프를 켜면 시작해요')
       : state?.state === 'merge-wait' ? '다 됐어요. 앞의 것이 들어가면 이어서 넣어요' : state?.reason?.includes('기다림') ? '같은 파일을 고치는 작업이 끝나길 기다려요' : '차례를 기다려요',
     ask: '정해 주실 것이 있어요', plan: '계획을 보고 승인해 주세요', stuck: record.questions.some(({ aiError, answer }) => aiError && !answer) ? 'AI가 오류로 멈췄어요' : '여러 번 해 봤지만 되지 않았어요',
     done: '게임에 들어갔어요', reverted: '되돌렸어요',
@@ -255,7 +261,7 @@ export function taskViews(game: Game): TaskView[] {
   const alive = runningLoop(game.root) !== undefined;
   const started = firstState(eventsOf(game));
   const usual = usualOf(done, started, engineIdOf(game) === 'web' ? 1 : 2); // 엔진 게임은 AI가 고치며 빌드도 해 봐서 오래 걸린다.
-  const views = done.tasks.map((task) => { const view = taskView(game, task, done, last, alive); const from = started.get(task.id); return view.status === 'running' && from ? { ...view, from, until: from + usual(task) } : view; });
+  const views = done.tasks.map((task) => { const view = taskView(game, task, done, last, alive); const from = view.status === 'running' ? runningSince(eventsOf(game), task.id) : undefined; return view.status === 'running' && from ? { ...view, from, until: from + usual(task) } : view; });
   // AI가 골라 뺀 작업은 되돌린 것으로 보이고, 빼고 다시 넣은 작업 자체는 목록에 따로 나오지 않는다.
   const byId = new Map(views.map((view) => [view.id, view]));
   for (const [id, { target, way }] of helpers(game)) {
@@ -271,6 +277,12 @@ export function taskViews(game: Game): TaskView[] {
 }
 
 export const hasReadyWork = (game: Game): boolean => taskViews(game).some(({ status }) => status === 'queued' || status === 'running');
+
+/** 결과가 나온 단계를 언제 시작했는지로 걸린 시간을 센다. */
+function tookOf(events: WorkflowEvent[], result: WorkflowEvent & { type: 'result' }): number | undefined {
+  const begun = events.slice(0, events.indexOf(result)).findLast((event) => event.type === 'state' && event.state === 'running' && event.step === result.step);
+  return begun ? Date.parse(result.at) - Date.parse(begun.at) : undefined;
+}
 
 export function taskDetail(game: Game, id: string) {
   const done = committed(game);
@@ -291,8 +303,8 @@ export function taskDetail(game: Game, id: string) {
     answered: record.questions.filter(({ answer }) => answer).map(({ content, answer, by }) => ({ content, answer, by: by ?? 'me' })),
     history: record.history, notes: merged?.notes ?? [],
     ...(view.status === 'running' ? { activity: activity(game, id) } : {}),
-    steps: events.flatMap((event) => (event.type === 'result' ? [{ step: STAGE_NAMES[event.step] ?? event.step, ok: event.ok, at: Date.parse(event.at), attempt: event.attempt, reason: event.reason }] : [])),
-    addedAt: done.added.get(id), changedFiles: merged ? git(game.root, 'show', '--stat=120', '--format=', merged.commit).trim().split('\n').slice(0, -1).map((line) => line.trim()) : [],
+    steps: events.flatMap((event) => (event.type === 'result' ? [{ step: STAGE_NAMES[event.step] ?? event.step, ok: event.ok, at: Date.parse(event.at), attempt: event.attempt, reason: event.reason, took: tookOf(events, event) }] : [])),
+    ...(merged ? { commit: merged.commit } : {}), addedAt: done.added.get(id), changedFiles: merged ? git(game.root, 'show', '--stat=120', '--format=', merged.commit).trim().split('\n').slice(0, -1).map((line) => line.trim()) : [],
   };
 }
 
@@ -350,7 +362,7 @@ export function stampOf(game: Game): string {
     const path = join(flow, name);
     return existsSync(path) ? readdirSync(path).map((file) => `${file}${stat(join(path, file))}`).join() : '';
   };
-  return [headStamp(game), stat(join(flow, 'events.jsonl')), folder('tasks'), folder('feedback'), folder('talks'), stat(join(flow, 'loop.lock')), stat(join(flow, 'limit.json')), stat(join(flow, 'stop')), stat(join(flow, 'setup.json')), stat(join(flow, 'board.json')), stat(join(flow, 'atelio.json')), String(isStarting(game)), String(isQuittingAny(game)), folder('screens')].join('|');
+  return [headStamp(game), stat(join(flow, 'events.jsonl')), folder('tasks'), folder('feedback'), folder('talks'), folder('meets'), stat(join(flow, 'loop.lock')), stat(join(flow, 'limit.json')), stat(join(flow, 'stop')), stat(join(flow, 'setup.json')), stat(join(flow, 'board.json')), stat(join(flow, 'atelio.json')), String(isStarting(game)), String(isQuittingAny(game)), folder('screens')].join('|');
 }
 export const readFlow = <T>(game: Game, file: string): T | undefined => readJson<T>(join(game.root, '.workflow', file));
 export const readBinary = (file: string): Buffer | undefined => (existsSync(file) ? readFileSync(file) : undefined);

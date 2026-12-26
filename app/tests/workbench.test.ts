@@ -1,0 +1,227 @@
+// 작업대: 회의, 기획, 작업, 기능, 깃, 프로파일링이 읽고 쓰는 것. AI는 부르지 않는다.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import type { WorkflowEvent } from '../../kit/loop/events.ts';
+import { revertTask } from '../../kit/loop/revert.ts';
+import { Store, type TaskRecord } from '../../kit/loop/store.ts';
+import { sayOf } from '../server/claude.ts';
+import { featureGroups, featurePage, saveDoc } from '../server/feature.ts';
+import { configOf, type Game } from '../server/games.ts';
+import { branches, commit, commits, undoDoc } from '../server/gitlog.ts';
+import { dropDecided, editDecided, handDecided, meet, mergeDecided, type Decided } from '../server/meet.ts';
+import { turned } from '../server/notice.ts';
+import { edited, regrade } from '../server/paper.ts';
+import { approvePlanItem, editPlan, planDetail, plans, trackPlan } from '../server/plan.ts';
+import { profileOf } from '../server/profile.ts';
+import { changeSettings, settingsOf } from '../server/projects.ts';
+import { asksOf, chooseTask, logLines, logOf, taskLog, workView } from '../server/work.ts';
+
+const TASK = (id: string, grade = '가벼움', conditions = '- C1 [코드] 값이 2다'): string => `---\nid: ${id}\ntitle: ${id} 하기\ngrade: ${grade}\ngrade_reason: 작다\ndepends: \nfiles: js/a.js\nspecs: docs/specs/전투/F01_베기.md\ncause: \n---\n\n## 범위\n- 값을 바꾼다\n\n## 완료 조건\n${conditions}\n`;
+const SPEC = '# F01 베기\n\n칼을 휘두른다.\n\n## 규칙\n\n- R1 한 번에 1을 깎는다.\n';
+
+function game(t: TestContext, more: Record<string, string> = {}): Game & { git: (...args: string[]) => string; put: (file: string, text: string) => void } {
+  const root = mkdtempSync(join(tmpdir(), 'atelio-bench-'));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+  const git = (...args: string[]): string => { const { status, stdout, stderr } = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true }); assert.equal(status, 0, stderr); return stdout.trim(); };
+  const put = (file: string, text: string): void => { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), text); };
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 'bench'); git('config', 'user.email', 'bench@localhost'); git('config', 'core.autocrlf', 'false');
+  const role = { provider: 'claude', model: 'sonnet' };
+  put('workflow.config.json', JSON.stringify({ version: 1, mainBranch: 'main', docs: { design: 'docs/design', specs: 'docs/specs', tasks: 'docs/tasks' }, paths: { editable: ['js/**'], protected: [], tests: ['tests/**'], heavy: [] }, commands: { runTests: { name: '새 테스트', run: 'node --test {files}' }, checks: [{ name: '테스트', run: 'node --version' }] }, roles: { implement: role, writeTests: role, checkTests: role, review: role, answer: role }, slots: 2, maxAttempts: 3, notify: { type: 'none' } }));
+  put('.gitignore', '.workflow/\n');
+  put('js/a.js', 'export const A = 1;\n');
+  put('docs/design/.gitkeep', '');
+  put('docs/specs/전투/F01_베기.md', SPEC);
+  put('docs/tasks/전투/F01-01_하기.md', TASK('F01-01'));
+  for (const [file, text] of Object.entries(more)) put(file, text);
+  git('add', '-A'); git('commit', '-qm', 'F01 기획: 베기');
+  return { id: root.split(/[\\/]/).at(-1)!, root, name: '시험', git, put };
+}
+const blocked = (one: Game, values: Partial<TaskRecord>): void => { const store = new Store(one.root); store.save({ ...store.load('F01-01'), status: 'blocked', waiting: 'answer', ...values }); };
+
+test('쓰는 중인 답에서 지금까지 쓴 말만 꺼낸다', () => {
+  assert.equal(sayOf('{"say":"안녕\\n하세'), '안녕\n하세');
+  assert.equal(sayOf('{"say":"끝\\'), '끝');
+  assert.equal(sayOf('{"say":"글자 \\u00'), '글자 ');
+  assert.equal(sayOf('{"say":"다 썼다","title":"x"'), '다 썼다');
+  assert.equal(sayOf('{"tit'), '');
+});
+
+test('회의에서 정해진 것: 넘긴 것은 그대로 두고, 뺀 것은 되살리지 않고, 번호가 겹치면 새로 붙인다', () => {
+  const one = (id: string, text: string, more: Partial<Decided> = {}): Decided => ({ id, text, why: '', hint: 'fix', feature: '', ...more });
+  const now = [one('d1', '넘긴 것', { to: 'fix', target: 'n1' }), one('d2', '남은 것')];
+  const next = mergeDecided(now, [one('d1', 'AI가 고친 글'), one('d2', '다듬은 것'), one('d2', '새것'), one('d9', '뺀  것'), one('d4', '넘긴것')], ['뺀 것']);
+  assert.deepEqual(next.map(({ id, text }) => [id, text]), [['d1', '넘긴 것'], ['d2', '다듬은 것'], ['d3', '새것']]);
+});
+
+test('정해진 것을 고치고, 빼고, 기록만 하면 그 기능의 기획 문서에 남는다', (t) => {
+  const one = game(t);
+  const decided: Decided[] = [{ id: 'd1', text: '칼은 하나만 둔다', why: '고르는 재미보다 익히는 재미라서', hint: 'note', feature: 'F01' }, { id: 'd2', text: '뺄 것', why: '', hint: 'fix', feature: '' }, { id: 'd3', text: '소리는 나중에', why: '', hint: 'note', feature: '' }];
+  one.put('.workflow/meets/m1.json', JSON.stringify({ id: 'm1', title: '칼 이야기', startedAt: 1, status: 'ready', said: [], decided, removed: [] }));
+  editDecided(one, 'm1', 'd1', '칼은 끝까지 하나만 둔다');
+  dropDecided(one, 'm1', 'd2');
+  assert.deepEqual(handDecided(one, 'm1', 'd1', 'note'), { to: 'note', target: 'F01' });
+  assert.throws(() => handDecided(one, 'm1', 'd1', 'fix'), /이미 넘긴/);
+  assert.equal(handDecided(one, 'm1', 'd3', 'note').target, 'notes');
+  assert.match(readFileSync(join(one.root, 'docs/design/전투/F01_베기.md'), 'utf8'), /## 회의에서 정한 것\n\n- \d{4}-\d\d-\d\d 칼은 끝까지 하나만 둔다 \(고르는 재미보다 익히는 재미라서\)\n$/);
+  assert.deepEqual(meet(one, 'm1').removed, ['뺄 것']);
+  assert.equal(one.git('status', '--porcelain'), '');
+  assert.match(featurePage(one, 'notes').docs![0].text, /소리는 나중에/);
+});
+
+test('트랙을 바꾸면 그 트랙에서 쓸 수 있는 완료 조건으로 맞춘다', () => {
+  const normal = TASK('F01-02', '보통', '- C1 [테스트] 2가 깎인다\n- C2 [화면] 숫자가 보인다') + '\n## 바뀌는 기존 테스트\n- a.test\n';
+  const light = regrade(normal, '가벼움');
+  assert.match(light, /^grade: 가벼움$/m);
+  assert.match(light, /- C1 \[코드\] 2가/);
+  assert.doesNotMatch(light, /바뀌는 기존 테스트/);
+  assert.match(regrade(TASK('F01-02'), '무거움'), /- C1 \[코드\] 값이 2다\n- C2 \[유지\]/);
+  assert.equal(regrade(normal, '무거움').match(/\[유지\]/g), null);
+});
+
+test('직접 고친 문서는 작업 번호가 밀려도 따라간다', () => {
+  assert.deepEqual(edited({ 'docs/tasks/F01-03_가.md': 'id: F01-03', 'docs/specs/F01.md': '원래' }, { 'docs/tasks/F01-02_가.md': 'id: F01-02\n고침', 'docs/specs/F01.md': '고친 명세' }, 'docs/tasks'), { 'docs/tasks/F01-03_가.md': 'id: F01-03\n고침', 'docs/specs/F01.md': '고친 명세' });
+});
+
+test('기획: 초안을 보여 주고, 문서와 트랙을 고친 대로 한 번에 커밋한다', async (t) => {
+  const one = game(t);
+  const task = { id: 'F02-01', title: '방패 들기', depends: [], grade: '보통', gradeReason: '새 규칙', files: ['js/b.js'], scope: ['방패를 만든다'], conditions: [{ mark: '테스트', text: '막으면 0이 깎인다' }], plan: '', testChanges: [] };
+  one.put('.workflow/talks/t1.json', JSON.stringify({ id: 't1', title: '방패', startedAt: 1, status: 'ready', feature: 'F02', said: [{ who: 'me', at: 1, text: '방패' }], usage: [], waits: [],
+    draft: { features: [{ id: 'F02', name: '방패', category: '전투', design: '막는 재미', spec: '# F02 방패\n\n막는다.\n\n## 규칙\n\n- R1 막으면 0이 깎인다.' }], tasks: [task], decided: [], leftOut: [], playCheck: ['막아 보세요'], review: { verdict: '넣을 만하다', points: [] } } }));
+  const before = planDetail(one, 't1');
+  assert.equal(before.review?.verdict, '넣을 만하다');
+  assert.deepEqual(before.docs.map(({ kind, old }) => [kind, old]), [['spec', ''], ['design', ''], ['task', '']]);
+  const spec = before.docs[0];
+  editPlan(one, 't1', spec.path, spec.text.replace('0이', '절반만'), spec.text);
+  assert.throws(() => editPlan(one, 't1', spec.path, '딴 글', spec.text), /그사이 문서가 바뀌었어요/);
+  assert.throws(() => editPlan(one, 't1', before.docs[2].path, '틀린 문서', before.docs[2].text), /맨 위 정보/);
+  trackPlan(one, 't1', 'F02-01', '가벼움');
+  assert.equal(planDetail(one, 't1').tasks[0].grade, 'light');
+  assert.equal(plans(one)[0].title, '방패');
+  // 루프는 켜지 않고 커밋까지만 본다. 도는 루프가 있으면 새로 켜지 않는다.
+  one.put('.workflow/loop.lock', String(process.pid));
+  await approvePlanItem(one, 't1');
+  assert.match(one.git('-c', 'core.quotepath=false', 'show', 'HEAD:docs/specs/전투/F02_방패.md'), /절반만 깎인다/);
+  assert.match(one.git('show', 'HEAD:docs/tasks/전투/F02-01_방패_들기.md'), /grade: 가벼움[\s\S]*\[코드\]/);
+  assert.equal(planDetail(one, 't1').docs[0].old, '');
+});
+
+test('질문, 계획 승인, 실패를 모두 선택지로 만들고 고른 답을 키트에 적는다', (t) => {
+  const one = game(t);
+  const question = { content: 'R1의 값?', recommendation: '2로 한다', plain: '얼마나 아플까요?', handed: '플레이 느낌이 달라짐', options: [{ label: '2', result: '두 대에 죽어요' }, { label: '3', result: '한 대에 죽어요' }], recommended: 1 };
+  blocked(one, { questions: [question, { content: '이름?', recommendation: 'blade로 한다' }] });
+  const asks = asksOf(one, 'F01-01');
+  assert.deepEqual(asks.map((ask) => [ask.question, ask.options.length, ask.recommended]), [['얼마나 아플까요?', 2, 1], ['이름?', 1, 0]]);
+  assert.throws(() => chooseTask(one, 'F01-01', [{ option: 'o0' }]), /질문이 바뀌었어요/);
+  assert.equal(chooseTask(one, 'F01-01', [{ question: asks[0].question, option: 'o0' }, { question: asks[1].question, option: 'o0' }]), 'answered');
+  assert.deepEqual(new Store(one.root).load('F01-01').questions.map(({ answer }) => answer), ['2. 두 대에 죽어요', '추천대로 한다: blade로 한다']);
+
+  blocked(one, { questions: [{ content: '구현을 3번 모두 실패. 마지막 이유: 값이 다름', recommendation: '기록을 본다' }] });
+  assert.deepEqual(asksOf(one, 'F01-01')[0].options.map(({ id }) => id), ['retry', 'cancel']);
+  assert.equal(chooseTask(one, 'F01-01', [{ option: 'cancel' }]), 'cancel');
+  assert.equal(chooseTask(one, 'F01-01', [{ text: '값을 2로 해' }]), 'answered');
+  assert.equal(new Store(one.root).load('F01-01').questions[0].answer, '값을 2로 해');
+
+  blocked(one, { waiting: 'plan', questions: [] });
+  chooseTask(one, 'F01-01', [{ text: '더 작게' }]);
+  assert.deepEqual(new Store(one.root).load('F01-01').feedback, ['더 작게']);
+  blocked(one, { waiting: 'plan', questions: [] });
+  chooseTask(one, 'F01-01', [{ option: 'approve' }]);
+  assert.equal(new Store(one.root).load('F01-01').approved, true);
+});
+
+test('작업 화면: 슬롯 수만큼 자리가 있고, 기다리는 까닭과 로그가 나온다', (t) => {
+  const one = game(t);
+  one.put('.workflow/logs/F01-01-1-implement.log', [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '먼저 읽겠습니다' }, { type: 'tool_use', name: 'Read', input: { file_path: 'C:\\x\\game-worktrees\\F01-01\\js\\a.js' } }] } }), '종료 코드 0'].join('\n'));
+  const view = workView(one);
+  assert.deepEqual(view.slots, [null, null]);
+  assert.deepEqual(view.queue.map(({ id, reason }) => [id, reason]), [['F01-01', '루프를 켜면 시작']]);
+  const log = taskLog(one, 'F01-01', 'last');
+  assert.deepEqual(log.files.map(({ name }) => name), ['구현 1번째']);
+  assert.deepEqual(log.lines, [{ kind: 'said', text: '먼저 읽겠습니다' }, { kind: '', text: '읽음 js/a.js' }, { kind: '', text: '종료 코드 0' }]);
+  assert.deepEqual(taskLog(one, '../F01-01', 'last').files, []);
+  assert.equal(logLines('not ok 1 - 값')[0].kind, 'bad');
+});
+
+test('기능: 상태를 나누고, 문서를 고치면 커밋되고, 그사이 바뀌었거나 틀리면 막는다', (t) => {
+  const one = game(t, { 'docs/specs/전투/F02_방패.md': '# F02 방패\n\n막는다.\n' });
+  assert.deepEqual(featureGroups(one).groups.flatMap(({ features }) => features as { id: string; state: string }[]).map(({ id, state }) => [id, state]), [['F01', 'planned'], ['F02', 'planned']]);
+  const path = 'docs/specs/전투/F01_베기.md';
+  saveDoc(one, path, SPEC.replace('1을', '2를'), SPEC);
+  assert.match(one.git('log', '-1', '--format=%s'), /^F01 문서 고침: 베기$/);
+  assert.throws(() => saveDoc(one, path, 'x', SPEC), /그사이 문서가 바뀌었어요/);
+  assert.throws(() => saveDoc(one, 'js/a.js', 'x', 'export const A = 1;\n'), /고칠 수 있는 문서가 아니에요/);
+  assert.throws(() => saveDoc(one, 'docs/specs/../../js/a.md', 'x', ''), /고칠 수 있는 문서가 아니에요/);
+  assert.throws(() => saveDoc(one, 'docs/tasks/전투/F01-01_하기.md', '틀림', TASK('F01-01')), /맨 위 정보/);
+  assert.equal(one.git('status', '--porcelain'), '');
+});
+
+test('깃: 커밋이 어떤 작업인지 보이고, 작업과 문서를 되돌린 것이 표시된다', (t) => {
+  const one = game(t);
+  one.put('js/a.js', 'export const A = 2;\n');
+  one.git('commit', '-qam', 'F01-01 F01-01 하기\n\nAtelio-Task: F01-01');
+  saveDoc(one, 'docs/specs/전투/F01_베기.md', SPEC.replace('1을', '2를'), SPEC);
+  one.git('branch', 'atelio/F01-01');
+  assert.deepEqual(branches(one).branches.map(({ name, title }) => [name, title]), [['main', '시험'], ['atelio/F01-01', 'F01-01 하기']]);
+  const [doc, task, first] = commits(one, 'main').commits;
+  assert.deepEqual([doc.kind, doc.can, task.kind, task.task, task.title, task.can, first.kind, first.can], ['doc', true, 'task', 'F01-01', 'F01-01 하기', true, 'other', undefined]);
+  assert.deepEqual(commit(one, task.hash).files, [{ path: 'js/a.js', added: 1, cut: 1, lines: ['@@ -1 +1 @@', '-export const A = 1;', '+export const A = 2;'], more: 0 }]);
+  assert.throws(() => commit(one, '--output=x'), /찾을 수 없어요/);
+  assert.throws(() => commits(one, '--all'), /없는 브랜치/);
+  undoDoc(one, doc.hash, '아직 이르다');
+  assert.equal(readFileSync(join(one.root, 'docs/specs/전투/F01_베기.md'), 'utf8'), SPEC);
+  revertTask(one.root, configOf(one), 'F01-01', '');
+  const after = commits(one, 'main').commits;
+  assert.deepEqual(after.map(({ kind, undone }) => [kind, undone ?? false]), [['revert', false], ['revert', false], ['doc', true], ['task', true], ['other', false]]);
+  assert.equal(one.git('status', '--porcelain'), '');
+});
+
+const at = (second: number): string => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+const events = [
+  { at: at(0), type: 'run', action: 'start', slots: 1 },
+  { at: at(0), type: 'task', feature: 'F01', task: 'F01-01', title: '베기 고치기', grade: 'light', depends: [], files: [] },
+  { at: at(0), type: 'state', feature: 'F01', task: 'F01-01', state: 'running', step: 'implement' },
+  { at: at(60), type: 'ai', feature: 'F01', task: 'F01-01', step: 'implement', role: 'implement', attempt: 1, provider: 'claude', model: 'opus', durationMs: 60_000, result: 'ok', tokens: { input: 900, cached: 500, output: 100 } },
+  { at: at(60), type: 'state', feature: 'F01', task: 'F01-01', state: 'running', step: 'checks' },
+  { at: at(70), type: 'result', feature: 'F01', task: 'F01-01', step: 'checks', attempt: 1, ok: false, reason: '기대 2, 실제 1' },
+  { at: at(70), type: 'state', feature: 'F01', task: 'F01-01', state: 'running', step: 'implement' },
+  { at: at(100), type: 'state', feature: 'F01', task: 'F01-01', state: 'human', reason: '얼마로 할까요?' },
+  { at: at(400), type: 'state', feature: 'F01', task: 'F01-01', state: 'running', step: 'checks' },
+  { at: at(410), type: 'result', feature: 'F01', task: 'F01-01', step: 'checks', attempt: 2, ok: true },
+  { at: at(410), type: 'state', feature: 'F01', task: 'F01-01', state: 'done' },
+  { at: at(410), type: 'run', action: 'end', reason: '할 수 있는 작업을 모두 처리함' },
+].map((event) => ({ v: 1, run: 'r', ...event })) as WorkflowEvent[];
+
+test('프로파일링: 병목 한 줄, 단계별 시간과 토큰, 다시 한 이유. 나를 기다린 시간은 따로 센다', () => {
+  const view = profileOf(events, new Map([['F01', '베기']]), new Map(), 1, Date.parse(at(500)));
+  assert.equal(view.headline?.text, '구현이 전체 시간의 82%를 써요');
+  assert.deepEqual(view.total, { time: 110_000, tokens: 1000, merged: 1 });
+  assert.deepEqual(view.steps?.map(({ id, time, tokens }) => [id, time, tokens]), [['implement', 90_000, 1000], ['checks', 20_000, 0]]);
+  assert.deepEqual(view.features?.map(({ name, time, count }) => [name, time, count]), [['베기', 110_000, 1]]);
+  assert.deepEqual(view.redo.map(({ step, time, reason }) => [step, time, reason]), [['자동 검사', 40_000, '기대 2, 실제 1']]);
+  assert.deepEqual(view.human, { total: 300_000, items: [{ what: '루프 질문', title: '베기 고치기', time: 300_000 }] });
+  assert.equal(profileOf([], new Map(), new Map(), 0).headline, undefined);
+});
+
+test('로그: 기록을 시간 순서의 한 줄들로 바꾼다', () => {
+  assert.deepEqual(logOf(events).map(({ text, kind }) => `${kind}|${text}`), ['|루프 켜짐 (슬롯 1)', '|F01-01 구현 시작', '|F01-01 자동 검사 시작', 'bad|F01-01 자동 검사 떨어짐: 기대 2, 실제 1', '|F01-01 구현 시작', 'bad|F01-01 내 차례: 얼마로 할까요?', '|F01-01 자동 검사 시작', 'good|F01-01 자동 검사 통과', 'good|F01-01 메인에 합침', '|루프 꺼짐: 할 수 있는 작업을 모두 처리함']);
+});
+
+test('알림: 생각하다가 내 차례가 된 것만 알리고, 알아서 다시 할 것은 알리지 않는다', () => {
+  const now = new Map([['meet m1', { status: 'asking', title: '가', waits: false }], ['plan t1', { status: 'failed', title: '나', waits: true }], ['plan t2', { status: 'ready', title: '다', waits: false }], ['meet m2', { status: 'ready', title: '라', waits: false }]]);
+  assert.deepEqual(turned(undefined, now), []);
+  assert.deepEqual(turned(new Map([['meet m1', 'thinking'], ['plan t1', 'thinking'], ['plan t2', 'ready'], ['meet m2', 'thinking']]), now), [{ kind: 'needs-human', title: '회의에서 물어볼 것이 있음', body: '가' }]);
+});
+
+test('설정에서 디스코드를 고르면 키트의 알림 설정으로 적는다', (t) => {
+  const one = game(t);
+  const { options } = settingsOf(one);
+  changeSettings(one, '', { ...options, notify: 'discord' });
+  assert.deepEqual(configOf(one).notify, { type: 'discord', webhookEnv: 'ATELIO_DISCORD_WEBHOOK' });
+  changeSettings(one, '', { ...options, notify: 'none' });
+  assert.deepEqual(configOf(one).notify, { type: 'none' });
+});

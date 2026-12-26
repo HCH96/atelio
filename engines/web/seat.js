@@ -18,7 +18,7 @@ export function Seat({ seat, url, version, trip, scene, hear }) {
     focus: () => frame.current?.focus(),
     shoot: async () => { const box = place(); return { image: await window.atelio.capture(box), w: box.width, h: box.height }; },
     /** 방금 전 4초를 담아 두게 한다. */
-    watch: (on) => { if (!on) window.atelio.watch?.(null); else if (frame.current) window.atelio.watch?.(place()); },
+    watch: (on) => { if (!on) window.atelio?.watch?.(null); else if (frame.current) window.atelio?.watch?.(place()); },
     film: async () => (await window.atelio.rewind?.().catch(() => [])) ?? [],
     look: async (x, y) => { const answer = once('looked', 800); talk('look', { x, y }); return (await answer)?.elements ?? []; },
     tune: (values) => talk('tune', { values }),
