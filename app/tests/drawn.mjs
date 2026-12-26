@@ -45,15 +45,16 @@ say(most === together(now.parts), '한 번에 가장 많이 돈 것', `그림 ${
 const steps = [...Map.groupBy(parts, ({ step }) => step).values()].map((list) => list.reduce((sum, { start, end }) => sum + end - start, 0) / total).sort((a, b) => b - a);
 const share = await page.evaluate(() => [...document.querySelectorAll('.share li')].map((one) => ({ width: one.getBoundingClientRect().width, text: one.querySelector('b').textContent })));
 const wide = share.reduce((sum, { width }) => sum + width, 0);
-share.slice(0, 5).forEach(({ width, text }, index) => say(Math.abs(width / wide - steps[index]) < .02 && text === (steps[index] < .01 ? '1% 미만' : `${Math.round(steps[index] * 100)}%`), `비중 ${index + 1}번째`, `그림 ${(width / wide * 100).toFixed(1)}% "${text}", 원본 ${(steps[index] * 100).toFixed(1)}%`));
+const named = steps.filter((part) => part >= .07).slice(0, 5);
+share.slice(0, named.length).forEach(({ width, text }, index) => say(Math.abs(width / wide - steps[index]) < .02 && text === (steps[index] < .01 ? '1% 미만' : `${Math.round(steps[index] * 100)}%`), `비중 ${index + 1}번째`, `그림 ${(width / wide * 100).toFixed(1)}% "${text}", 원본 ${(steps[index] * 100).toFixed(1)}%`));
 
 // 날짜 막대: 가장 긴 날에 견준 높이
 const dayOf = (at) => { const day = new Date(at); return `${day.getMonth() + 1}.${day.getDate()}`; };
 const byDay = {};
 for (const { start, end } of parts) for (let at = start; at < end;) { const next = new Date(at); next.setHours(24, 0, 0, 0); const stop = Math.min(end, next.getTime()); byDay[dayOf(at)] = (byDay[dayOf(at)] ?? 0) + stop - at; at = stop; }
-const days = await page.evaluate(() => { const one = document.querySelector('figure.days'); return one ? [...one.querySelectorAll('button')].map((bar) => ({ day: bar.querySelector('small').textContent, height: Number.parseFloat(bar.querySelector('i').style.height) / 100, high: bar.querySelector('i').getBoundingClientRect().height })) : []; });
+const days = await page.evaluate(() => { const one = document.querySelector('figure.days'); return one ? [...one.querySelectorAll('button')].map((bar) => ({ day: bar.querySelector('small').textContent, high: bar.querySelector('i').getBoundingClientRect().height })) : []; });
 const top = Math.max(...Object.values(byDay)); const tall = Math.max(...days.map(({ high }) => high));
-for (const { day, height, high } of days) say(Math.abs(height - (byDay[day] ?? 0) / top) < .01 && Math.abs(high / tall - (byDay[day] ?? 0) / top) < .06, `날짜 막대 ${day}`, `그림 ${(high / tall * 100).toFixed(0)}%, 원본 ${((byDay[day] ?? 0) / top * 100).toFixed(0)}%`);
+for (const { day, high } of days) say(Math.abs(high / tall - (byDay[day] ?? 0) / top) < .02, `날짜 막대 ${day}`, `그림 ${(high / tall * 100).toFixed(0)}%, 원본 ${((byDay[day] ?? 0) / top * 100).toFixed(0)}%`);
 if (!days.length) say(Object.keys(byDay).length < 2, '날짜 막대', `하루치뿐이라 그리지 않음, 원본 ${Object.keys(byDay).length}일`);
 
 // 기능 칸: 초록 칸 수와 누르면 가는 곳

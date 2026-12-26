@@ -199,7 +199,7 @@ const events = [
 
 test('프로파일링: 병목 한 줄, 단계별 시간과 토큰, 다시 한 이유. 나를 기다린 시간은 따로 센다', () => {
   const view = profileOf(events, new Map([['F01', '베기']]), new Map(), new Set(['F01-01', 'F09-01']), Date.parse(at(500)));
-  assert.equal(view.headline?.text, '구현이 전체 시간의 82%를 써요');
+  assert.equal(view.headline?.text, '구현이 일한 시간의 82%를 써요');
   assert.deepEqual(view.total, { time: 110_000, tokens: 1000, merged: 1 });
   assert.deepEqual(view.steps?.map(({ id, time, tokens }) => [id, time, tokens]), [['implement', 90_000, 1000], ['checks', 20_000, 0]]);
   assert.deepEqual(view.features?.map(({ name, time, count }) => [name, time, count]), [['베기', 110_000, 1]]);
@@ -209,7 +209,7 @@ test('프로파일링: 병목 한 줄, 단계별 시간과 토큰, 다시 한 �
 });
 
 test('로그: 기록을 시간 순서의 한 줄들로 바꾼다', () => {
-  assert.deepEqual(logOf(events).map(({ text, kind }) => `${kind}|${text}`), ['|루프 켜짐 (슬롯 1)', '|F01-01 구현 시작', '|F01-01 자동 검사 시작', 'bad|F01-01 자동 검사 떨어짐: 기대 2, 실제 1', '|F01-01 구현 시작', 'bad|F01-01 내 차례: 얼마로 할까요?', '|F01-01 자동 검사 시작', 'good|F01-01 자동 검사 통과', 'good|F01-01 메인에 합침', '|루프 꺼짐: 할 수 있는 작업을 모두 처리함']);
+  assert.deepEqual(logOf(events).map(({ text, kind }) => `${kind}|${text}`), ['|루프 켜짐 (슬롯 1)', '|F01-01 구현 시작', '|F01-01 자동 검사 시작', 'bad|F01-01 자동 검사 떨어짐: 기대 2, 실제 1', '|F01-01 구현 시작', 'mine|F01-01 내 차례: 얼마로 할까요?', '|F01-01 자동 검사 시작', 'good|F01-01 자동 검사 통과', 'good|F01-01 메인에 합침', '|루프 꺼짐: 할 수 있는 작업을 모두 처리함']);
 });
 
 test('알림: 생각하다가 내 차례가 된 것만 알리고, 알아서 다시 할 것은 알리지 않는다', () => {

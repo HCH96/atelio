@@ -107,7 +107,7 @@ export function profileOf(source: WorkflowEvent[], names: Map<string, string>, t
   return {
     since: `${start.getMonth() + 1}월 ${start.getDate()}일부터`,
     headline: {
-      text: `${first.name}${has(first.name) ? '이' : '가'} 전체 시간의 ${Math.round((first.time / time) * 100)}%를 써요`,
+      text: `${first.name}${has(first.name) ? '이' : '가'} 일한 시간의 ${Math.round((first.time / time) * 100)}%를 써요`,
       why: [jobs === 1 ? `모두 ${is(span(first.time))}.` : `${first.id === 'design' || first.id === 'split' ? '하나에' : '작업 하나에'} 평균 ${span(first.time / jobs)}, 모두 ${is(span(first.time))}.`, again > 0 ? `검사나 검토에 걸려 다시 한 시간은 전체의 ${Math.round((again / time) * 100)}%, ${is(span(again))}.` : '', queued > 60_000 ? `작업이 차례를 기다린 시간은 모두 ${is(span(queued))}.` : ''].filter(Boolean).join(' '),
     },
     total: { time, tokens: tokensOf(calls), merged: mergedAt.size }, days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)), lanes, steps, features: featureRows, tasks: taskRows, redo: redo.sort((a, b) => b.at - a.at), human: { total: sum(items.map(({ time: waited }) => waited)), items },

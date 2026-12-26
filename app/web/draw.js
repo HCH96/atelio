@@ -5,19 +5,24 @@ import { clock, count, html, Icon, link, Mark, span, Track } from './core.js';
 // ---- 이어진 선 ----
 
 /** 상자 안에서 data-node가 붙은 것들을 선으로 잇는다. links는 [먼저 끝날 것, 다음 것] */
-export function Edges({ links, lit }) {
+export function Edges({ links, lit, down }) {
   const svg = useRef();
   const [lines, setLines] = useState([]);
   const draw = () => {
     const box = svg.current?.parentElement;
     if (!box) return;
     const zero = box.getBoundingClientRect();
-    const place = (id) => { const one = box.querySelector(`[data-node="${id}"]`)?.getBoundingClientRect(); return one && one.width > 0 ? { left: one.left - zero.left, right: one.right - zero.left, top: one.top - zero.top, bottom: one.bottom - zero.top, x: (one.left + one.right) / 2 - zero.left, y: (one.top + one.bottom) / 2 - zero.top } : undefined; };
+    const place = (id) => { const one = box.querySelector(`[data-node="${id}"]`)?.getBoundingClientRect(); return one && one.width > 0 ? { id, left: one.left - zero.left, right: one.right - zero.left, top: one.top - zero.top, bottom: one.bottom - zero.top, x: (one.left + one.right) / 2 - zero.left, y: (one.top + one.bottom) / 2 - zero.top } : undefined; };
+    const all = [...new Set(links.flat())].map(place).filter(Boolean);
+    const low = Math.max(0, ...all.map(({ bottom }) => bottom)) + 14;
+    // 사이에 다른 카드가 있으면 그 뒤로 지나가지 않고 바깥으로 돌아간다.
+    const blocked = (a, b) => all.some((one) => one !== a && one !== b && (down ? one.top > a.bottom && one.bottom < b.top : one.left > a.right && one.right < b.left && one.top < Math.max(a.y, b.y) + 4 && one.bottom > Math.min(a.y, b.y) - 4));
     const next = links.flatMap(([from, to]) => {
-      const [a, b] = [place(from), place(to)];
+      const [a, b] = [all.find(({ id }) => id === from), all.find(({ id }) => id === to)];
       if (!a || !b) return [];
       const flat = (x1, y1, x2, y2) => { const bend = Math.max(14, Math.abs(x2 - x1) / 2) * Math.sign(x2 - x1 || 1); return `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`; };
-      const d = b.left >= a.right ? flat(a.right, a.y, b.left - 3, b.y) : a.left >= b.right ? flat(a.left, a.y, b.right + 3, b.y)
+      const d = down ? (blocked(a, b) && a.x > zero.width / 2 + 20 ? `M${a.right} ${a.y}C${zero.width} ${a.y} ${zero.width} ${a.y} ${zero.width} ${a.y + 20}V${b.y - 20}C${zero.width} ${b.y} ${zero.width} ${b.y} ${b.right + 3} ${b.y}` : blocked(a, b) ? `M${a.left} ${a.y}C${a.left - 22} ${a.y} ${b.left - 22} ${b.y} ${b.left - 3} ${b.y}` : `M${a.x} ${a.bottom}C${a.x} ${(a.bottom + b.top) / 2} ${b.x} ${(a.bottom + b.top) / 2} ${b.x} ${b.top - 3}`)
+        : b.left >= a.right && blocked(a, b) ? `M${a.x} ${a.bottom}C${a.x} ${low} ${a.x + 10} ${low} ${a.x + 24} ${low}H${b.x - 24}C${b.x - 10} ${low} ${b.x} ${low} ${b.x} ${b.bottom + 3}` : b.left >= a.right ? flat(a.right, a.y, b.left - 3, b.y) : a.left >= b.right ? flat(a.left, a.y, b.right + 3, b.y)
         : a.bottom + 20 >= b.top && b.top >= a.bottom ? `M${a.x} ${a.bottom}V${b.top - 3}` : `M${a.left} ${a.y}C${a.left - 22} ${a.y} ${b.left - 22} ${b.y} ${b.left - 3} ${b.y}`;
       return [{ from, to, d }];
     });
@@ -54,9 +59,12 @@ export function useSlide() {
 
 // ---- 작업이 나뉘고 이어지는 모양 ----
 
+const NARROW = 136;
 /** 먼저 끝나야 하는 것이 왼쪽. 같은 세로줄은 함께 돌 수 있다. known은 이 묶음 밖의 선행 작업을 찾을 때 쓴다. */
 export function TaskGraph({ tasks, known = [], card }) {
   const [over, setOver] = useState();
+  const [wide, setWide] = useState(true);
+  const box = useRef();
   const own = new Map(tasks.map((task) => [task.id, task]));
   const outside = [...new Set(tasks.flatMap(({ depends }) => depends))].filter((id) => !own.has(id)).map((id) => ({ ...(known.find((task) => task.id === id) ?? { id, title: '' }), depends: [], outside: true }));
   const all = new Map([...outside, ...tasks].map((task) => [task.id, task]));
@@ -64,13 +72,22 @@ export function TaskGraph({ tasks, known = [], card }) {
   const deep = (id) => { if (!depth.has(id)) { depth.set(id, 0); depth.set(id, 1 + Math.max(-1, ...all.get(id).depends.filter((one) => all.has(one)).map(deep))); } return depth.get(id); };
   const layers = [];
   for (const id of all.keys()) (layers[deep(id)] ??= []).push(all.get(id));
-  return html`<div class="graph" onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${tasks.flatMap(({ id, depends }) => depends.map((from) => [from, id]))} lit=${over} />
+  // 옆으로 다 들어가지 않으면 위에서 아래로 흐른다. 잘린 카드가 없게 한다.
+  const count = layers.length;
+  useLayoutEffect(() => {
+    const measure = () => setWide(box.current.clientWidth >= count * NARROW + (count - 1) * 28);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [count]);
+  return html`<div class=${`graph ${wide ? '' : 'down'} ${layers.every(({ length }) => length === 1) ? 'even' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${tasks.flatMap(({ id, depends }) => depends.map((from) => [from, id]))} lit=${over} down=${!wide} />
     ${layers.map((layer, index) => html`<ol key=${index} class="layer">${layer.map((task) => html`<li key=${task.id} data-node=${task.id} class=${`node ${task.outside ? 'outside' : ''}`}>${task.outside ? html`<span class="node-head"><span class="id">${task.id}</span>${task.status && html`<${Mark} status=${task.status} />`}</span><b>${task.title || '이미 있는 작업'}</b>` : card(task)}</li>`)}</ol>`)}</div>`;
 }
 
 // ---- 브랜치가 갈라지고 합쳐지는 모양 ----
 
-const STEP = 12;
+const STEP = 14;
 /** rows는 위가 새것. { key, main, from, tone }   main이 아니면 아직 살아 있는 브랜치다. from은 갈라진 줄의 key */
 export function BranchLines({ rows, height, chosen }) {
   const at = new Map(rows.map(({ key }, index) => [key, index]));
@@ -89,7 +106,7 @@ export function BranchLines({ rows, height, chosen }) {
   const half = height / 2;
   return html`<svg class="branches" width=${x(busy.length) + 8} height=${rows.length * height} aria-hidden="true"><path class="trunk" d=${`M${x(0)} ${y(first)}V${y(rows.length - 1)}`} />
     ${branches.map(({ key, main, index, end, lane, tone }) => { const [left, right] = [x(0), x(lane)]; const cut = end >= rows.length; const low = cut ? rows.length * height : y(end) - Math.min(half, height * .5);
-      return html`<path key=${key} class=${`twig ${tone} ${key === chosen ? 'on' : ''}`} d=${`${cut ? `M${right} ${low}` : `M${left} ${y(end)}C${left} ${y(end) - half * .7} ${right} ${y(end) - half * .3} ${right} ${low}`}V${main ? y(index) + half : y(index)}${main ? `C${right} ${y(index) + half * .3} ${left} ${y(index) + half * .7} ${left} ${y(index)}` : ''}`} />`; })}
+      return html`<path key=${key} class=${`twig ${tone} ${lane % 2 ? '' : 'far'} ${key === chosen ? 'on' : ''}`} d=${`${cut ? `M${right} ${low}` : `M${left} ${y(end)}C${left} ${y(end) - half * .7} ${right} ${y(end) - half * .3} ${right} ${low}`}V${main ? y(index) + half : y(index)}${main ? `C${right} ${y(index) + half * .3} ${left} ${y(index) + half * .7} ${left} ${y(index)}` : ''}`} />`; })}
     ${rows.map(({ key, main, tone, off }, index) => { const lane = main ? 0 : branches.find((one) => one.key === key)?.lane ?? 1; return html`<circle key=${key} class=${`${main ? tone ?? '' : `tip ${tone}`} ${off ? 'off' : ''} ${key === chosen ? 'on' : ''}`} cx=${x(lane)} cy=${y(index)} r=${key === chosen ? 5.5 : 4} />`; })}</svg>`;
 }
 
@@ -138,16 +155,17 @@ export function Lanes({ game, lanes, at, pick }) {
 /** 전체에서 차지하는 비중. 큰 것 다섯 개와 나머지 */
 export function Share({ rows, to }) {
   const all = rows.reduce((sum, { time }) => sum + time, 0) || 1;
-  const big = rows.filter(({ time }) => time > 0).slice(0, 5);
+  // 이름을 못 적을 만큼 작은 것은 나머지로 묶는다.
+  const big = rows.filter(({ time }) => time / all >= .07).slice(0, 5);
   const rest = all - big.reduce((sum, { time }) => sum + time, 0);
   const parts = [...big, ...(rest / all > .001 ? [{ id: 'rest', name: '나머지', time: rest, link: false }] : [])];
-  return html`<ol class="share">${parts.map((row, index) => { const part = (row.time / all) * 100; const inside = html`<i class=${['w1', 'w2', 'w3', 'w4', 'w5'][index]}></i><span>${row.name}</span><b>${part < 1 ? '1% 미만' : `${Math.round(part)}%`}</b>`; return html`<li key=${row.id} class=${part < 7 ? 'thin' : ''} style=${{ flexGrow: part }} title=${`${row.name} ${span(row.time)}, ${part.toFixed(1)}%`}>${to && row.link !== false ? html`<a href=${to(row)}>${inside}</a>` : inside}</li>`; })}</ol>`;
+  return html`<ol class="share">${parts.map((row, index) => { const part = (row.time / all) * 100; const inside = html`<i class=${['w1', 'w2', 'w3', 'w4', 'w5'][index]}></i><span>${row.name}</span><b>${part < 1 ? '1% 미만' : `${Math.round(part)}%`}</b>`; return html`<li key=${row.id} style=${{ flexGrow: part }} title=${`${row.name} ${span(row.time)}, ${part.toFixed(1)}%`}>${to && row.link !== false ? html`<a href=${to(row)}>${inside}</a>` : inside}</li>`; })}</ol>`;
 }
 
 /** 날짜마다 막대 하나. 단위가 다른 것은 칸을 나눈다. */
 export function Days({ days, pick }) {
   const shown = days.slice(-14);
-  const one = (key, name, say) => { const most = Math.max(...shown.map((day) => day[key]), 1); return html`<figure class="days"><figcaption>${name}</figcaption><div>${shown.map((day) => { const [, month, date] = day.day.split('-').map(Number); return html`<button type="button" key=${day.day} disabled=${!day.time} title=${`${month}월 ${date}일 ${name} ${say(day[key])}`} onClick=${() => pick(day.day)}><b>${day[key] ? say(day[key]) : ''}</b><i style=${{ height: `${(day[key] / most) * 100}%` }}></i><small>${month}.${date}</small></button>`; })}</div></figure>`; };
+  const one = (key, name, say) => { const most = Math.max(...shown.map((day) => day[key]), 1); return html`<figure class="days"><figcaption>${name}</figcaption><div>${shown.map((day) => { const [, month, date] = day.day.split('-').map(Number); return html`<button type="button" key=${day.day} disabled=${!day.time} title=${`${month}월 ${date}일 ${name} ${say(day[key])}`} onClick=${() => pick(day.day)}><b>${day[key] ? say(day[key]) : ''}</b><i style=${{ height: `${(day[key] / most) * 80}px` }}></i><small>${month}.${date}</small></button>`; })}</div></figure>`; };
   return html`<div class="days-row">${one('time', '돈 시간', span)}${one('tokens', '토큰', count)}${one('merged', '합친 작업', (value) => `${value}개`)}</div>`;
 }
 

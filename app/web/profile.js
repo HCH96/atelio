@@ -13,6 +13,8 @@ function Table({ rows, name, to }) {
     <th>${to && row.link !== false ? html`<a href=${to(row)}>${row.name}</a>` : row.name}${row.note && html`<small>${row.note}</small>`}</th><td class="number">${span(row.time)}</td><td class="wide"><${Bar} value=${row.time} most=${time} tone="time-bar" /></td><td class="number">${row.tokens ? count(row.tokens) : '-'}</td><td class="wide"><${Bar} value=${row.tokens} most=${tokens} tone="token-bar" /></td><td class="number">${row.count}</td></tr>`)}</tbody></table>`;
 }
 
+const Waited = ({ items }) => html`<table class="grid"><tbody>${items.map((one) => html`<tr><th>${one.what}<small>${one.title}</small></th><td class="number">${span(one.time)}</td></tr>`)}</tbody></table>`;
+
 export function Profile({ game }) {
   const { data, error } = useData(inGame(game, 'profile'));
   const [by, setBy] = useState('step');
@@ -25,11 +27,11 @@ export function Profile({ game }) {
   const rows = { step: steps, feature: features, task: tasks }[by];
   return html`<div class="screen"><${Head} title="프로파일링" note=${data.since} />
     <div class="scroll profile"><section class="headline"><p class="quiet">제일 큰 병목</p><h2>${headline.text}</h2>${headline.why && html`<details><summary>자세히</summary><p>${headline.why}</p></details>`}</section>
-      <dl class="totals"><div><dt>에이전트와 검사가 돈 시간</dt><dd>${span(total.time)}</dd></div><div><dt>토큰</dt><dd>${count(total.tokens)}</dd></div><div><dt>합친 작업</dt><dd>${total.merged}개</dd></div><div><dt>다시 한 횟수</dt><dd>${redo.length}번</dd></div></dl>
+      <dl class="totals"><div><dt>에이전트와 검사가 돈 시간</dt><dd>${span(total.time)}</dd></div><div><dt>나를 기다린 시간</dt><dd>${human.total ? span(human.total) : '없음'}</dd></div><div><dt>토큰</dt><dd>${count(total.tokens)}</dd></div><div><dt>합친 작업</dt><dd>${total.merged}개</dd></div><div><dt>다시 한 횟수</dt><dd>${redo.length}번</dd></div></dl>
       <${Lanes} game=${game} lanes=${lanes} at=${at} pick=${setAt} />
       <section><header class="section-head"><${Tabs} label="무엇별로" now=${by} pick=${setBy} items=${[['step', '단계별'], ['feature', '기능별'], ['task', '작업별']]} /><small>나를 기다린 시간은 넣지 않았어요</small></header><${Share} rows=${rows.filter(({ inside }) => !inside)} to=${to} />
         <${Table} rows=${rows} name=${{ step: '단계', feature: '기능', task: '작업' }[by]} to=${to} /></section>
-      <section><h2>날짜별</h2><${Days} days=${days} pick=${jump} /></section>
+      ${days.length > 1 && html`<section><h2>날짜별</h2><${Days} days=${days} pick=${jump} /></section>`}
       <div class="two"><section><h2>다시 한 이유 <small>${redo.length}</small></h2>${redo.length === 0 ? html`<p class="quiet">한 번에 다 통과했어요.</p>` : html`<ul class="redo">${redo.map((one) => html`<li><p><a href=${link(game, 'work', one.task)}><span class="id">${one.task}</span> ${one.title}</a></p><p><b>${one.step}</b>에서 걸림${one.time > 0 && html` <span class="quiet">다시 하는 데 ${span(one.time)}</span>`}</p><details><summary>까닭</summary><p class="quiet long">${one.reason}</p></details></li>`)}</ul>`}</section>
-        <section class="human"><h2>나를 기다린 시간 <small>${span(human.total)}</small></h2>${human.items.length === 0 ? html`<p class="quiet">기다린 적이 없어요.</p>` : html`<table class="grid"><tbody>${human.items.map((one) => html`<tr><th>${one.what}<small>${one.title}</small></th><td class="number">${span(one.time)}</td></tr>`)}</tbody></table>`}</section></div></div></div>`;
+        <section class="human"><h2>나를 기다린 시간 <small>${span(human.total)}</small></h2>${human.items.length === 0 ? html`<p class="quiet">기다린 적이 없어요.</p>` : html`<${Waited} items=${human.items.slice(0, 5)} />${human.items.length > 5 && html`<details><summary>${human.items.length - 5}개 더</summary><${Waited} items=${human.items.slice(5)} /></details>`}`}</section></div></div></div>`;
 }

@@ -25,7 +25,7 @@ for (const [label, width, height] of [['큰-창', 1600, 950], ['작은-창', 820
     await page.goto(`${address}${fake ? '?fake' : ''}${hash}`);
     await page.reload();
     await page.waitForTimeout(/플레이|프로토타입/.test(name) ? 4000 : 700);
-    await page.locator('.wait').first().waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
+    await page.locator('.loading').first().waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
     if (press) { await page.locator(press).first().click({ timeout: 2000 }); await page.waitForTimeout(400); }
     await page.screenshot({ path: join(folder, `${name}-${label}.png`) });
     const problems = [...await page.evaluate(broken), ...errors.splice(0).map((text) => `오류: ${text}`)];

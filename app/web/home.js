@@ -99,7 +99,7 @@ export function Setup({ game, setup, always }) {
   const bad = setup.checks.filter(({ state }) => state === 'bad');
   if (setup.done && bad.length === 0 && !always) return null;
   const SIGN = { wait: ['·', 'wait'], now: ['▶', 'run'], ok: ['✓', 'done'], bad: ['■', 'stuck'] };
-  return html`<section class="setup" aria-live="polite"><h3>${!setup.done ? '제대로 됐는지 확인하는 중이에요' : bad.length > 0 ? `손볼 것이 ${bad.length}개 있어요` : '모두 제대로 됐어요'}</h3>
+  return html`<section class="setup" aria-live="polite"><h3>${!setup.done ? '제대로 됐는지 확인하는 중이에요' : bad.length > 0 ? `손볼 것이 ${bad.length}개 있어요` : '점검한 것이 모두 정상이에요'}</h3>
     <ul>${setup.checks.map(({ name, state, problem }) => html`<li><span class=${`mark ${SIGN[state][1]}`}><${Icon} of=${SIGN[state][0]} /> ${name}</span>${problem && html`<p class="long">${problem.split('\n')[0]}</p>${problem.includes('\n') && html`<details><summary>자세한 내용</summary><pre>${problem.split('\n').slice(1).join('\n')}</pre></details>`}`}</li>`)}</ul>
     ${setup.done && html`<${Button} small run=${() => api(inGame(game, 'verify'), {})}>다시 확인하기</${Button}>`}</section>`;
 }
@@ -108,11 +108,12 @@ export function Settings({ game }) {
   const { data, error } = useData(inGame(game, 'settings'));
   const [form, setForm] = useState();
   const [saved, setSaved] = useState(false);
+  const [touched, setTouched] = useState(false);
   useEffect(() => { if (data && !form) setForm({ name: data.name, options: data.options }); }, [data]);
   if (!form) return html`<${Wait} error=${error} text='읽는 중' />`;
-  const change = (part) => { setForm({ ...form, ...part }); setSaved(false); };
-  return html`<div class="page settings"><h1>프로젝트 설정</h1><div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onInput=${(event) => change({ name: event.target.value })} /></label>
+  const change = (part) => { setForm({ ...form, ...part }); setSaved(false); setTouched(true); };
+  return html`<div class="screen"><${Head} title="설정" /><div class="page settings"><div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onInput=${(event) => change({ name: event.target.value })} /></label>
       <${Options} value=${form.options} change=${(options) => change({ options })} />
-      <div class="row-buttons"><${Button} kind="main" run=${async () => { await api(inGame(game, 'settings'), { ...form, options: clean(form.options) }); setSaved(true); }}>저장하기</${Button}>${saved && html`<span class="mark done"><${Icon} of="✓" /> 저장했어요${data.running ? '. 지금 도는 루프는 다음에 켤 때부터 바뀌어요' : ''}</span>`}</div></div>
-    <div class="paper make"><${Setup} game=${game} setup=${data.setup ?? { done: true, checks: [] }} always /><p class="quiet long">${data.root}</p></div></div>`;
+      <div class="row-buttons"><${Button} kind="main" disabled=${!touched} run=${async () => { await api(inGame(game, 'settings'), { ...form, options: clean(form.options) }); setSaved(true); setTouched(false); }}>저장하기</${Button}>${saved && html`<span class="mark done"><${Icon} of="✓" /> 저장했어요${data.running ? '. 지금 도는 루프는 다음에 켤 때부터 바뀌어요' : ''}</span>`}</div></div>
+    <div class="paper make"><${Setup} game=${game} setup=${data.setup ?? { done: true, checks: [] }} always /><p class="quiet long">게임 폴더: ${data.root}</p></div></div></div>`;
 }

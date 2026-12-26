@@ -50,7 +50,7 @@ export function GitLog({ game, id }) {
   const chosen = branch ? undefined : log.commits.find(({ hash }) => hash === id) ?? log.commits[0];
   const now = branch?.name ?? chosen?.hash;
   return html`<div class="screen"><${Head} title="깃" note=${html`<code>${main.name}</code> 커밋 ${log.commits.length}개${live.length > 0 ? `, 합치기 전 브랜치 ${live.length}개` : ''}`} />
-    <div class="columns git"><section class="commits list" aria-label="커밋"><div class="graph-rows"><${BranchLines} rows=${rows} height=${ROW} chosen=${now} /><ul>
+    <div class="columns git"><section class="commits list" aria-label="커밋"><p class="graph-key"><span><i class="task"></i>작업</span><span><i></i>문서</span><span><i class="off"></i>되돌림</span><span>휜 선은 작업 브랜치</span></p><div class="graph-rows"><${BranchLines} rows=${rows} height=${ROW} chosen=${now} /><ul>
         ${live.map((one) => html`<li key=${one.name}><a href=${link(game, 'git', one.name)} class=${one.name === now ? 'on' : ''}><b>${one.title}</b><small><code>${one.name}</code></small>${one.status && html`<${Mark} status=${one.status} />`}</a></li>`)}
         ${commits.map((commit) => html`<li key=${commit.hash}><a href=${link(game, 'git', commit.hash)} title=${commit.title} class=${`${commit.hash === now ? 'on' : ''} ${commit.undone ? 'undone' : ''}`}><b>${commit.title}</b><small>${commit.task ? html`<span class="id">${commit.task}</span>` : html`<span>${KIND[commit.kind]}</span>`}<span>${when(commit.at)}</span>${commit.undone && html`<span>되돌렸음</span>`}</small><span class="quiet">파일 ${commit.files}</span></a></li>`)}</ul></div>
         ${log.commits.length > more && html`<p class="pad"><button type="button" class="btn small" onClick=${() => setMore(more + 100)}>${log.commits.length - more}개 더</button></p>`}</section>

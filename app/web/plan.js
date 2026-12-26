@@ -50,7 +50,8 @@ function Papers({ game, plan, tasks }) {
       <${Fold} title="AI가 정한 것" items=${plan.decided} show=${change ? 3 : 0} />
       <${Fold} title="뺀 것" items=${plan.leftOut} />
       <${Fold} title="합쳐진 뒤 해볼 것" items=${plan.playCheck} />`}</div>
-    ${change && html`<footer class="approve" data-enter><${Button} kind="main" run=${async () => { await api(inGame(game, `plan/${plan.id}/approve`), {}); go(game, 'work'); }}>승인하고 루프로</${Button}><kbd>Ctrl Enter</kbd><span class="quiet">문서 ${plan.docs.length}개를 커밋하고 작업 ${plan.tasks.length}개를 넘겨요</span></footer>`}`;
+    ${change && html`<footer class="approve" data-enter><${Button} kind="main" run=${async () => { await api(inGame(game, `plan/${plan.id}/approve`), {}); go(game, 'work'); }}>승인하고 루프로</${Button}><kbd>Ctrl Enter</kbd><span class="quiet">문서 ${plan.docs.length}개를 커밋하고 작업 ${plan.tasks.length}개를 넘겨요</span></footer>`}
+    ${plan.status === 'approved' && html`<footer class="approve"><span class="mark done"><${Icon} of="✓" /> 승인함</span><span class="quiet">${made.length > 0 ? made.every(({ status }) => status === 'done') ? `작업 ${made.length}개가 모두 main에 합쳐졌어요` : `작업 ${made.length}개 가운데 ${made.filter(({ status }) => status === 'done').length}개가 main에 합쳐졌어요` : '문서를 커밋했어요'}</span><a class="btn small" href=${link(game, 'work')}>작업 보기</a></footer>`}`;
 }
 
 function One({ game, plan, tasks }) {
@@ -72,7 +73,7 @@ export function Plan({ game, state, id }) {
   const old = plans.filter(({ status }) => status === 'approved');
   useEffect(() => { if (!id && plans.length > 0) go(game, 'plan', (live[0] ?? plans[0]).id); }, [id, plans.length]);
   const row = (one) => html`<li key=${one.id}><a href=${link(game, 'plan', one.id)} class=${one.id === id ? 'on' : ''}><b>${one.title}</b><small><span>${KIND[one.kind]}</span>${ago(one.at)}</small><${Tag} status=${one.status} /></a></li>`;
-  return html`<div class="screen"><${Head} title="기획" note=${plan ? html`<span class="kind">${KIND[plan.kind]}</span> ${plan.title}` : ''}>${plans.length > 0 && html`<select class="narrow" aria-label="기획 고르기" value=${id} onChange=${(event) => go(game, 'plan', event.target.value)}>${plans.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`}</${Head}>
+  return html`<div class="screen"><${Head} title="기획" note=${plan ? html`<span class="kind">${KIND[plan.kind]}</span> <span class="same">${plan.title}</span>` : ''}>${plans.length > 0 && html`<select class="narrow" aria-label="기획 고르기" value=${id} onChange=${(event) => go(game, 'plan', event.target.value)}>${plans.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`}</${Head}>
     ${plans.length === 0 ? html`<div class="empty"><h2>넘어온 것이 없어요</h2><p>회의에서 정해진 것을 새 기능이나 수정으로 넘기면 여기서 문서가 돼요.</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>`
       : html`<div class="columns plan"><nav class="list" aria-label="기획 목록">${live.length > 0 && html`<h2>진행 중 <small>${live.length}</small></h2><ul>${live.map(row)}</ul>`}${old.length > 0 && html`<h2>승인함 <small>${old.length}</small></h2><ul>${old.map(row)}</ul>`}</nav>
         ${plan ? html`<${One} key=${plan.id} game=${game} plan=${plan} tasks=${state.tasks} />` : html`<${Wait} error=${error} />`}</div>`}</div>`;

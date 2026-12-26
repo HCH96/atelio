@@ -14,7 +14,7 @@ const AGENT: Partial<Record<Step, [Role, string]>> = {
   plan: ['implement', '계획'], 'write-tests': ['writeTests', '테스트 작성'], 'check-tests': ['checkTests', '테스트 점검'], implement: ['implement', '구현'], review: ['review', '검토'], answer: ['answer', '질문에 답하기'],
 };
 const SCRIPT: Partial<Record<Step, string>> = { prepare: '준비', checks: '자동 검사', merge: '합치기' };
-export const STEP_TITLES: Record<string, string> = { design: '회의와 기획', spec: '명세', split: '기획과 작업 쪼개기', prepare: '준비', answer: '질문에 답하기', ...STAGE_NAMES };
+export const STEP_TITLES: Record<string, string> = { design: '회의와 문답', spec: '명세', split: '초안과 작업 쪼개기', prepare: '준비', answer: '질문에 답하기', ...STAGE_NAMES };
 
 type StateEvent = WorkflowEvent & { type: 'state' };
 interface Now { step?: Step; merging: boolean; reason: string }
@@ -74,15 +74,15 @@ export function workView(game: Game) {
 const short = (text: string, length = 180): string => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > length ? `${line.slice(0, length)}…` : line; };
 
 /** 기록을 시간 순서의 한 줄들로 바꾼다. */
-export function logOf(events: WorkflowEvent[]): { at: number; text: string; kind: '' | 'good' | 'bad' }[] {
+export function logOf(events: WorkflowEvent[]): { at: number; text: string; kind: '' | 'good' | 'bad' | 'mine' }[] {
   return events.flatMap((event) => {
-    const line = (text: string, kind: '' | 'good' | 'bad' = '') => [{ at: Date.parse(event.at), text, kind }];
+    const line = (text: string, kind: '' | 'good' | 'bad' | 'mine' = '') => [{ at: Date.parse(event.at), text, kind }];
     switch (event.type) {
       case 'run': return event.action === 'start' ? line(`루프 켜짐 (슬롯 ${event.slots})`) : line(`루프 꺼짐: ${short(event.reason)}`, /모두 처리함|사람이 멈춤/.test(event.reason) ? '' : 'bad');
       case 'state': {
         if (!event.task) return [];
         if (event.state === 'running') return event.step && !['split', 'spec', 'design'].includes(event.step) ? line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} 시작`) : [];
-        if (event.state === 'human') return ['고칠 내용 승인', '값 맞추기'].includes(event.reason ?? '') ? [] : line(`${event.task} 내 차례: ${short(event.reason ?? '')}`, 'bad');
+        if (event.state === 'human') return ['고칠 내용 승인', '값 맞추기'].includes(event.reason ?? '') ? [] : line(`${event.task} 내 차례: ${short(event.reason ?? '')}`, 'mine');
         if (event.state === 'merge-wait') return line(`${event.task} 합치기 줄에 섬${event.reason ? `: ${short(event.reason)}` : ''}`);
         if (event.state === 'done') return line(`${event.task} ${event.reason ?? '메인에 합침'}`, event.reason ? '' : 'good');
         return event.reason ? line(`${event.task} ${short(event.reason)}`) : line(`${event.task} 줄에 섬`);
