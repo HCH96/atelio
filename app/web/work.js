@@ -12,7 +12,7 @@ const Slot = ({ game, number, job, off }) => (job ? html`<li class="slot" data-n
     <${Name} game=${game} task=${job} />
     <p class="slot-facts"><a href=${link(game, 'features', job.feature)}>${job.featureName}</a><${Branch} name=${job.branch} /><${Track} grade=${job.grade} />${job.attempts > 1 && html`<span class="mark wait">${job.attempts}번째 시도</span>`}</p>
     <${Stages} stages=${job.stages} /><p class="activity"><span class="mark run"><${Icon} of="▶" /></span> <span>${job.activity ?? job.line}</span>${job.until && html`<${Left} until=${job.until} />`}</p></li>`
-  : html`<li class="slot idle"><span class="nth">슬롯 ${number}</span><span class="quiet">${off ? '루프를 시작하면 들어와요' : '비어 있음'}</span></li>`);
+  : html`<li class="slot idle"><span class="nth">슬롯 ${number}</span><span class="quiet">${off ? '루프 시작 후 배정' : '비어 있음'}</span></li>`);
 
 function LoopLog({ lines }) {
   const box = useRef();
@@ -21,8 +21,8 @@ function LoopLog({ lines }) {
 }
 
 function LoopState({ loop, none }) {
-  if (loop.limit) return html`<span class="mark ask"><${Icon} of="·" /> 사용 한도. ${loop.limit.known ? `${clock(loop.limit.until)}에 이어서 돌아요` : '풀리면 이어서 돌아요'}</span>`;
-  return loop.stopping ? html`<span class="mark wait"><${Icon} of="·" /> 하던 단계만 끝내고 멈춰요</span>` : loop.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 도는 중</span>` : loop.starting ? html`<span class="mark run"><${Icon} of="▶" /> 켜는 중</span>` : html`<span class="mark wait">루프 꺼짐${none ? ', 돌릴 작업 없음' : ''}</span>`;
+  if (loop.limit) return html`<span class="mark ask"><${Icon} of="·" /> 사용 한도. ${loop.limit.known ? `${clock(loop.limit.until)}에 재개` : '해제되면 재개'}</span>`;
+  return loop.stopping ? html`<span class="mark wait"><${Icon} of="·" /> 현재 단계 완료 후 중지</span>` : loop.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : loop.starting ? html`<span class="mark run"><${Icon} of="▶" /> 켜는 중</span>` : html`<span class="mark wait">루프 꺼짐${none ? ', 대기 작업 없음' : ''}</span>`;
 }
 
 /** 기다림에서 슬롯, 합치기를 거쳐 메인으로. 작업 하나는 언제나 한 칸에만 있다. 선은 먼저 끝나야 하는 작업에서 나온다. */
@@ -39,11 +39,11 @@ function Flow({ game, state, work }) {
   const links = [...shown].filter((id) => byId.get(id)?.status !== 'done').flatMap((id) => (byId.get(id)?.depends ?? []).filter((from) => shown.has(from)).map((from) => [from, id]));
   const card = (task, tail, under) => html`<li key=${task.id} data-node=${task.id}><a class="ticket" href=${link(game, 'work', task.id)}><span class="node-head"><span class="id">${task.id}</span>${tail}</span><b>${task.title}</b>${under && html`<small>${under}</small>`}</a></li>`;
   const head = (name, count, last) => html`<h2>${name} <small>${count}</small>${!last && html`<span class="grow"></span><${Icon} of="→" />`}</h2>`;
-  return html`<div class="flow" ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
-    <section class="f-wait">${head('기다림', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`, html`<${Track} grade=${task.grade} />`))}${queue.slice(0, all ? undefined : few).map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>${queue.length > few && html`<button type="button" class="text-button quiet" onClick=${() => setAll(!all)}>${all ? '접기' : `${queue.length - few}개 더`}</button>`}`}</section>
+  return html`<div class=${`flow ${mine.length + queue.length + merge.length + slots.filter(Boolean).length === 0 && done.length > 0 ? 'quiet-flow' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
+    <section class="f-wait">${head('대기', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`, html`<${Track} grade=${task.grade} />`))}${queue.slice(0, all ? undefined : few).map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>${queue.length > few && html`<button type="button" class="text-button quiet" onClick=${() => setAll(!all)}>${all ? '접기' : `${queue.length - few}개 더`}</button>`}`}</section>
     <section class="f-slots">${head('슬롯', `${slots.filter(Boolean).length}/${slots.length}`)}<ol>${slots.map((job, index) => html`<${Slot} key=${job?.id ?? `slot-${index}`} game=${game} number=${index + 1} job=${job} off=${index === 0 && queue.length > 0 && !loop.running && !loop.starting} />`)}</ol></section>
-    <section class="f-merge">${head('합치기', merge.length)}${merge.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${merge.map((task) => card(task, task.now ? html`<span class="mark run"><${Icon} of="▶" /> 합치는 중</span>` : '', !task.now && task.reason))}</ol>`}</section>
-    <section class="f-main">${head('main', done.length, true)}${done.length === 0 ? html`<p class="quiet">아직 합친 작업이 없어요</p>` : html`<ol>${done.slice(0, RECENT).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > RECENT && html`<a class="more" href=${link(game, 'git')}>${done.length - RECENT}개 더, 깃에서 보기</a>`}`}</section></div>`;
+    <section class="f-merge">${head('병합', merge.length)}${merge.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${merge.map((task) => card(task, task.now ? html`<span class="mark run"><${Icon} of="▶" /> 병합 중</span>` : '', !task.now && task.reason))}</ol>`}</section>
+    <section class="f-main">${head('main', done.length, true)}${done.length === 0 ? html`<p class="quiet">병합된 작업 없음</p>` : html`<ol>${done.slice(0, RECENT).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > RECENT && html`<a class="more" href=${link(game, 'git')}>${done.length - RECENT}개 더 보기</a>`}`}</section></div>`;
 }
 
 const MINE = ['ask', 'plan', 'stuck'];
@@ -55,21 +55,21 @@ export function Work({ game, state }) {
   if (!work) return html`<${Wait} error=${error} />`;
   const { loop, log } = work;
   // 다른 화면에서 답할 것도 여기서 다 보인다. 메뉴의 숫자를 더한 것과 같다.
-  const away = [...plans.map((one) => ({ to: link(game, 'plan', one.id), title: one.title, what: { asking: '기획 질문', ready: '기획 승인', failed: '기획 멈춤' }[one.status] })),
-    ...state.meets.filter(({ status }) => status === 'asking' || status === 'failed').map((one) => ({ to: link(game, 'meet', one.id), title: one.title, what: one.status === 'asking' ? '회의 질문' : '회의 멈춤' })),
-    ...(state.toTry ?? []).map((one) => ({ to: link(game, 'play'), title: one.name, what: '플레이에서 해볼 것' })),
-    ...state.feedback.filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).map((one) => ({ to: link(game, 'play'), title: one.text, what: one.status === 'ready' ? '플레이 수정 승인' : '플레이 수정 멈춤' }))];
+  const away = [...plans.map((one) => ({ to: link(game, 'plan', one.id), title: one.title, what: { asking: '기획 질문', ready: '기획 승인', failed: '기획 중단' }[one.status] })),
+    ...state.meets.filter(({ status }) => status === 'asking' || status === 'failed').map((one) => ({ to: link(game, 'meet', one.id), title: one.title, what: one.status === 'asking' ? '회의 질문' : '회의 중단' })),
+    ...(state.toTry ?? []).map((one) => ({ to: link(game, 'play'), title: one.name, what: '플레이 확인' })),
+    ...state.feedback.filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).map((one) => ({ to: link(game, 'play'), title: one.text, what: one.status === 'ready' ? '수정 승인' : '수정 중단' }))];
   const turns = mine.length + away.length;
   const nothing = state.tasks.length === 0;
   return html`<div class="screen"><${Head} title="작업" note=${html`<${LoopState} loop=${loop} none=${work.queue.length + mine.length === 0} />`}>${loop.limit && html`<${Button} small run=${() => api(inGame(game, 'resume'), {})}>지금 다시</${Button}>`}
-      ${loop.running || loop.starting ? html`<${Button} small disabled=${loop.stopping} run=${() => api(inGame(game, 'stop'), {})}>루프 멈춤</${Button}>` : html`<${Button} small kind=${mine.length > 0 || work.queue.length === 0 ? '' : 'main'} disabled=${nothing || work.queue.length + mine.length === 0} title=${work.queue.length + mine.length === 0 ? '돌릴 작업이 없어요' : undefined} run=${() => api(inGame(game, 'start'), {})}>루프 시작</${Button}>`}</${Head}>
-    ${nothing && turns === 0 ? html`<div class="empty"><h2>아직 돌릴 작업이 없어요</h2><p>회의에서 정한 것을 기획으로 넘기고 승인하면, 작업이 여기서 슬롯을 거쳐 main으로 흘러가요.</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>` : html`<div class="columns work"><div class="scroll">
+      ${loop.running || loop.starting ? html`<${Button} small disabled=${loop.stopping} run=${() => api(inGame(game, 'stop'), {})}>루프 멈춤</${Button}>` : html`<${Button} small kind=${mine.length > 0 || work.queue.length === 0 ? '' : 'main'} disabled=${nothing || work.queue.length + mine.length === 0} title=${work.queue.length + mine.length === 0 ? '대기 작업 없음' : undefined} run=${() => api(inGame(game, 'start'), {})}>루프 시작</${Button}>`}</${Head}>
+    ${nothing && turns === 0 ? html`<div class="empty"><h2>작업 없음</h2><p>승인한 기획의 작업이 대기, 슬롯, 병합을 거쳐 main으로 이동</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>` : html`<div class="columns work"><div class="scroll">
       ${loop.stopped && html`<p class="notice mark stuck long"><${Icon} of="■" /> ${loop.stopped}</p>`}
       <${Flow} game=${game} state=${state} work=${work} />
       ${log.length > 0 && html`<section><h2>로그</h2><${LoopLog} lines=${log} /></section>`}</div>
-      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}<small>모든 화면에서 모음</small></h2>
-        ${turns === 0 && html`<p class="quiet">지금은 없어요. 질문, 승인, 실패가 생기면 여기 나와요.</p>`}
+      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}<small>전체 화면</small></h2>
+        ${turns === 0 && html`<p class="quiet">없음</p>`}
         ${mine.map((task, index) => html`<details class="my-turn" key=${task.id} open=${index === 0}><summary><b>${task.title}</b><span><${Mark} status=${task.status} /><span class="id">${task.id}</span></span></summary><${Needs} game=${game} task=${task} /></details>`)}
-        ${mine.length > 0 && !loop.running && !loop.starting && html`<p class="quiet">루프가 꺼져 있어요. 답한 뒤 루프를 시작하면 이어서 돌아요.</p>`}
+        ${mine.length > 0 && !loop.running && !loop.starting && html`<p class="quiet">루프 꺼짐. 답변 후 루프를 시작하면 재개</p>`}
         ${away.length > 0 && html`<ul class="turns">${away.map((one) => html`<li key=${`${one.what} ${one.title}`}><a class="turn-row" href=${one.to}><b>${one.title}</b><span class="mark ask"><${Icon} of="?" /> ${one.what}</span><${Icon} of="›" /></a></li>`)}</ul>`}</aside></div>`}</div>`;
 }

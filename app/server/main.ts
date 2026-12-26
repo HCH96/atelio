@@ -159,7 +159,7 @@ const POST: Record<string, Handler> = {
   'game/*/doc': inGame((game, body) => saveDoc(game, word(body, 'path'), word(body, 'text'), word(body, 'was'))),
   'game/*/commit/*/revert': inGame((game, body, [hash]) => {
     const found = commits(game, configOf(game).mainBranch).commits.find((one) => one.hash === hash);
-    if (!found?.can) throw new Problem(found?.cannot ?? '여기서 되돌릴 수 없는 커밋이에요');
+    if (!found?.can) throw new Problem(found?.cannot ?? '되돌릴 수 없는 커밋');
     if (found.kind === 'task') return revert(game, found.task!, word(body, 'reason'));
     undoDoc(game, hash, word(body, 'reason'));
     return {};
@@ -214,7 +214,7 @@ async function readBody(request: IncomingMessage): Promise<Body> {
   let size = 0;
   for await (const chunk of request) {
     size += (chunk as Buffer).length;
-    if (size > 40_000_000) throw new Problem('보낸 것이 너무 커요');
+    if (size > 40_000_000) throw new Problem('크기 제한 초과');
     chunks.push(chunk as Buffer);
   }
   return size === 0 ? {} : JSON.parse(Buffer.concat(chunks).toString('utf8')) as Body;

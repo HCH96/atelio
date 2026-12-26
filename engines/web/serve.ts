@@ -21,7 +21,7 @@ function listen(server: Server, port: number): Promise<void> {
 
 /** 게임 서버 앞에 서서, 화면을 멈추고 찍는 작은 스크립트만 끼워 넣는다. 게임 파일은 바꾸지 않는다. */
 export async function openGame({ game: { id }, root, config: { screen }, port, log, now }: OpenRequest): Promise<Opened> {
-  if (!screen) throw new EngineProblem('이 게임의 설정에 화면을 켜는 방법이 없어요');
+  if (!screen) throw new EngineProblem('화면 실행 설정 없음');
   const inner = await driver.start(screen, root, log).catch((error: Error) => { throw new EngineProblem(error.message); });
   const target = new URL(inner.url);
   const server = createServer((request, response) => {
@@ -43,7 +43,7 @@ export async function openGame({ game: { id }, root, config: { screen }, port, l
         response.writeHead(answer.statusCode ?? 502, { ...rest, 'cache-control': 'no-store' }).end(page ? inject(text, now ? tuningScript(id) : '') : text);
       });
     });
-    upstream.on('error', () => { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end('게임 서버가 꺼졌어요. 다시 켜 주세요.'); });
+    upstream.on('error', () => { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end('게임 서버 종료됨. 다시 켜기'); });
     request.pipe(upstream);
   });
   try {
@@ -64,7 +64,7 @@ export function protoUrl(folder: string, port: number, id: string, version?: num
       if (pathname === '/__atelio/bridge.js') return void response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }).end(readFileSync(BRIDGE_FILE));
       const [, proto, file = 'index.html'] = /^\/([\w-]+)\/((?:index|v\d+)\.html)?$/.exec(pathname) ?? [];
       const html = proto ? textOf(join(folder, proto, file)) : undefined;
-      if (html === undefined) return void response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('아직 없어요');
+      if (html === undefined) return void response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('없음');
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(inject(html));
     }), port);
     return `http://127.0.0.1:${port}/`;

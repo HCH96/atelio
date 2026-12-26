@@ -60,7 +60,7 @@ function begun(game: Game): Map<string, number[]> {
 export function commits(game: Game, branch: string): { commits: CommitView[] } {
   const { mainBranch } = configOf(game);
   const known = git(game.root, 'for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads').split('\n').map((line) => line.split(' ')).find(([name]) => name === branch);
-  if (!known) throw new Problem('지금은 없는 브랜치예요. 합쳐졌으면 메인에 있어요');
+  if (!known) throw new Problem('없는 브랜치. 병합됐으면 main에 있음');
   const views = taskViews(game);
   const raw = remember(`git ${game.root} ${branch}`, `${headStamp(game)}${known[1]}`, () => read(game, branch === mainBranch ? `refs/heads/${mainBranch}` : `refs/heads/${mainBranch}..refs/heads/${branch}`));
   const tasks = new Map(views.map((task) => [task.id, task]));
@@ -76,26 +76,26 @@ export function commits(game: Game, branch: string): { commits: CommitView[] } {
       const id = task || revert;
       const feature = id.split('-')[0] || (/^(F\d+)\b/.exec(subject)?.[1] ?? '');
       const base = { hash, short: hash.slice(0, 7), at, subject, files: files.length, ...(id ? { task: id } : {}), ...(names.has(feature) ? { feature, featureName: names.get(feature)! } : {}) };
-      if (branch !== mainBranch) return { ...base, kind: 'other', title: subject, cannot: '아직 메인에 합쳐지지 않은 커밋이에요. 그만두려면 작업에서 해요' };
-      if (revert || undo) return { ...base, kind: 'revert', title: subject.replace(/^되돌림: (?:F\d+-\d+ )?/, ''), cannot: undo ? '문서를 되돌린 커밋이에요. 다시 고치려면 기능에서 문서를 열어요' : '되돌린 커밋이에요. 다시 넣으려면 작업을 열어 다시 넣기를 눌러요' };
+      if (branch !== mainBranch) return { ...base, kind: 'other', title: subject, cannot: '병합 전 커밋. 취소는 작업에서' };
+      if (revert || undo) return { ...base, kind: 'revert', title: subject.replace(/^되돌림: (?:F\d+-\d+ )?/, ''), cannot: undo ? '문서를 되돌린 커밋. 재수정은 기능에서' : '되돌린 커밋. 복구는 작업의 다시 넣기' };
       if (task) {
         const again = seen.has(task); // 한 작업이 두 번 합쳐졌으면 마지막 것만 되돌린다.
         seen.add(task);
         const off = tasks.get(task)?.status === 'reverted';
         const from = baseOf(task, index);
-        return { ...base, kind: 'task', ...(from ? { from } : {}), title: tasks.get(task)?.title ?? subject.replace(/^F\d+-\d+ /, ''), ...(off ? { undone: true } : again ? { cannot: '같은 작업의 더 새로운 커밋이 있어요' } : { can: true }) };
+        return { ...base, kind: 'task', ...(from ? { from } : {}), title: tasks.get(task)?.title ?? subject.replace(/^F\d+-\d+ /, ''), ...(off ? { undone: true } : again ? { cannot: '같은 작업의 최신 커밋이 있음' } : { can: true }) };
       }
       const title = subject.replace(/^F\d+(?:-\d+)? (기획|고치기로 함|기록): (.+)$/, (_, kind: string, rest: string) => `${rest} ${kind === '고치기로 함' ? '수정 승인' : kind}`);
-      if (!doc) return { ...base, kind: 'other', title, cannot: '작업과 문서 커밋만 여기서 되돌릴 수 있어요' };
+      if (!doc) return { ...base, kind: 'other', title, cannot: '작업과 문서 커밋만 되돌리기 가능' };
       if (undone.has(hash)) return { ...base, kind: 'doc', title, undone: true };
-      return { ...base, kind: 'doc', title, ...(makes ? { cannot: '작업을 만든 문서예요. 작업마다 그만두거나 되돌려요' } : parents === 0 ? { cannot: '첫 커밋이에요' } : { can: true }) };
+      return { ...base, kind: 'doc', title, ...(makes ? { cannot: '작업을 추가한 커밋. 취소와 되돌리기는 작업별로' } : parents === 0 ? { cannot: '첫 커밋' } : { can: true }) };
     }),
   };
 }
 
 const LINES = 400;
 export function commit(game: Game, hash: string) {
-  if (!/^[\da-f]{7,40}$/.test(hash)) throw new Problem('커밋을 찾을 수 없어요');
+  if (!/^[\da-f]{7,40}$/.test(hash)) throw new Problem('커밋 없음');
   const [body, patch = ''] = git(game.root, 'show', '--first-parent', '-m', '--no-color', '--no-ext-diff', '-M', '--format=%b%x01', '--patch', hash, '--').split('\x01');
   const files = patch.split(/^diff --git /m).slice(1).map((part) => {
     const lines = part.split('\n');
@@ -112,11 +112,11 @@ export function commit(game: Game, hash: string) {
 export function undoDoc(game: Game, hash: string, reason: string): void {
   const { mainBranch } = configOf(game);
   const found = commits(game, mainBranch).commits.find((one) => one.hash === hash);
-  if (!found?.can || found.kind !== 'doc') throw new Problem(found?.cannot ?? '여기서 되돌릴 수 없는 커밋이에요');
+  if (!found?.can || found.kind !== 'doc') throw new Problem(found?.cannot ?? '되돌릴 수 없는 커밋');
   const main = `refs/heads/${mainBranch}`;
   const head = git(game.root, 'rev-parse', main).trim();
   const merged = spawnSync('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', `--merge-base=${hash}`, head, `${hash}^`], { cwd: game.root, encoding: 'utf8', windowsHide: true });
-  if (merged.status !== 0) throw new Problem('뒤에 같은 문서를 또 고쳐서 그냥 되돌릴 수 없어요. 기능에서 문서를 직접 고쳐 주세요');
+  if (merged.status !== 0) throw new Problem('이후 같은 문서가 변경되어 충돌. 기능에서 문서를 직접 수정');
   const made = git(game.root, 'commit-tree', merged.stdout.split('\n')[0].trim(), '-p', head, '-m', `되돌림: ${found.subject}${reason.trim() ? `\n\n${reason.trim()}` : ''}\n\n${UNDO}: ${hash}`).trim();
   const onMain = spawnSync('git', ['symbolic-ref', '-q', 'HEAD'], { cwd: game.root, encoding: 'utf8', windowsHide: true }).stdout.trim() === main;
   if (onMain) git(game.root, 'merge', '--ff-only', '-q', made); else git(game.root, 'update-ref', main, made, head);

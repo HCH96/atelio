@@ -97,8 +97,8 @@ function status(root: string, config: Config): string {
   const rest = left.filter((task) => !blocked.includes(task));
   const limit = runningLoop(root) ? readLimit(root) : undefined;
   return [
-    `루프: ${limit ? `사용 한도가 풀리기를 기다림. ${new Date(limit.until).toLocaleString('ko-KR')}에 알아서 이어서 함` : runningLoop(root) ? '돌고 있음' : '꺼져 있음'}`,
-    `합침 ${tasks.length - left.length}개, 답 필요 ${blocked.length}개, 남음 ${rest.length}개`,
+    `루프: ${limit ? `사용 한도가 풀리기를 기다림. ${new Date(limit.until).toLocaleString('ko-KR')}에 자동 재개` : runningLoop(root) ? '돌고 있음' : '꺼져 있음'}`,
+    `합침 ${tasks.length - left.length}개, 답변 대기 ${blocked.length}개, 남음 ${rest.length}개`,
     ...rest.map(({ id, title, category }) => `- ${label(id, category)} ${title}`),
     ...(blocked.length > 0 ? [questionsText(root, blocked)] : []),
     ...aiAnswersText(root, tasks),
@@ -147,7 +147,7 @@ async function start(root: string, config: Config): Promise<number> {
     waitForLimit: async (reason, until) => {
       const when = until ? new Date(until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : undefined;
       log(`${reason}\n${when ? `${when}에 풀린다. 그때` : '풀리는 시각을 몰라 15분마다'} 알아서 이어서 함. 멈추려면 stop`);
-      await notify({ kind: 'stopped', title: '사용 한도에 걸려 쉬는 중', body: when ? `${when}에 알아서 이어서 함` : '15분마다 다시 해 봄' });
+      await notify({ kind: 'stopped', title: '사용 한도 대기', body: when ? `${when}에 자동 재개` : '15분마다 재시도' });
       return waitForLimit(root, reason, until);
     },
   });
@@ -155,7 +155,7 @@ async function start(root: string, config: Config): Promise<number> {
   const name = (id: string): string => label(id, tasks.find((task) => task.id === id)?.category);
   console.log(`\n합침: ${summary.merged.map(name).join(', ') || '없음'}`);
   for (const { id, reason } of summary.waiting) console.log(`대기: ${name(id)} ${reason}`);
-  if (summary.blocked.length > 0) console.log(`답 필요: ${summary.blocked.map(name).join(', ')}\n${questionsText(root, tasks.filter(({ id }) => summary.blocked.includes(id)))}\n\n답하기: node <키트 폴더>/loop/run.ts answer <작업> "답"`);
+  if (summary.blocked.length > 0) console.log(`답변 대기: ${summary.blocked.map(name).join(', ')}\n${questionsText(root, tasks.filter(({ id }) => summary.blocked.includes(id)))}\n\n답하기: node <키트 폴더>/loop/run.ts answer <작업> "답"`);
   for (const line of aiAnswersText(root, tasks)) console.log(line);
   if (summary.stopped) console.error(`\n멈춤: ${summary.stopped}`);
   return !summary.stopped && summary.blocked.length === 0 && summary.waiting.length === 0 ? 0 : 1;

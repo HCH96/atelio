@@ -49,7 +49,7 @@ test('빈 폴더에 깔고, 양식대로 쓴 명세와 작업으로 루프를 �
   commit(root, 'F01 작업 문서');
   assert.equal(kit('record', 'F01', 'end').status, 0);
   assert.match(kit('check').text, /커밋된 작업 문서: 1개/);
-  assert.match(kit('status').text, /루프: 꺼져 있음\n합침 0개, 답 필요 0개, 남음 1개\n- \[성장\] F01-01 동전 줍기/);
+  assert.match(kit('status').text, /루프: 꺼져 있음\n합침 0개, 답변 대기 0개, 남음 1개\n- \[성장\] F01-01 동전 줍기/);
 
   let asked = false;
   const question = async () => (await loop(root, (request) => {
@@ -58,7 +58,7 @@ test('빈 폴더에 깔고, 양식대로 쓴 명세와 작업으로 루프를 �
     return { result: 'ok', session: 'ask', data: { questions: [{ content: '최대 개수를 넘으면?', recommendation: '그대로 둔다' }], decisions: [], places: [], screens: [] } };
   })).summary;
   assert.deepEqual((await question()).blocked, ['F01-01']);
-  assert.match(kit('status').text, /답 필요 1개[\s\S]*질문: 최대 개수를 넘으면\?\n {2}추천: 그대로 둔다/);
+  assert.match(kit('status').text, /답변 대기 1개[\s\S]*질문: 최대 개수를 넘으면\?\n {2}추천: 그대로 둔다/);
   assert.equal(kit('answer', 'F01-01', '999개에서 그대로 둔다').status, 0);
   assert.deepEqual((await question()).merged, ['F01-01']);
   assert.ok(subjects(root).length > 0);

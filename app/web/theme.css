@@ -52,10 +52,11 @@
 
   --font: Pretendard, 'Malgun Gothic', sans-serif;
   --mono: Consolas, 'Malgun Gothic', monospace;
-  --t1: 12px;
-  --t2: 14px;
-  --t3: 16px;
-  --t4: 22px;
+  --t1: 13px;
+  --t2: 15px;
+  --t3: 17px;
+  --t4: 21px;
+  --t5: 28px;
 
   --g1: 4px;
   --g2: 8px;
@@ -79,4 +80,9 @@
 
   --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239ca4ac' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
   --pencil-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M2 30l3-9L23 3l6 6L11 27z' fill='%23ff4133' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") 2 30, crosshair;
+}
+
+/* 넓은 창에서는 글씨와 칸을 함께 키운다. */
+@media (min-width: 1181px) {
+  :root { --t1: 14px; --t2: 16px; --t3: 18px; --t4: 24px; --t5: 40px; --menu: 224px; --bar: 56px; --list: 288px; --side: 420px; }
 }

@@ -35,7 +35,7 @@ function useRoute() {
   return route;
 }
 
-/** 화면마다 내가 할 것. 한도가 풀리면 알아서 다시 하는 것은 세지 않는다. 하나는 한 화면에서만 센다. */
+/** 화면마다 내 차례. 한도가 풀리면 알아서 다시 하는 것은 세지 않는다. 하나는 한 화면에서만 센다. */
 const mineIn = (state) => ({
   meet: state.meets.filter(({ status, retryAt }) => ['asking', 'failed'].includes(status) && !retryAt).length,
   plan: state.plans.filter(({ status, retryAt }) => ['asking', 'ready', 'failed'].includes(status) && !retryAt).length,
@@ -54,10 +54,10 @@ function useNews(game, state) {
     seen.current = { game, now };
     if (!old || state.notify !== 'windows') return;
     const turned = (key, ...kinds) => old.get(key) === 'thinking' && kinds.includes(now.get(key));
-    for (const item of state.feedback) if (turned(`feedback ${item.id}`, 'ready')) window.atelio?.notify({ title: '원인을 찾았어요', body: item.proposal.understood, to: link(game, 'play') });
-    for (const item of state.meets) if (turned(`proto ${item.id}`, 'ready', 'failed')) window.atelio?.notify({ title: item.proto === 'ready' ? '프로토타입을 해 볼 수 있어요' : '프로토타입을 만들다가 멈췄어요', body: item.title, to: link(game, 'meet', item.id) });
-    for (const item of state.plans) if (turned(`plan ${item.id}`, 'asking', 'ready', 'failed')) window.atelio?.notify({ title: { asking: '기획에서 물어볼 것이 있어요', ready: '기획을 승인해 주세요', failed: '기획이 멈췄어요' }[item.status], body: item.title, to: link(game, 'plan', item.id) });
-    for (const item of state.meets) if (turned(`meet ${item.id}`, 'asking', 'ready')) window.atelio?.notify({ title: item.status === 'asking' ? '회의에서 물어볼 것이 있어요' : '회의에 답이 왔어요', body: item.title, to: link(game, 'meet', item.id) });
+    for (const item of state.feedback) if (turned(`feedback ${item.id}`, 'ready')) window.atelio?.notify({ title: '원인 확인, 승인 대기', body: item.proposal.understood, to: link(game, 'play') });
+    for (const item of state.meets) if (turned(`proto ${item.id}`, 'ready', 'failed')) window.atelio?.notify({ title: item.proto === 'ready' ? '프로토타입 준비됨' : '프로토타입 생성 실패', body: item.title, to: link(game, 'meet', item.id) });
+    for (const item of state.plans) if (turned(`plan ${item.id}`, 'asking', 'ready', 'failed')) window.atelio?.notify({ title: { asking: '기획 질문', ready: '기획 승인 대기', failed: '기획 중단됨' }[item.status], body: item.title, to: link(game, 'plan', item.id) });
+    for (const item of state.meets) if (turned(`meet ${item.id}`, 'asking', 'ready')) window.atelio?.notify({ title: item.status === 'asking' ? '회의 질문' : '회의 답변 도착', body: item.title, to: link(game, 'meet', item.id) });
   }, [state]);
 }
 
@@ -134,8 +134,8 @@ function Menu({ home, game, page, state, linked }) {
   const busy = state ? busyIn(state) : {};
   return html`<nav class="menu" aria-label="메뉴"><a class="logo" href="#/" title="프로젝트 목록">Atelio</a>
     <select aria-label="프로젝트" value=${game ?? ''} onChange=${(event) => { if (event.target.value) go(event.target.value, PAGES[page] ? page : 'meet'); else location.hash = '#/'; }}>${!game && html`<option value="">프로젝트 고르기</option>`}${home.games.map((one) => html`<option value=${one.id}>${one.name}${one.id !== game && home.games.some((other) => other.id !== one.id && other.name === one.name) ? ` (${one.id})` : ''}</option>`)}${game && html`<option value="">모든 프로젝트…</option>`}</select>
-    ${game && html`<ul>${Object.entries(PAGES).map(([name, title]) => html`<li key=${name}><a class=${name === page ? 'on' : ''} aria-current=${name === page ? 'page' : undefined} href=${link(game, name)} title=${`Ctrl+${Object.keys(PAGES).indexOf(name) + 1}`}><${Icon} of=${name} /><span>${title}</span>${busy[name] && html`<span class="mark run"><${Icon} of="▶" /><span class="sr">도는 중</span></span>`}${mine[name] > 0 && html`<b class="badge" title=${`내가 할 것 ${mine[name]}개`}>${mine[name]}</b>`}</a></li>`)}</ul>`}
-    <div class="menu-foot">${!linked && html`<p class="mark stuck" role="alert"><${Icon} of="■" /> 서버와 다시 잇는 중</p>`}<${Usage} usage=${home.usage} />${game && html`<a class=${page === 'settings' ? 'on' : ''} href=${link(game, 'settings')}><${Icon} of="gear" />설정</a>`}</div></nav>`;
+    ${game && html`<ul>${Object.entries(PAGES).map(([name, title]) => html`<li key=${name}><a class=${name === page ? 'on' : ''} aria-current=${name === page ? 'page' : undefined} href=${link(game, name)} title=${`Ctrl+${Object.keys(PAGES).indexOf(name) + 1}`}><${Icon} of=${name} /><span>${title}</span>${busy[name] && html`<span class="mark run"><${Icon} of="▶" /><span class="sr">실행 중</span></span>`}${mine[name] > 0 && html`<b class="badge" title=${`내 차례 ${mine[name]}개`}>${mine[name]}</b>`}</a></li>`)}</ul>`}
+    <div class="menu-foot">${!linked && html`<p class="mark stuck" role="alert"><${Icon} of="■" /> 서버에 다시 연결 중</p>`}<${Usage} usage=${home.usage} />${game && html`<a class=${page === 'settings' ? 'on' : ''} href=${link(game, 'settings')}><${Icon} of="gear" />설정</a>`}</div></nav>`;
 }
 
 function App() {
@@ -148,7 +148,7 @@ function App() {
   // 막 만든 게임은 목록이 새로 올 때까지 잠깐 없다. 그동안 첫 화면을 번쩍 보이지 않는다.
   const [fresh, setFresh] = useState(true);
   useEffect(() => { setFresh(true); const wait = setTimeout(() => setFresh(false), 2500); return () => clearTimeout(wait); }, [game]);
-  if (!home) return html`<div class="strip"></div><${Wait} text=${linked ? '여는 중' : 'Atelio 서버와 연결이 끊겼어요. 다시 켜는 중이에요'} />`;
+  if (!home) return html`<div class="strip"></div><${Wait} text=${linked ? '여는 중' : '서버 연결 끊김. 다시 켜는 중'} />`;
   const real = home.games.find((one) => one.id === game);
   const page = OLD[asked] ?? (PAGES[asked] || asked === 'settings' ? asked : 'meet');
   const Page = { new: NewProject, open: OpenProject }[asked];

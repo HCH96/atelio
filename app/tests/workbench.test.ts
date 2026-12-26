@@ -98,7 +98,7 @@ test('기획: 초안을 보여 주고, 문서와 트랙을 고친 대로 한 번
   assert.deepEqual(before.docs.map(({ kind, old }) => [kind, old]), [['spec', ''], ['design', ''], ['task', '']]);
   const spec = before.docs[0];
   editPlan(one, 't1', spec.path, spec.text.replace('0이', '절반만'), spec.text);
-  assert.throws(() => editPlan(one, 't1', spec.path, '딴 글', spec.text), /그사이 문서가 바뀌었어요/);
+  assert.throws(() => editPlan(one, 't1', spec.path, '딴 글', spec.text), /문서가 다른 곳에서 변경됨/);
   assert.throws(() => editPlan(one, 't1', before.docs[2].path, '틀린 문서', before.docs[2].text), /맨 위 정보/);
   trackPlan(one, 't1', 'F02-01', '가벼움');
   assert.equal(planDetail(one, 't1').tasks[0].grade, 'light');
@@ -117,7 +117,7 @@ test('질문, 계획 승인, 실패를 모두 선택지로 만들고 고른 답�
   blocked(one, { questions: [question, { content: '이름?', recommendation: 'blade로 한다' }] });
   const asks = asksOf(one, 'F01-01');
   assert.deepEqual(asks.map((ask) => [ask.question, ask.options.length, ask.recommended]), [['얼마나 아플까요?', 2, 1], ['이름?', 1, 0]]);
-  assert.throws(() => chooseTask(one, 'F01-01', [{ option: 'o0' }]), /질문이 바뀌었어요/);
+  assert.throws(() => chooseTask(one, 'F01-01', [{ option: 'o0' }]), /질문이 바뀜/);
   assert.equal(chooseTask(one, 'F01-01', [{ question: asks[0].question, option: 'o0' }, { question: asks[1].question, option: 'o0' }]), 'answered');
   assert.deepEqual(new Store(one.root).load('F01-01').questions.map(({ answer }) => answer), ['2. 두 대에 죽어요', '추천대로 한다: blade로 한다']);
 
@@ -154,9 +154,9 @@ test('기능: 상태를 나누고, 문서를 고치면 커밋되고, 그사이 �
   const path = 'docs/specs/전투/F01_베기.md';
   saveDoc(one, path, SPEC.replace('1을', '2를'), SPEC);
   assert.match(one.git('log', '-1', '--format=%s'), /^F01 문서 고침: 베기$/);
-  assert.throws(() => saveDoc(one, path, 'x', SPEC), /그사이 문서가 바뀌었어요/);
-  assert.throws(() => saveDoc(one, 'js/a.js', 'x', 'export const A = 1;\n'), /고칠 수 있는 문서가 아니에요/);
-  assert.throws(() => saveDoc(one, 'docs/specs/../../js/a.md', 'x', ''), /고칠 수 있는 문서가 아니에요/);
+  assert.throws(() => saveDoc(one, path, 'x', SPEC), /문서가 다른 곳에서 변경됨/);
+  assert.throws(() => saveDoc(one, 'js/a.js', 'x', 'export const A = 1;\n'), /수정할 수 없는 문서/);
+  assert.throws(() => saveDoc(one, 'docs/specs/../../js/a.md', 'x', ''), /수정할 수 없는 문서/);
   assert.throws(() => saveDoc(one, 'docs/tasks/전투/F01-01_하기.md', '틀림', TASK('F01-01')), /맨 위 정보/);
   assert.equal(one.git('status', '--porcelain'), '');
 });
@@ -171,7 +171,7 @@ test('깃: 커밋이 어떤 작업인지 보이고, 작업과 문서를 되돌�
   const [doc, task, first] = commits(one, 'main').commits;
   assert.deepEqual([doc.kind, doc.can, task.kind, task.task, task.title, task.can, first.kind, first.can], ['doc', true, 'task', 'F01-01', 'F01-01 하기', true, 'other', undefined]);
   assert.deepEqual(commit(one, task.hash).files, [{ path: 'js/a.js', added: 1, cut: 1, lines: ['@@ -1 +1 @@', '-export const A = 1;', '+export const A = 2;'], more: 0 }]);
-  assert.throws(() => commit(one, '--output=x'), /찾을 수 없어요/);
+  assert.throws(() => commit(one, '--output=x'), /커밋 없음/);
   assert.throws(() => commits(one, '--all'), /없는 브랜치/);
   undoDoc(one, doc.hash, '아직 이르다');
   assert.equal(readFileSync(join(one.root, 'docs/specs/전투/F01_베기.md'), 'utf8'), SPEC);
@@ -199,7 +199,7 @@ const events = [
 
 test('프로파일링: 병목 한 줄, 단계별 시간과 토큰, 다시 한 이유. 나를 기다린 시간은 따로 센다', () => {
   const view = profileOf(events, new Map([['F01', '베기']]), new Map(), new Set(['F01-01', 'F09-01']), Date.parse(at(500)));
-  assert.equal(view.headline?.text, '구현이 일한 시간의 82%를 써요');
+  assert.equal(view.headline?.text, '구현 82%');
   assert.deepEqual(view.total, { time: 110_000, tokens: 1000, merged: 1 });
   assert.deepEqual(view.steps?.map(({ id, time, tokens }) => [id, time, tokens]), [['implement', 90_000, 1000], ['checks', 20_000, 0]]);
   assert.deepEqual(view.features?.map(({ name, time, count }) => [name, time, count]), [['베기', 110_000, 1]]);
@@ -209,13 +209,13 @@ test('프로파일링: 병목 한 줄, 단계별 시간과 토큰, 다시 한 �
 });
 
 test('로그: 기록을 시간 순서의 한 줄들로 바꾼다', () => {
-  assert.deepEqual(logOf(events).map(({ text, kind }) => `${kind}|${text}`), ['|루프 켜짐 (슬롯 1)', '|F01-01 구현 시작', '|F01-01 자동 검사 시작', 'bad|F01-01 자동 검사 떨어짐: 기대 2, 실제 1', '|F01-01 구현 시작', 'mine|F01-01 내 차례: 얼마로 할까요?', '|F01-01 자동 검사 시작', '|F01-01 자동 검사 통과', 'good|F01-01 main에 합침', '|루프 꺼짐: 할 수 있는 작업을 모두 처리함']);
+  assert.deepEqual(logOf(events).map(({ text, kind }) => `${kind}|${text}`), ['|루프 켜짐 (슬롯 1)', '|F01-01 구현 시작', '|F01-01 자동 검사 시작', 'bad|F01-01 자동 검사 실패: 기대 2, 실제 1', '|F01-01 구현 시작', 'mine|F01-01 내 차례: 얼마로 할까요?', '|F01-01 자동 검사 시작', '|F01-01 자동 검사 통과', 'good|F01-01 main에 병합', '|루프 꺼짐: 할 수 있는 작업을 모두 처리함']);
 });
 
 test('알림: 생각하다가 내 차례가 된 것만 알리고, 알아서 다시 할 것은 알리지 않는다', () => {
   const now = new Map([['meet m1', { status: 'asking', title: '가', waits: false }], ['plan t1', { status: 'failed', title: '나', waits: true }], ['plan t2', { status: 'ready', title: '다', waits: false }], ['meet m2', { status: 'ready', title: '라', waits: false }]]);
   assert.deepEqual(turned(undefined, now), []);
-  assert.deepEqual(turned(new Map([['meet m1', 'thinking'], ['plan t1', 'thinking'], ['plan t2', 'ready'], ['meet m2', 'thinking']]), now), [{ kind: 'needs-human', title: '회의에서 물어볼 것이 있음', body: '가' }]);
+  assert.deepEqual(turned(new Map([['meet m1', 'thinking'], ['plan t1', 'thinking'], ['plan t2', 'ready'], ['meet m2', 'thinking']]), now), [{ kind: 'needs-human', title: '회의 질문', body: '가' }]);
 });
 
 test('설정에서 디스코드를 고르면 키트의 알림 설정으로 적는다', (t) => {
@@ -236,7 +236,7 @@ test('프로토타입: 없는 회의에서는 못 만들고, 다른 회의의 �
   const one = game(t);
   assert.throws(() => protoMeet(one, 'm1'), /찾을 수 없음/);
   one.put('.workflow/meets/m1.json', JSON.stringify({ id: 'm1', title: '칼 이야기', startedAt: 1, status: 'ready', said: [], decided: [], removed: [], protos: ['p1'] }));
-  assert.throws(() => handProto(one, 'm1', 'p2'), /이 회의의 프로토타입이 아니에요/);
+  assert.throws(() => handProto(one, 'm1', 'p2'), /다른 회의의 프로토타입/);
 });
 
 test('깃 그래프: 합친 작업의 브랜치는 처음 돌기 시작한 때의 메인 커밋에서 갈라진다', (t) => {

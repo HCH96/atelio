@@ -67,6 +67,6 @@ export function draw(world, best, seconds) {
     pen.fillText(`최고 ${best}개 · 스페이스를 누르면 다시`, RULES.width / 2, RULES.height / 2 + 32);
   } else if (world.time < 4) {
     pen.font = '20px "Malgun Gothic", sans-serif';
-    pen.fillText('WASD나 방향키로 움직여 빛을 주우세요', RULES.width / 2, RULES.height - 28);
+    pen.fillText('WASD, 방향키: 이동 · 빛 줍기', RULES.width / 2, RULES.height - 28);
   }
 }

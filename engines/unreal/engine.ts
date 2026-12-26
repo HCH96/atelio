@@ -53,8 +53,8 @@ export const engine: Engine = {
     },
   },
   versions: unreals,
-  missing: '이 컴퓨터에 언리얼이 없어요. 에픽 게임즈 런처에서 언리얼 엔진을 깔면 여기에 나타나요.',
-  note: '만들고 처음 켤 때는 빌드하느라 1~2분 걸려요. 게임은 따로 뜨는 창이지만 플레이 화면 안에 붙어요. 언리얼은 한글 폴더에서 빌드하지 못해서, 이름이 한글이면 폴더 이름만 영어로 지어요.',
+  missing: '언리얼 설치 안 됨. 에픽 게임즈 런처에서 설치하면 목록에 표시',
+  note: '첫 실행은 빌드로 1~2분 걸림. 게임 창은 플레이 화면 안에 표시. 한글 경로 빌드가 안 되어 폴더 이름만 영문으로 생성',
   fill: (root, title, version) => {
     for (const file of ['MyGame.uproject', 'Config/DefaultGame.ini', 'AGENTS.md']) writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', title.replace(/["\\]/g, '')).replaceAll('{{버전}}', version ?? ''));
   },
@@ -71,7 +71,7 @@ export const engine: Engine = {
     const restore = keepConfig(root);
     const { url, stop } = await launch({
       exe: editor(project), args: gameArgs(project, plugin, file, ['-ResX=1280', '-ResY=720', '-WinX=-20000', '-WinY=0']), cwd: root, log, port, minutes: 30, why: () => why(file),
-      waiting: (seconds) => { if (seconds > 25) say(`언리얼이 셰이더를 준비하는 중 (${seconds}초). 처음 한 번만 오래 걸려요`); },
+      waiting: (seconds) => { if (seconds > 25) say(`언리얼이 셰이더를 준비하는 중 (${seconds}초). 첫 실행만 오래 걸림`); },
     }).catch((error: Error) => { throw new EngineProblem(error.message); }).finally(restore);
     /** 이 게임에서 바꿔 본 숫자. 맞추기를 끝내면 원래 값으로 돌려놓을 때도 쓴다. */
     let knobs: { code: string; now: number }[] = [];

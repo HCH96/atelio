@@ -7,7 +7,7 @@ import { plans } from './plan.ts';
 import { feedbacks } from './fix.ts';
 
 const seen = new Map<string, Map<string, string>>();
-const WORDS: Record<string, string> = { 'meet asking': '회의에서 물어볼 것이 있음', 'meet failed': '회의가 멈춤', 'plan asking': '기획에서 물어볼 것이 있음', 'plan ready': '기획 승인 필요', 'plan failed': '기획이 멈춤', 'fix ready': '고칠 내용 승인 필요', 'fix failed': '원인을 찾다가 멈춤' };
+const WORDS: Record<string, string> = { 'meet asking': '회의 질문', 'meet failed': '회의 중단됨', 'plan asking': '기획 질문', 'plan ready': '기획 승인 대기', 'plan failed': '기획 중단됨', 'fix ready': '수정 내용 승인 대기', 'fix failed': '원인을 찾다가 멈춤' };
 
 /** 생각하다가 내 차례로 바뀐 것 */
 export function turned(old: Map<string, string> | undefined, now: Map<string, { status: string; title: string; waits: boolean }>): Notice[] {

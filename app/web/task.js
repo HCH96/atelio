@@ -3,7 +3,7 @@ import { useState } from './vendor/preact.js';
 import { ago, api, Ask, Branch, Button, causeText, clock, DiffLines, flow, html, Icon, inGame, Left, link, Mark, Say, Sheet, Shots, span, Stages, Tabs, Told, Track, useData, Value } from './core.js';
 import { SideTalk } from './meet.js';
 
-const PLAN = { direction: '구현 순서', risks: '위험한 변경과 대비', source: '데이터 원본과 바꾸는 쪽', failure: '중간에 꺼지거나 실패하면', alternatives: '다른 방법과 고른 이유', weakest: '가장 먼저 깨질 곳' };
+const PLAN = { direction: '구현 순서', risks: '위험한 변경과 대비', source: '데이터 원본과 변경 주체', failure: '중단, 실패 시', alternatives: '대안과 선택 이유', weakest: '가장 약한 곳' };
 const PlanText = ({ plan }) => html`<dl class="facts">${Object.entries(PLAN).map(([key, name]) => {
   const value = plan[key];
   if (!value || value.length === 0) return null;
@@ -13,8 +13,8 @@ const PlanText = ({ plan }) => html`<dl class="facts">${Object.entries(PLAN).map
 /** 질문, 계획 승인, 실패. 셋 다 같은 선택지로 답한다. */
 export function Needs({ game, task }) {
   const { data } = useData(inGame(game, `task/${task.id}`));
-  if (!data?.asks) return html`<p class="quiet">${data?.missing ? '지금은 없는 작업이에요' : '읽는 중'}</p>`;
-  const asks = data.asks.map((ask) => ({ ...ask, more: ask.raw && html`<details><summary>에이전트가 적은 그대로</summary><p class="long quiet">${ask.raw}</p></details>` }));
+  if (!data?.asks) return html`<p class="quiet">${data?.missing ? '없는 작업' : '읽는 중'}</p>`;
+  const asks = data.asks.map((ask) => ({ ...ask, more: ask.raw && html`<details><summary>에이전트 원문</summary><p class="long quiet">${ask.raw}</p></details>` }));
   return html`${data.planToApprove && html`<${PlanText} plan=${data.planToApprove} />`}
     <${Ask} key=${asks.map(({ question }) => question).join()} keep=${task.id} questions=${asks} send=${(answers) => api(inGame(game, `task/${task.id}/choose`), { answers: answers.map(({ question, direct, answer, option }) => ({ question, text: direct ? answer : '', option: option?.id })) })} />`;
 }
@@ -24,7 +24,7 @@ function Log({ game, id }) {
   const [file, setFile] = useState('');
   const { data } = useData(inGame(game, `task/${id}/log/${encodeURIComponent(file || 'last')}`));
   if (!data) return html`<p class="quiet">읽는 중</p>`;
-  if (data.files.length === 0) return html`<p class="quiet">아직 기록이 없어요.</p>`;
+  if (data.files.length === 0) return html`<p class="quiet">기록 없음</p>`;
   return html`<select aria-label="기록 고르기" value=${data.file} onChange=${(event) => setFile(event.target.value)}>${data.files.map((one) => html`<option value=${one.file}>${one.name}, ${clock(one.at)}</option>`)}</select>
     <ol class="log">${data.lines.map(({ kind, text }) => html`<li class=${kind}>${text}</li>`)}</ol>`;
 }
@@ -36,32 +36,32 @@ export function TaskSheet({ game, state, id, close, tryOut, showScene, can }) {
   const [asking, setAsking] = useState(false);
   const [overlap, setOverlap] = useState();
   const [handed, setHanded] = useState('');
-  if (!task || task.missing) return html`<${Sheet} title=${id} close=${close}><p class="quiet">${task ? '이 작업은 지금 없어요.' : error ?? '읽는 중'}</p></${Sheet}>`;
+  if (!task || task.missing) return html`<${Sheet} title=${id} close=${close}><p class="quiet">${task ? '없는 작업' : error ?? '읽는 중'}</p></${Sheet}>`;
   const path = inGame(game, `task/${id}`);
   const { said } = task;
   const needs = ['ask', 'plan', 'stuck'].includes(task.status);
-  const cancel = html`<${Button} small kind="plain" run=${async () => { await api(`${path}/cancel`, {}); close(); }}>이 작업 그만두기</${Button}>`;
+  const cancel = html`<${Button} small kind="plain" run=${async () => { await api(`${path}/cancel`, {}); close(); }}>작업 취소</${Button}>`;
   const now = html`
-    ${said && html`<blockquote class="told">${said.image && html`<img src=${flow(game, said.image)} alt="찍은 화면" />`}<div>${[said.text, ...said.said].map((line) => html`<p class="long">${line}</p>`)}</div></blockquote>`}
+    ${said && html`<blockquote class="told">${said.image && html`<img src=${flow(game, said.image)} alt="화면 비교" />`}<div>${[said.text, ...said.said].map((line) => html`<p class="long">${line}</p>`)}</div></blockquote>`}
     ${needs && html`<section class="my-turn"><${Needs} game=${game} task=${task} /></section>`}
-    ${!['done', 'reverted'].includes(task.status) && html`<section><${Stages} stages=${task.stages} />${needs ? html`<p class="quiet">답을 기다리는 중</p>` : task.activity && html`<p class="quiet">${task.activity}</p>`}</section>`}
-    ${task.status === 'done' && html`<section class="row-buttons">${tryOut && html`<${Button} kind="main" run=${() => tryOut(task)}>처음부터 해 보기</${Button}>`}${tryOut && task.scene && html`<${Button} run=${() => showScene(task)}>달라진 장면 바로 보기</${Button}>`}
-      ${asking ? html`<${Say} kind="" rows=${2} focus empty placeholder="되돌리는 까닭 (안 적어도 돼요)" label="되돌리기" cancel=${() => setAsking(false)} send=${async (reason) => { const { overlaps } = await api(`${path}/revert`, { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />` : overlap === undefined && !handed && html`<span class="grow"></span><${Button} run=${() => setAsking(true)}><${Icon} of="↩" />되돌리기</${Button}>`}</section>`}
-    ${overlap !== undefined && html`<section class="notice"><p>뒤에 합쳐진 작업이 같은 곳을 또 바꿔서 그냥 되돌릴 수 없어요. 이 작업만 빼는 수정 작업을 만들 수 있어요.</p><div class="row-buttons"><${Button} kind="main" run=${async () => { await api(`${path}/handle`, { way: 'out', reason: overlap }); setOverlap(undefined); setHanded('이 작업만 빼는 중이에요'); }}>AI가 이것만 빼기</${Button}><${Button} run=${() => setOverlap(undefined)}>그대로 두기</${Button}></div></section>`}
-    ${task.status === 'reverted' && !handed && html`<section class="row-buttons"><${Button} run=${async () => { const { working } = await api(`${path}/handle`, { way: 'in', reason: '' }); if (working) setHanded('다시 넣는 중이에요'); }}>다시 넣기</${Button}></section>`}
+    ${!['done', 'reverted'].includes(task.status) && html`<section><${Stages} stages=${task.stages} />${needs ? html`<p class="quiet">답변 대기 중</p>` : task.activity && html`<p class="quiet">${task.activity}</p>`}</section>`}
+    ${task.status === 'done' && html`<section class="row-buttons">${tryOut && html`<${Button} kind="main" run=${() => tryOut(task)}>처음부터 플레이</${Button}>`}${tryOut && task.scene && html`<${Button} run=${() => showScene(task)}>달라진 장면 바로 보기</${Button}>`}
+      ${asking ? html`<${Say} kind="" rows=${2} focus empty placeholder="되돌리는 이유 (선택)" label="되돌리기" cancel=${() => setAsking(false)} send=${async (reason) => { const { overlaps } = await api(`${path}/revert`, { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />` : overlap === undefined && !handed && html`<span class="grow"></span><${Button} run=${() => setAsking(true)}><${Icon} of="↩" />되돌리기</${Button}>`}</section>`}
+    ${overlap !== undefined && html`<section class="notice"><p>이후 병합된 작업과 충돌. 바로 되돌릴 수 없음. 이 작업만 빼는 수정 작업으로 처리 가능</p><div class="row-buttons"><${Button} kind="main" run=${async () => { await api(`${path}/handle`, { way: 'out', reason: overlap }); setOverlap(undefined); setHanded('이 작업만 빼는 중'); }}>AI로 이 작업만 빼기</${Button}><${Button} run=${() => setOverlap(undefined)}>취소</${Button}></div></section>`}
+    ${task.status === 'reverted' && !handed && html`<section class="row-buttons"><${Button} run=${async () => { const { working } = await api(`${path}/handle`, { way: 'in', reason: '' }); if (working) setHanded('다시 넣는 중'); }}>다시 넣기</${Button}></section>`}
     ${handed && html`<p class="mark run"><${Icon} of="▶" /> ${handed}</p>`}
-    ${said?.proposal?.changes?.length > 0 && html`<section><h3>바뀌는 것</h3><table class="grid"><tbody>${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td class="quiet"><${Value} text=${before} /></td><td aria-hidden="true"><${Icon} of="→" /></td><td><b><${Value} text=${after} /></b></td></tr>`)}</tbody></table>${causeText(said.proposal.cause) && html`<p class="quiet">${causeText(said.proposal.cause)}. ${said.proposal.why}</p>`}</section>`}
-    ${task.answered.length > 0 && html`<section><h3>도중에 정한 것</h3><ul class="answered">${task.answered.map(({ content, answer, by }) => html`<li><div class="quiet"><${Told} text=${content} limit=${90} /></div><p><small>${by === 'me' ? '내 답' : '다른 에이전트의 답'}</small><b>${answer}</b></p></li>`)}</ul></section>`}
-    ${task.shots.length > 0 && html`<section class="shots"><h3>찍은 화면</h3><${Shots} game=${game} shots=${task.shots} conditions=${task.conditions} /></section>`}
-    ${task.steps.length > 0 && html`<section><h3>거친 단계</h3><ul class="passed">${task.steps.map(({ step, ok, at, reason, took }) => html`<li><span class=${`mark ${ok ? 'done' : 'stuck'}`}><${Icon} of=${ok ? '✓' : '×'} /> ${step}</span><span class="quiet">${took ? span(took) : ''}</span><small>${clock(at)}</small>${!ok && reason && html`<p class="long quiet">${reason.slice(0, 600)}</p>`}</li>`)}</ul></section>`}
+    ${said?.proposal?.changes?.length > 0 && html`<section><h3>변경 사항</h3><table class="grid"><tbody>${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td class="quiet"><${Value} text=${before} /></td><td aria-hidden="true"><${Icon} of="→" /></td><td><b><${Value} text=${after} /></b></td></tr>`)}</tbody></table>${causeText(said.proposal.cause) && html`<p class="quiet">${causeText(said.proposal.cause)}. ${said.proposal.why}</p>`}</section>`}
+    ${task.answered.length > 0 && html`<section><h3>질문과 답</h3><ul class="answered">${task.answered.map(({ content, answer, by }) => html`<li><div class="quiet"><${Told} text=${content} limit=${90} /></div><p><small>${by === 'me' ? '내 답' : '에이전트 답'}</small><b>${answer}</b></p></li>`)}</ul></section>`}
+    ${task.shots.length > 0 && html`<section class="shots"><h3>화면 비교</h3><${Shots} game=${game} shots=${task.shots} conditions=${task.conditions} /></section>`}
+    ${task.steps.length > 0 && html`<section><h3>단계 기록</h3><ul class="passed">${task.steps.map(({ step, ok, at, reason, took }) => html`<li><span class=${`mark ${ok ? 'done' : 'stuck'}`}><${Icon} of=${ok ? '✓' : '×'} /> ${step}</span><span class="quiet">${took ? span(took) : ''}</span><small>${clock(at)}</small>${!ok && reason && html`<p class="long quiet">${reason.slice(0, 600)}</p>`}</li>`)}</ul></section>`}
     ${['queued', 'running', 'ask', 'plan', 'stuck'].includes(task.status) && html`<div>${cancel}</div>`}`;
   const paper = html`<section><h3>트랙</h3><p>${task.gradeReason}</p></section>
     ${task.depends.length > 0 && html`<section><h3>선행 작업</h3><p>${task.depends.join(', ')}</p></section>`}
     <section><h3>범위</h3><p class="long">${task.scope}</p></section>
     <section><h3>완료 조건</h3><ul class="conditions">${task.conditions.map(({ id: number, mark, text }) => html`<li><span class="no">${number}</span><span class="kind">${mark}</span><span>${text}</span></li>`)}</ul></section>
-    ${task.files.length > 0 && html`<section><h3>건드릴 파일</h3><div class="files">${task.files.map((file) => html`<code>${file}</code>`)}</div></section>`}
+    ${task.files.length > 0 && html`<section><h3>대상 파일</h3><div class="files">${task.files.map((file) => html`<code>${file}</code>`)}</div></section>`}
     ${task.approvedPlan && html`<section><h3>구현 계획</h3><p class="long">${task.approvedPlan}</p></section>`}
-    ${task.notes.length > 0 && html`<section><h3>만든 에이전트가 남긴 기록</h3><ul class="bullets">${task.notes.map((line) => html`<li>${line}</li>`)}</ul></section>`}`;
+    ${task.notes.length > 0 && html`<section><h3>구현 메모</h3><ul class="bullets">${task.notes.map((line) => html`<li>${line}</li>`)}</ul></section>`}`;
   return html`<${Sheet} title=${task.title} close=${close} beside=${talking && html`<${SideTalk} game=${game} state=${state} about=${{ kind: 'task', id: task.id, title: task.title }} close=${() => setTalking(false)} />`}
       note=${html`<span class="id">${task.id}</span><a href=${link(game, 'features', task.feature)}>기능 보기</a><${Track} grade=${task.grade} reason=${task.gradeReason} />${!['done', 'reverted'].includes(task.status) && html`<${Branch} name=${`atelio/${task.id}`} />`}<${Mark} status=${task.status} />${task.until && html`<${Left} until=${task.until} from=${task.from} />`}${task.doneAt && html`<small>${ago(task.doneAt)}</small>`}`}
       actions=${!talking && html`<button type="button" class="btn small" onClick=${() => setTalking(true)}><${Icon} of="meet" />이야기하기</button>`}>
@@ -75,6 +75,6 @@ export function Commit({ game, hash }) {
   if (!data) return html`<p class="quiet">${error ?? '읽는 중'}</p>`;
   const { files } = data;
   const most = Math.max(...files.map(({ added, cut }) => added + cut), 1);
-  return html`<div class="changes"><p class="changed"><b>바뀐 파일 ${files.length}개</b> <span class="plus">+${files.reduce((all, { added }) => all + added, 0)}</span> <span class="minus">-${files.reduce((all, { cut }) => all + cut, 0)}</span></p>${data.body && html`<details><summary>남긴 기록</summary><p class="long quiet">${data.body}</p></details>`}
-    ${files.map((file) => html`<details key=${file.path} class="file"><summary><code title=${file.path}>${file.path}</code><span class="plus">+${file.added}</span>${file.cut > 0 && html`<span class="minus">-${file.cut}</span>`}<span class="sizes" aria-hidden="true"><i class="add" style=${{ width: `${(file.added / most) * 100}%` }}></i><i class="cut" style=${{ width: `${(file.cut / most) * 100}%` }}></i></span></summary>${file.lines.length > 0 ? html`<${DiffLines} lines=${file.lines} />` : html`<p class="quiet">글자로 볼 수 없는 파일이에요.</p>`}${file.more > 0 && html`<p class="quiet">${file.more}줄 더 있어요.</p>`}</details>`)}</div>`;
+  return html`<div class="changes"><p class="changed"><b>바뀐 파일 ${files.length}개</b> <span class="plus">+${files.reduce((all, { added }) => all + added, 0)}</span> <span class="minus">-${files.reduce((all, { cut }) => all + cut, 0)}</span></p>${data.body && html`<details><summary>커밋 메시지</summary><p class="long quiet">${data.body}</p></details>`}
+    ${files.map((file) => html`<details key=${file.path} class="file"><summary><code title=${file.path}>${file.path}</code><span class="plus">+${file.added}</span>${file.cut > 0 && html`<span class="minus">-${file.cut}</span>`}<span class="sizes" aria-hidden="true"><i class="add" style=${{ width: `${(file.added / most) * 100}%` }}></i><i class="cut" style=${{ width: `${(file.cut / most) * 100}%` }}></i></span></summary>${file.lines.length > 0 ? html`<${DiffLines} lines=${file.lines} />` : html`<p class="quiet">바이너리 파일</p>`}${file.more > 0 && html`<p class="quiet">${file.more}줄 더 있음</p>`}</details>`)}</div>`;
 }

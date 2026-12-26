@@ -38,11 +38,11 @@ export interface TaskView {
 }
 
 export const STAGE_NAMES: Partial<Record<Step, string>> = {
-  plan: '계획', 'write-tests': '테스트 작성', 'check-tests': '테스트 점검', implement: '구현', checks: '자동 검사', review: '검토', merge: '합치기',
+  plan: '계획', 'write-tests': '테스트 작성', 'check-tests': '테스트 점검', implement: '구현', checks: '자동 검사', review: '리뷰', merge: '병합',
 };
 const DOING: Partial<Record<Step, string>> = {
-  prepare: '고칠 준비를 하는 중', plan: '어떻게 만들지 계획을 세우는 중', 'write-tests': '맞게 됐는지 볼 테스트를 먼저 쓰는 중', 'check-tests': '다른 AI가 테스트를 점검하는 중', implement: '코드를 고치는 중',
-  checks: '전에 되던 것이 깨지지 않았는지 검사하는 중', review: '다른 AI가 바뀐 코드를 검토하는 중', merge: '게임에 합치는 중', answer: '생긴 질문에 다른 AI가 답하는 중',
+  prepare: '준비 중', plan: '계획 작성 중', 'write-tests': '테스트 작성 중', 'check-tests': '테스트 점검 중', implement: '구현 중',
+  checks: '자동 검사 중', review: '코드 리뷰 중', merge: '병합 중', answer: '질문에 답변 중',
 };
 export const CAUSE_NAMES = Object.fromEntries(Object.entries(CAUSES).map(([name, cause]) => [cause, name])) as Record<FixCause, string>;
 
@@ -209,16 +209,16 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   const waiting = task.depends.filter((id) => !done.merged.has(id));
   const before = waiting.map((id) => `「${done.tasks.find((item) => item.id === id)?.title ?? id}」`);
   const line = {
-    running: DOING[state?.step ?? 'implement'] ?? '일하는 중',
-    queued: waiting.length > 0 ? `${before.join(', ')} 다음에 시작해요` : !alive && isStarting(game) ? '곧 시작해요' : !alive ? (record.prepared ? '멈춰 있어요. 루프를 켜면 이어서 해요' : '루프를 켜면 시작해요')
-      : state?.state === 'merge-wait' ? '다 됐어요. 앞의 것이 들어가면 이어서 넣어요' : state?.reason?.includes('기다림') ? '같은 파일을 고치는 작업이 끝나길 기다려요' : '차례를 기다려요',
-    ask: '정해 주실 것이 있어요', plan: '계획을 보고 승인해 주세요', stuck: record.questions.some(({ aiError, answer }) => aiError && !answer) ? 'AI가 오류로 멈췄어요' : '여러 번 해 봤지만 되지 않았어요',
-    done: '게임에 들어갔어요', reverted: '되돌렸어요',
+    running: DOING[state?.step ?? 'implement'] ?? '실행 중',
+    queued: waiting.length > 0 ? `${before.join(', ')} 완료 후 시작` : !alive && isStarting(game) ? '곧 시작' : !alive ? (record.prepared ? '중지됨. 루프 시작 시 재개' : '루프 시작 대기')
+      : state?.state === 'merge-wait' ? '앞 작업 병합 대기' : state?.reason?.includes('기다림') ? '같은 파일을 바꾸는 작업 대기' : '슬롯 대기',
+    ask: '답변 대기', plan: '계획 승인 대기', stuck: record.questions.some(({ aiError, answer }) => aiError && !answer) ? 'AI 실행 오류로 중단' : '재시도 횟수 초과',
+    done: '병합됨', reverted: '되돌림',
   }[status];
   return {
     id: task.id, title: task.title, category: task.category, feature: task.feature, grade: record.raised ? 'heavy' : task.grade, gradeReason: record.raised ?? task.gradeReason,
     ...(record.raised ? { raised: record.raised } : {}), ...(task.cause ? { cause: CAUSE_NAMES[task.cause] } : {}),
-    status, line: isQuitting(game, task.id) ? '그만두는 중. 하던 단계가 끝나면 없어져요' : line, waits: waiting, depends: task.depends, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), ...(done.reverted.has(task.id) ? { revertedAt: done.reverted.get(task.id)! } : {}), attempts: record.totalAttempts,
+    status, line: isQuitting(game, task.id) ? '취소 중. 현재 단계 완료 후 삭제' : line, waits: waiting, depends: task.depends, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), ...(done.reverted.has(task.id) ? { revertedAt: done.reverted.get(task.id)! } : {}), attempts: record.totalAttempts,
     shots: shotsOf(game, task.id), ...(status === 'done' && sceneOf(game, task.id) ? { scene: true } : {}),
   };
 }
@@ -231,9 +231,9 @@ export interface LoopView {
 }
 
 const friendly = (reason: string): string => (
-  /로그인이 필요/.test(reason) ? 'Claude Code 로그인이 풀렸어요. 터미널에서 claude를 실행해 다시 로그인한 뒤 루프를 켜 주세요'
-    : /사용 한도/.test(reason) ? '사용 한도에 걸려 멈췄어요. 한도가 풀리면 다시 켜 주세요'
-      : /연달아 AI 실행 오류/.test(reason) ? `Claude가 연달아 오류를 내서 멈췄어요. ${reason.split('. ').slice(1).join('. ').slice(0, 200)}`
+  /로그인이 필요/.test(reason) ? 'Claude Code 로그인 만료. 터미널에서 claude 실행 후 로그인하고 루프 시작'
+    : /사용 한도/.test(reason) ? '사용 한도 도달로 중단. 해제 후 루프 시작'
+      : /연달아 AI 실행 오류/.test(reason) ? `Claude 연속 오류로 중단.  ${reason.split('. ').slice(1).join('. ').slice(0, 200)}`
         : reason.slice(0, 300));
 
 export function loopView(game: Game): LoopView {
@@ -272,8 +272,8 @@ export function taskViews(game: Game): TaskView[] {
     if (!helper || !view || !['done', 'reverted'].includes(helper.status)) continue;
     helper.helper = true;
     if (helper.status === 'reverted') continue;
-    if (way === 'out') Object.assign(view, { status: 'reverted', revertedAt: helper.doneAt, line: '되돌렸어요' });
-    else Object.assign(view, { status: 'done', doneAt: helper.doneAt, revertedAt: undefined, line: '다시 넣었어요' });
+    if (way === 'out') Object.assign(view, { status: 'reverted', revertedAt: helper.doneAt, line: '되돌림' });
+    else Object.assign(view, { status: 'done', doneAt: helper.doneAt, revertedAt: undefined, line: '다시 넣음' });
   }
   return views;
 }

@@ -12,10 +12,10 @@ function Undo({ game, commit }) {
   const [overlap, setOverlap] = useState();
   const [done, setDone] = useState('');
   if (done) return html`<p class="mark run"><${Icon} of="▶" /> ${done}</p>`;
-  if (commit.undone) return html`<span class="mark wait"><${Icon} of="↩" /> 되돌렸음</span>`;
-  if (overlap !== undefined) return html`<div class="notice"><p>뒤에 합쳐진 작업이 같은 곳을 또 바꿔서 그냥 되돌릴 수 없어요. 이 작업만 빼는 수정 작업을 만들 수 있어요.</p><div class="row-buttons"><${Button} small kind="main" run=${async () => { await api(inGame(game, `task/${commit.task}/handle`), { way: 'out', reason: overlap }); setDone('이 작업만 빼는 중이에요'); }}>AI가 이것만 빼기</${Button}><${Button} small run=${() => setOverlap(undefined)}>그대로 두기</${Button}></div></div>`;
+  if (commit.undone) return html`<span class="mark wait"><${Icon} of="↩" /> 되돌려짐</span>`;
+  if (overlap !== undefined) return html`<div class="notice"><p>이후 병합된 작업과 충돌. 바로 되돌릴 수 없음. 이 작업만 빼는 수정 작업으로 처리 가능</p><div class="row-buttons"><${Button} small kind="main" run=${async () => { await api(inGame(game, `task/${commit.task}/handle`), { way: 'out', reason: overlap }); setDone('이 작업만 빼는 중'); }}>AI로 이 작업만 빼기</${Button}><${Button} small run=${() => setOverlap(undefined)}>취소</${Button}></div></div>`;
   if (!commit.can) return html`<small>${commit.cannot}</small>`;
-  return asking ? html`<${Say} kind="main" rows=${1} focus empty placeholder="되돌리는 까닭 (안 적어도 돼요)" label="되돌리기" cancel=${() => setAsking(false)} send=${async (reason) => { const { overlaps } = await api(inGame(game, `commit/${commit.hash}/revert`), { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />`
+  return asking ? html`<${Say} kind="main" rows=${1} focus empty placeholder="되돌리는 이유 (선택)" label="되돌리기" cancel=${() => setAsking(false)} send=${async (reason) => { const { overlaps } = await api(inGame(game, `commit/${commit.hash}/revert`), { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />`
     : html`<button type="button" class="btn small" onClick=${() => setAsking(true)}><${Icon} of="↩" />되돌리기</button>`;
 }
 
@@ -30,11 +30,11 @@ function One({ game, commit }) {
 /** 아직 합치지 않은 브랜치에 쌓인 커밋 */
 function Live({ game, branch }) {
   const { data } = useData(inGame(game, `git/${encodeURIComponent(branch.name)}`));
-  return html`<section class="main-pane commit"><header><p><code class="branch"><${Icon} of="git" />${branch.name}</code>${branch.status && html`<${Mark} status=${branch.status} />`}</p><h2>${branch.task ? html`<a href=${link(game, 'work', branch.task)}><span class="id">${branch.task}</span> ${branch.title}</a>` : branch.title}</h2><p class="quiet">메인에 아직 합치지 않았어요. 커밋 ${branch.ahead}개</p></header>
-    <div class="changes">${!data ? html`<p class="quiet">읽는 중</p>` : data.commits.length === 0 ? html`<p class="quiet">갈라진 뒤 아직 커밋이 없어요. 고치는 중인 것은 작업의 로그에서 볼 수 있어요.</p>` : data.commits.map((one) => html`<details class="file" key=${one.hash}><summary><b>${one.title}</b><${Files} count=${one.files} /><small>${when(one.at)}</small></summary><${Commit} game=${game} hash=${one.hash} /></details>`)}</div></section>`;
+  return html`<section class="main-pane commit"><header><p><code class="branch"><${Icon} of="git" />${branch.name}</code>${branch.status && html`<${Mark} status=${branch.status} />`}</p><h2>${branch.task ? html`<a href=${link(game, 'work', branch.task)}><span class="id">${branch.task}</span> ${branch.title}</a>` : branch.title}</h2><p class="quiet">main에 병합 전 · 커밋 ${branch.ahead}개</p></header>
+    <div class="changes">${!data ? html`<p class="quiet">읽는 중</p>` : data.commits.length === 0 ? html`<p class="quiet">커밋 없음. 진행 내용은 작업 로그에 있음</p>` : data.commits.map((one) => html`<details class="file" key=${one.hash}><summary><b>${one.title}</b><${Files} count=${one.files} /><small>${when(one.at)}</small></summary><${Commit} game=${game} hash=${one.hash} /></details>`)}</div></section>`;
 }
 
-const ROW = 52;
+const ROW = 60;
 const TONES = { running: 'run', ask: 'ask', plan: 'ask', stuck: 'stuck' };
 /** 위가 새것. 왼쪽 선은 메인, 옆으로 나온 선은 작업마다 갈라졌다가 합쳐진 브랜치다. */
 export function GitLog({ game, id }) {
@@ -49,8 +49,8 @@ export function GitLog({ game, id }) {
   const branch = live.find(({ name }) => name === id);
   const chosen = branch ? undefined : log.commits.find(({ hash }) => hash === id) ?? log.commits[0];
   const now = branch?.name ?? chosen?.hash;
-  return html`<div class="screen"><${Head} title="깃" note=${html`<code>${main.name}</code> 커밋 ${log.commits.length}개${live.length > 0 ? `, 합치기 전 브랜치 ${live.length}개` : ''}`} />
-    <div class="columns git"><section class="commits list" aria-label="커밋">${commits.some(({ from }) => from) && html`<p class="graph-key"><span><i class="task"></i>합친 작업</span><span><i></i>그 밖의 커밋</span>${commits.some(({ undone }) => undone) && html`<span><i class="off"></i>취소된 커밋</span>`}${live.length > 0 && html`<span><i class="open"></i>합치기 전</span>`}<span>휜 선은 작업 브랜치</span></p>`}<div class="graph-rows"><${BranchLines} rows=${rows} height=${ROW} chosen=${now} /><ul>
+  return html`<div class="screen"><${Head} title="깃" note=${html`<code>${main.name}</code> 커밋 ${log.commits.length}개${live.length > 0 ? ` · 병합 전 브랜치 ${live.length}개` : ''}`} />
+    <div class="columns git"><section class="commits list" aria-label="커밋">${commits.some(({ from }) => from) && html`<p class="graph-key"><span><i class="task"></i>작업 커밋</span><span><i></i>기타 커밋</span>${commits.some(({ undone }) => undone) && html`<span><i class="off"></i>취소된 커밋</span>`}${live.length > 0 && html`<span><i class="open"></i>병합 전</span>`}<span>곡선: 작업 브랜치</span></p>`}<div class="graph-rows"><${BranchLines} rows=${rows} height=${ROW} chosen=${now} /><ul>
         ${live.map((one) => html`<li key=${one.name}><a href=${link(game, 'git', one.name)} class=${one.name === now ? 'on' : ''}><b>${one.title}</b><small><code>${one.name}</code></small>${one.status && html`<${Mark} status=${one.status} />`}</a></li>`)}
         ${commits.map((commit) => html`<li key=${commit.hash}><a href=${link(game, 'git', commit.hash)} title=${commit.title} class=${`${commit.hash === now ? 'on' : ''} ${commit.undone ? 'undone' : ''}`}><b>${commit.kind === 'revert' ? '되돌림: ' : ''}${commit.title}</b><small>${commit.task ? html`<span class="id">${commit.task}</span>` : html`<span>${KIND[commit.kind]}</span>`}<span>${when(commit.at)}</span>${commit.undone && html`<span>취소됨</span>`}</small><span class="quiet file-number">파일 ${commit.files}</span></a></li>`)}</ul></div>
         ${log.commits.length > more && html`<p class="pad"><button type="button" class="btn small" onClick=${() => setMore(more + 100)}>${log.commits.length - more}개 더</button></p>`}</section>

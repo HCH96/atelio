@@ -48,7 +48,7 @@ export async function launch({ exe, args, cwd, log, port, minutes, waiting, why 
   }
   const early = closed;
   await stop();
-  throw new Error(early ? `게임이 켜지다가 꺼졌어요.\n${why()}` : `게임이 ${minutes}분 안에 켜지지 않았어요.\n${why()}`);
+  throw new Error(early ? `게임이 실행 중 종료됨. \n${why()}` : `게임이 ${minutes}분 안에 실행되지 않음. \n${why()}`);
 }
 
 export const ACTIONS = '[press:키] [hold:키=>밀리초] [down:키] [up:키] [point:x,y] [run:콘솔 명령] [wait:밀리초] [shot:이름]';

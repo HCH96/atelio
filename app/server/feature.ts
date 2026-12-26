@@ -52,12 +52,12 @@ export function featurePage(game: Game, id: string) {
 
 /** 문서 하나를 고쳐 메인에 커밋한다. 도는 작업의 명세면 그 작업은 키트의 규칙대로 처음부터 다시 한다. */
 export function saveDoc(game: Game, path: string, text: string, was: string): void {
-  if (!kindOf(game, path) || path.includes('..') || !path.endsWith('.md')) throw new Problem('고칠 수 있는 문서가 아니에요');
+  if (!kindOf(game, path) || path.includes('..') || !path.endsWith('.md')) throw new Problem('수정할 수 없는 문서');
   const file = join(game.root, path);
   const now = readText(file);
-  if (now === undefined) throw new Problem('그사이 문서가 없어졌어요');
-  if (now !== was) throw new Problem('그사이 문서가 바뀌었어요. 고친 글을 복사해 두고 다시 열어 주세요');
-  if (!text.trim()) throw new Problem('문서를 비울 수 없어요');
+  if (now === undefined) throw new Problem('문서가 삭제됨');
+  if (now !== was) throw new Problem('문서가 다른 곳에서 변경됨. 수정한 내용을 복사한 뒤 다시 열기');
+  if (!text.trim()) throw new Problem('빈 문서로 저장할 수 없음');
   const next = `${text.replaceAll('\r\n', '\n').trimEnd()}\n`;
   if (next === now) return;
   if (kindOf(game, path) !== 'design') { const { problem } = checkDraft(game, { [path]: next }); if (problem) throw new Problem(problem); }

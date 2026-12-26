@@ -148,12 +148,12 @@ ${TASK_RULES()}
 ${SPEC_RULES()}
 
 # 응답
-말투는 코드를 모르는 사람도 바로 알 수 있는 짧은 한국어로 한다. \`task\` 말고는 파일 이름과 함수 이름을 쓰지 않는다.
+코드를 모르는 사람도 바로 알 수 있는 쉬운 말로 쓴다. 화면에 그대로 나오므로 짧은 메모체로 쓴다. "~해요", "~예요", "~할까요?", "~하세요"로 끝내지 않고 명사나 "~함", "~됨"으로 끝낸다. 말을 걸지 않는다. 예: "있는 적을 다시 씀. 새 그림 없음", "의뢰 보상 기름 양". \`task\` 말고는 파일 이름과 함수 이름을 쓰지 않는다.
 - \`kind\`: 고칠 것이면 fix. 지금 게임에 없는 큰 것을 새로 만들어 달라는 말이면 feature. 무엇을 말하는지 도저히 알 수 없을 때만 question이고, 이때 \`question\`에 물을 것을 적는다. fix와 feature는 \`question\`을 비운다.${met ? ' 회의에서 이미 정한 것이므로 feature는 고르지 않는다. 답에 따라 게임이 달라지는데 정한 말과 명세로 고를 수 없으면 question으로 묻는다.' : ''}
 - \`options\`: question일 때 고를 수 있는 답 2~4개. \`label\`은 짧게, \`result\`는 고르면 게임이 어떻게 되는지 한 문장. \`recommended\`는 추천하는 것의 순서(0부터). question이 아니면 빈 목록과 0
 - \`verdict\`: 고칠 만한지, 지금 규칙과 부딪치지 않는지 한 문장으로 평가한다. \`points\`: 평가하며 살핀 것 3개까지. 부딪치는 명세의 규칙, 위험, 다른 기능에 미치는 영향
 - \`understood\`: 무엇이 문제인지 한 문장
-- \`check\`: 다 고친 뒤 달라진 것을 보려면 게임에서 무엇을 하면 되는지 한 문장. 할 일을 먼저, 보일 것을 뒤에 적는다. 예: 빛을 하나 주워 보세요. 그 자리에서 노란 +1이 떠올라요
+- \`check\`: 다 고친 뒤 달라진 것을 보려면 게임에서 무엇을 하면 되는지 한 문장. 할 일을 먼저, 보일 것을 뒤에 적는다. 예: 빛 하나 줍기. 그 자리에 노란 +1 표시
 - \`why\`: 왜 그런지 두 문장까지
 - \`changes\`: 플레이어가 느끼는 것이 무엇에서 무엇으로 바뀌는지. 숫자가 있으면 숫자로, 색이면 진한 빨간색 (#8B0000)처럼 색 값을 함께. 3개까지. 한눈에 견주는 값이라 \`what\`은 12자, \`before\`와 \`after\`는 저마다 10자 안팎으로 짧게(예: 26칸, 46칸). 바뀌지 않는 것과 설명은 여기 적지 않고 \`why\`에 적는다
 - \`feature\`: 위 목록의 기능 번호. 맞는 것이 없으면 비우고 \`featureName\`과 \`category\`를 적는다. 있으면 둘은 비운다
@@ -196,7 +196,7 @@ export function documents(game: Game, item: Feedback): { id: string; files: Reco
 async function think(game: Game, id: string, message: string): Promise<void> {
   const first = feedback(game, id);
   const again = first.session !== undefined;
-  save(game, { ...first, status: 'thinking', progress: '화면과 말을 읽는 중', error: undefined, retryAt: undefined });
+  save(game, { ...first, status: 'thinking', progress: '피드백 확인 중', error: undefined, retryAt: undefined });
   const { model, effort } = settings().fix;
   let session = first.session;
   let text = message;
@@ -230,17 +230,17 @@ async function think(game: Game, id: string, message: string): Promise<void> {
     if (now.auto) await approveFeedback(game, [id]);
   }
   else {
-    const failure = reply.result === 'ok' ? { error: `작업 문서를 만들지 못했어요. ${problem}` } : explain(reply);
+    const failure = reply.result === 'ok' ? { error: `작업 문서 생성 실패.  ${problem}` } : explain(reply);
     save(game, { ...base, status: again && now.proposal ? 'ready' : 'failed', ...failure });
   }
 }
 
 /** 오류를 할 일이 보이게 바꾼다. */
 export function explain(reply: Exclude<Reply<unknown>, { result: 'ok' }>): { error: string; retryAt?: number } {
-  if (reply.result === 'limit') return { error: '사용 한도에 걸렸어요. 풀리면 알아서 다시 해요', retryAt: (reply.resetsAt ?? Date.now() + 15 * 60_000) + 20_000 };
-  if (reply.result === 'auth') return { error: 'Claude Code 로그인이 필요해요. 터미널에서 claude를 실행해 로그인한 뒤 다시 눌러 주세요' };
-  if (reply.result === 'stopped') return { error: '멈췄어요' };
-  return { error: `Claude가 오류를 냈어요. ${reply.message.slice(0, 200)}` };
+  if (reply.result === 'limit') return { error: '사용 한도 도달. 해제되면 자동 재시도', retryAt: (reply.resetsAt ?? Date.now() + 15 * 60_000) + 20_000 };
+  if (reply.result === 'auth') return { error: 'Claude Code 로그인 안 됨.  터미널에서 claude 실행 후 로그인하고 재시도' };
+  if (reply.result === 'stopped') return { error: '중단됨' };
+  return { error: `Claude 오류.  ${reply.message.slice(0, 200)}` };
 }
 
 const run = (game: Game, id: string, message: string): void => {
@@ -251,13 +251,13 @@ const run = (game: Game, id: string, message: string): void => {
 };
 
 export function addFeedback(game: Game, text: string, image: Buffer | undefined, context: Feedback['context'], more: { ago?: number; film?: Buffer; tape?: unknown; exact?: string; fixed?: FixedValue[]; from?: 'meet'; background?: string } = {}): Feedback {
-  if (!text.trim()) throw new Problem('무엇이 이상한지 한마디 적어 주세요');
+  if (!text.trim()) throw new Problem('내용이 비어 있음');
   const id = `n${Date.now().toString(36)}`;
   if (image) writeText(join(folder(game), `${id}.png`), image);
   if (more.film) writeText(join(folder(game), `${id}-film.jpg`), more.film);
   if (more.tape) writeText(join(folder(game), `${id}-tape.json`), JSON.stringify(more.tape));
   const item: Feedback = {
-    id, at: Date.now(), text: text.trim(), ...(more.from ? { from: more.from } : {}), ...(more.background ? { background: more.background } : {}), talked: [{ who: 'me', at: Date.now(), text: text.trim() }], ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '화면과 말을 읽는 중', said: [], usage: [], ...(more.exact ? { auto: true, exact: more.exact } : {}), ...(more.fixed ? { fixed: more.fixed } : {}),
+    id, at: Date.now(), text: text.trim(), ...(more.from ? { from: more.from } : {}), ...(more.background ? { background: more.background } : {}), talked: [{ who: 'me', at: Date.now(), text: text.trim() }], ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '피드백 확인 중', said: [], usage: [], ...(more.exact ? { auto: true, exact: more.exact } : {}), ...(more.fixed ? { fixed: more.fixed } : {}),
   };
   save(game, item);
   run(game, id, prompt(game, item));
@@ -290,7 +290,7 @@ function exactProposal(game: Game, moved: Exact[]): Proposal | undefined {
   const first = moved[0];
   const title = moved.length === 1 ? `${first.name} ${first.now} → ${first.value}${first.unit}` : `${first.name} 등 숫자 ${moved.length}개를 맞춘 값으로`;
   return {
-    kind: 'fix', understood: '게임을 하면서 직접 맞춘 값이에요.', cause: '처음에 생각하지 못함', why: '값을 직접 골랐으므로 원인을 찾지 않고 그대로 넣어요.', guess: false,
+    kind: 'fix', understood: '플레이하며 직접 조정한 값. ', cause: '처음에 생각하지 못함', why: '직접 고른 값이라 원인 분석 없이 적용', guess: false,
     changes: moved.map(({ name, unit, now, value }) => ({ what: name, before: `${now}${unit}`, after: `${value}${unit}` })), feature, featureName: '', category: '', spec: [...written.values()].join('\n'), others: [], question: '', check: '', knobs: [],
     task: {
       title, grade: '가벼움', gradeReason: '사람이 게임을 하면서 값을 직접 정했다', files, plan: '', testChanges: [],
@@ -315,14 +315,14 @@ export function retryFeedback(game: Game, id: string): void {
   // 안 하기로 한 뒤 게임이 그대로면 찾아 둔 방법을 다시 보여 준다.
   if (old.status === 'dropped' && old.proposal?.kind === 'fix' && old.head === headStamp(game)) return save(game, { ...old, status: 'ready', task: undefined, auto: undefined, readyAt: Date.now() });
   // 바뀌었으면 지금 게임을 보고 처음부터 생각한다.
-  const item: Feedback = { ...old, session: undefined, ...(old.status === 'dropped' ? { status: 'thinking', progress: '지금 게임에서 다시 보는 중', proposal: undefined, task: undefined, auto: undefined } : {}) };
+  const item: Feedback = { ...old, session: undefined, ...(old.status === 'dropped' ? { status: 'thinking', progress: '현재 게임에서 다시 확인 중', proposal: undefined, task: undefined, auto: undefined } : {}) };
   save(game, item);
   run(game, id, prompt(game, { ...item, text: [item.text, ...item.said].join('\n') }));
 }
 
 /** 제안을 보고 더 한 말을 반영한다. */
 export function sayFeedback(game: Game, id: string, text: string): void {
-  if (!text.trim()) throw new Problem('한마디 적어 주세요');
+  if (!text.trim()) throw new Problem('내용이 비어 있음');
   const item = feedback(game, id);
   save(game, { ...item, said: [...item.said, text.trim()], talked: [...item.talked ?? [], { who: 'me', at: Date.now(), text: text.trim() }] });
   if (!item.session) return retryFeedback(game, id);
@@ -337,12 +337,12 @@ export function handleTask(game: Game, task: string, title: string, way: 'out' |
     if (removed) try { revertTask(game.root, configOf(game), removed, reason); return undefined; } catch { /* 겹치면 아래에서 AI가 넣는다. */ }
   }
   const commit = mergeCommit(game.root, configOf(game).mainBranch, task);
-  if (!commit) throw new Problem('아직 게임에 들어가지 않은 작업이에요');
+  if (!commit) throw new Problem('병합 전 작업');
   const id = `n${Date.now().toString(36)}`;
   const { stdout } = spawnSync('git', ['-c', 'core.quotepath=false', 'show', '--format=%B', commit], { cwd: game.root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   writeText(join(folder(game), `${id}.diff`), stdout);
   const item: Feedback = {
-    id, at: Date.now(), text: `「${title}」${way === 'out' ? '에서 바꾼 것만 빼 줘' : '를 다시 넣어 줘'}${reason.trim() ? `. ${reason.trim()}` : ''}`, status: 'thinking', progress: '바꾼 곳을 읽는 중', said: [], usage: [], auto: true,
+    id, at: Date.now(), text: `「${title}」${way === 'out' ? '에서 바꾼 것만 빼 줘' : '를 다시 넣어 줘'}${reason.trim() ? `. ${reason.trim()}` : ''}`, status: 'thinking', progress: '변경 내용 읽는 중', said: [], usage: [], auto: true,
     diff: `.workflow/feedback/${id}.diff`, way, target: task,
   };
   save(game, item);
@@ -353,14 +353,14 @@ export function handleTask(game: Game, task: string, title: string, way: 'out' |
 /** 게임을 새로 켜면 권하는 값이 들어가 있고, 막대로 움직일 수 있게 한다. */
 export function tuneFeedback(game: Game, id: string): void {
   const knobs = usable(game, feedback(game, id).proposal?.knobs ?? [], engineOf(game).code);
-  if (knobs.length === 0) throw new Problem('그사이 코드가 바뀌어 직접 맞춰 볼 수 없어요');
+  if (knobs.length === 0) throw new Problem('코드가 바뀌어 직접 조정할 수 없음');
   startTuning(game, id, knobs);
 }
 
 /** 고친 게임에서 찍었던 장면으로 돌아갈 준비. 숫자만 바꾼 수정이면 그 장면까지는 옛 값으로 가야 같은 자리에 온다. */
 export function goBack(game: Game, id: string, plain: boolean): { after?: number[] } {
   const { tape, proposal } = feedback(game, id);
-  if (!tape) throw new Problem('이 말을 할 때의 플레이는 적혀 있지 않아요');
+  if (!tape) throw new Problem('이 피드백의 플레이 기록 없음');
   stopTuning(game);
   const old = proposal?.knobs ?? [];
   const knobs = plain ? [] : settled(game, old, engineOf(game).code);
@@ -373,7 +373,7 @@ export function goBack(game: Game, id: string, plain: boolean): { after?: number
 export async function settleFeedback(game: Game, id: string, wanted: number[]): Promise<void> {
   const item = feedback(game, id);
   const knobs = item.proposal?.knobs ?? [];
-  if (item.status !== 'ready' || knobs.length === 0) throw new Problem('아직 고칠 내용이 정해지지 않았어요');
+  if (item.status !== 'ready' || knobs.length === 0) throw new Problem('수정 내용 미정');
   const values = clamp(knobs, wanted);
   // 만들어질 때까지는 맞춘 값으로 계속 놀 수 있게 그대로 둔다. 합쳐지면 코드가 바뀌어 저절로 풀린다.
   setTuning(game, values);
@@ -416,10 +416,10 @@ export async function approveFeedback(game: Game, ids: string[]): Promise<string
   const made: string[] = [];
   for (const id of ids) {
     const item = feedback(game, id);
-    if (item.status !== 'ready' || item.proposal?.kind !== 'fix') throw new Problem('아직 고칠 내용이 정해지지 않았어요');
+    if (item.status !== 'ready' || item.proposal?.kind !== 'fix') throw new Problem('수정 내용 미정');
     const { id: task, files } = documents(game, item);
     const { problem } = checkDraft(game, files);
-    if (problem) throw new Problem(`작업 문서에 틀린 곳이 있어요. ${problem}`);
+    if (problem) throw new Problem(`작업 문서 오류.  ${problem}`);
     const paper = paperOf(game, files);
     const before = Object.fromEntries(Object.keys(files).map((file) => [file, readText(join(game.root, file))]));
     for (const [file, text] of Object.entries(files)) writeText(join(game.root, file), text);

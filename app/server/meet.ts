@@ -97,7 +97,7 @@ ${gameBrief(game)}
 - 고를 것이 있을 때만 \`questions\`로 묻는다. 한 번에 3개까지. 이야기만 해도 되면 묻지 않는다.
 
 # 응답
-짧은 한국어로 한다. 필요하면 \`-\` 목록, **굵게**, \`코드\`를 쓴다.
+\`say\`만 말하듯이 쓴다. \`title\`, \`questions\`, \`decided\`는 화면에 그대로 나오므로 짧은 메모체로 쓴다. "~해요", "~예요", "~할까요?", "~하세요"로 끝내지 않고 명사나 "~함", "~됨"으로 끝낸다. 말을 걸지 않는다. 예: "있는 적을 다시 씀. 새 그림 없음", "의뢰 보상 기름 양". \`say\`에는 필요하면 \`-\` 목록, **굵게**, \`코드\`를 쓴다.
 - \`say\`: 대답. 길어도 열 줄 안팎. 물을 것은 여기 적지 말고 \`questions\`에 적는다
 - \`title\`: 이 회의가 무엇에 대한 것인지 20자 안쪽
 - \`questions\`: \`why\`는 이 답으로 무엇이 달라지는지 한 문장. \`options\`는 2~4개, \`label\`은 짧게, \`result\`는 고르면 어떻게 되는지 한 문장. \`recommended\`는 추천하는 것의 순서(0부터)
@@ -135,12 +135,12 @@ async function think(game: Game, id: string, message: string): Promise<void> {
   const change = (values: Partial<Meet>): void => save(game, { ...meet(game, id), ...values });
   jobs.add(key(game, id));
   try {
-    change({ status: 'thinking', progress: '생각하는 중', live: undefined, error: undefined, retryAt: undefined, pending: message });
+    change({ status: 'thinking', progress: '답변 준비 중', live: undefined, error: undefined, retryAt: undefined, pending: message });
     const { model, effort } = settings().meet;
     const { session } = meet(game, id);
     const reply = await ask<Turn>({
       model, effort, cwd: game.root, prompt: message, schema: SCHEMA, access: 'read', ...(session ? { resume: session } : {}),
-      onProgress: (progress) => change({ progress }), onSay: (live) => change({ live, progress: '답을 쓰는 중' }),
+      onProgress: (progress) => change({ progress }), onSay: (live) => change({ live, progress: '답변 작성 중' }),
     }).done;
     const now = meet(game, id);
     const about = now.about?.id.split('-')[0] ?? 'F00';
@@ -161,8 +161,8 @@ async function think(game: Game, id: string, message: string): Promise<void> {
 }
 
 export function startMeet(game: Game, text: string, about?: About): Meet {
-  if (!text.trim()) throw new Problem('무엇이든 적어 주세요');
-  if (about && !(['feature', 'task'].includes(about.kind) && /^F\d+(-\d+)?$/.test(about.id))) throw new Problem('무엇에 대한 이야기인지 알 수 없어요');
+  if (!text.trim()) throw new Problem('내용이 비어 있음');
+  if (about && !(['feature', 'task'].includes(about.kind) && /^F\d+(-\d+)?$/.test(about.id))) throw new Problem('대상을 찾을 수 없음');
   const item: Meet = { id: `m${Date.now().toString(36)}`, title: text.trim().split('\n')[0].slice(0, 40), startedAt: Date.now(), status: 'thinking', said: [{ who: 'me', at: Date.now(), text: text.trim() }], decided: [], removed: [], ...(about ? { about: { kind: about.kind, id: about.id, title: String(about.title).slice(0, 80) } } : {}) };
   save(game, item);
   void think(game, item.id, prompt(game, item, text.trim()));
@@ -170,9 +170,9 @@ export function startMeet(game: Game, text: string, about?: About): Meet {
 }
 
 export function sayMeet(game: Game, id: string, text: string): void {
-  if (!text.trim()) throw new Problem('한마디 적어 주세요');
+  if (!text.trim()) throw new Problem('내용이 비어 있음');
   const item = meet(game, id);
-  if (item.status === 'thinking') throw new Problem('아직 답하는 중이에요');
+  if (item.status === 'thinking') throw new Problem('답변 중. 끝난 뒤 전송 가능');
   save(game, { ...item, said: [...item.said, { who: 'me', at: Date.now(), text: text.trim() }] });
   if (item.session) void think(game, id, `${text.trim()}${standing(item)}${protoText(item)}`);
   else retryMeet(game, id);
@@ -199,8 +199,8 @@ export const meetProtos = (item: Meet): Proto[] => (item.protos ?? []).flatMap((
 export function protoMeet(game: Game, id: string, words = ''): Proto {
   const item = meet(game, id);
   const now = current(item);
-  if (now?.status === 'thinking') throw new Problem('이미 만들고 있어요');
-  if (now && ['ready', 'failed'].includes(now.status)) throw new Problem('이 회의의 프로토타입이 이미 있어요. 고치거나 버린 뒤에 새로 만들어 주세요');
+  if (now?.status === 'thinking') throw new Problem('이미 만드는 중');
+  if (now && ['ready', 'failed'].includes(now.status)) throw new Problem('이 회의에 프로토타입이 있음. 수정하거나 버린 뒤 새로 만들기');
   const open = item.decided.map(({ text, why }) => `- ${text}${why ? ` (${why})` : ''}`).join('\n');
   const idea = `회의에서 나눈 말이다. 여기서 해 보면 답이 나올 핵심 하나를 골라 만든다.\n\n${wordsOf(item).slice(-10_000)}${open ? `\n\n정해진 것:\n${open}` : ''}${words.trim() ? `\n\n이번에 꼭 느껴 볼 것: ${words.trim()}` : ''}`;
   const made = startProto(idea, game.id, { meet: id, title: item.title, shown: words.trim() || '지금까지 얘기한 것으로 만들어 보기' });
@@ -215,14 +215,14 @@ function build(game: Game, id: string, words: string): void {
     if (now?.status === 'ready' || now?.status === 'failed') sayProto(now.id, words.trim() || '방금 이야기한 대로 고친다'); else protoMeet(game, id, words);
   } catch (error) {
     const item = meet(game, id);
-    save(game, { ...item, said: [...item.said, { who: 'ai', at: Date.now(), text: `프로토타입을 만들지 못했어요. ${(error as Error).message}`, questions: [], drafted: false }] });
+    save(game, { ...item, said: [...item.said, { who: 'ai', at: Date.now(), text: `프로토타입 생성 실패.  ${(error as Error).message}`, questions: [], drafted: false }] });
   }
 }
 
 /** 해 본 것을 새 기능으로 넘긴다. HTML과 고친 내용, 회의에서 나눈 말이 함께 간다. */
 export function handProto(game: Game, id: string, which: string): { to: To; target: string } {
   const item = meet(game, id);
-  if (!item.protos?.includes(which)) throw new Problem('이 회의의 프로토타입이 아니에요');
+  if (!item.protos?.includes(which)) throw new Problem('다른 회의의 프로토타입');
   const { title } = proto(which);
   const target = makeReal(which, '', {}, wordsOf(item).slice(-8000)).talk.id;
   save(game, { ...meet(game, id), decided: [...meet(game, id).decided, { id: which, text: `${title}: 프로토타입을 해 보고 만들기로 함`, why: '', hint: 'feature', feature: '', to: 'feature', target }] });
@@ -234,14 +234,14 @@ export function handProto(game: Game, id: string, which: string): { to: To; targ
 function one(game: Game, id: string, which: string): { item: Meet; decided: Decided } {
   const item = meet(game, id);
   const decided = item.decided.find((entry) => entry.id === which);
-  if (!decided) throw new Problem('목록에 없는 것이에요');
-  if (decided.to) throw new Problem('이미 넘긴 것이에요');
+  if (!decided) throw new Problem('목록에 없는 항목');
+  if (decided.to) throw new Problem('이미 넘긴 항목');
   return { item, decided };
 }
 const put = (game: Game, item: Meet, which: string, values: Partial<Decided>): void => save(game, { ...item, decided: item.decided.map((entry) => (entry.id === which ? { ...entry, ...values } : entry)) });
 
 export function editDecided(game: Game, id: string, which: string, text: string): void {
-  if (!text.trim()) throw new Problem('비워 둘 수 없어요. 빼려면 빼기를 눌러 주세요');
+  if (!text.trim()) throw new Problem('빈 내용으로 저장할 수 없음. 삭제는 빼기');
   put(game, one(game, id, which).item, which, { text: text.trim() });
 }
 export function dropDecided(game: Game, id: string, which: string): void {
@@ -251,7 +251,7 @@ export function dropDecided(game: Game, id: string, which: string): void {
 
 export function handDecided(game: Game, id: string, which: string, to: To): { to: To; target: string } {
   const { item, decided } = one(game, id, which);
-  if (!['feature', 'fix', 'note'].includes(to)) throw new Problem('새 기능, 수정, 기록만 중에서 골라 주세요');
+  if (!['feature', 'fix', 'note'].includes(to)) throw new Problem('새 기능, 수정, 기록만 중에서만 선택 가능');
   const words = `${decided.text}${decided.why ? `\n까닭: ${decided.why}` : ''}`;
   const background = wordsOf(item).slice(-8000);
   const target = to === 'feature' ? startTalk(game, words, undefined, background).id : to === 'fix' ? addFeedback(game, words, undefined, undefined, { from: 'meet', background }).id : note(game, item, decided);

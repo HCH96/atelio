@@ -121,7 +121,7 @@ ${TASK_RULES()}
 등급이 애매하면 낮은 쪽으로 한다. 작업은 되도록 적게, 하나가 끝날 때마다 플레이해 볼 것이 늘어나게 나눈다. 동시에 돌 수 있으면 파일이 겹치지 않게 한다.
 
 # 응답
-말투는 짧고 쉬운 한국어. \`say\`, \`questions\`, \`decided\`에는 파일과 함수 이름을 쓰지 않는다.
+쉬운 말로 쓴다. 화면에 그대로 나오므로 짧은 메모체로 쓴다. "~해요", "~예요", "~할까요?", "~하세요"로 끝내지 않고 명사나 "~함", "~됨"으로 끝낸다. 말을 걸지 않는다. 예: "있는 적을 다시 씀. 새 그림 없음", "의뢰 보상 기름 양". \`say\`, \`questions\`, \`decided\`에는 파일과 함수 이름을 쓰지 않는다.
 - \`say\`: 지금 무엇을 이해했고 무엇이 필요한지 두 문장까지
 - \`questions\`: \`why\`는 이 답으로 무엇이 달라지는지 한 문장. \`options\`는 2~4개, \`label\`은 짧게, \`result\`는 고르면 게임이 어떻게 되는지 한 문장. \`recommended\`는 추천하는 보기의 순서(0부터)
 - \`draft.features\`: 이번에 새로 쓰거나 고친 기능만. \`category\`는 큰 기능의 이름(예: 전투, 성장, 화면)이고 이미 있는 것이면 똑같이 쓴다. \`design\`은 고른 것과 이유만 몇 줄, \`spec\`은 아래 양식의 문서 전체
@@ -144,7 +144,7 @@ ${TASK_RULES()}
 \`\`\`
 - \`draft.tasks\`: \`id\`는 F01-01 형식. 범위에는 하지 않을 일도 적는다
 - \`draft.review\`: \`verdict\`는 넣을 만한지와 까닭을 한 문장으로. 문제가 있으면 좋게 말하지 않고 그대로 적는다. \`points\`는 살핀 것 4개까지. 부딪치는 명세의 규칙, 위험과 막은 방법, 무거움으로 정한 까닭
-- \`draft.decided\`: 내가 묻지 않고 정한 것과 \`(임시)\` 값. 하나에 한 문장. 앞의 다섯 개만 바로 보이므로, 플레이 느낌이 많이 달라지는 것부터 쓴다. \`draft.leftOut\`: 뺀 것과 이유. \`draft.playCheck\`: 다 되면 플레이하며 볼 것 3개까지. 하나마다 무엇을 하면 볼 수 있는지 먼저 시키고, 그다음에 어떤지 묻는다. 예: 그림자에 한 번 닿은 뒤 빛을 10개 모아 보세요. 목숨이 돌아올 때 반가운가요?`;
+- \`draft.decided\`: 내가 묻지 않고 정한 것과 \`(임시)\` 값. 하나에 한 문장. 앞의 다섯 개만 바로 보이므로, 플레이 느낌이 많이 달라지는 것부터 쓴다. \`draft.leftOut\`: 뺀 것과 이유. \`draft.playCheck\`: 다 되면 플레이하며 볼 것 3개까지. 하나마다 할 일을 먼저, 볼 것을 뒤에 적는다. 예: 그림자에 한 번 닿은 뒤 빛 10개 모으기. 목숨이 돌아올 때 반가운지`;
 }
 
 export function draftFiles(game: Game, item: Talk): Record<string, string> {
@@ -212,7 +212,7 @@ async function think(game: Game, id: string, message: string): Promise<void> {
   };
   const start = talk(game, id);
   const waited = start.waitingSince ? [...start.waits, { from: start.waitingSince, to: Date.now(), reason: start.draft ? '기획 승인' : '기획 질문에 답' }] : start.waits;
-  change({ status: 'thinking', progress: '읽어 보는 중', error: undefined, retryAt: undefined, pending: message, waits: waited, waitingSince: undefined });
+  change({ status: 'thinking', progress: '문서 읽는 중', error: undefined, retryAt: undefined, pending: message, waits: waited, waitingSince: undefined });
   const { model, effort } = settings().plan;
   let text = message;
   let fixes = 0;
@@ -237,13 +237,13 @@ async function think(game: Game, id: string, message: string): Promise<void> {
     const { problem, tasks } = checkTurn(game, { ...before, edits: undefined }, draft);
     if (problem) {
       fixes += 1;
-      if (fixes > 2) return void change({ status: 'failed', progress: undefined, error: `작업 문서를 만들지 못했어요. ${problem}` });
-      change({ progress: '작업 문서를 다듬는 중' });
+      if (fixes > 2) return void change({ status: 'failed', progress: undefined, error: `작업 문서 생성 실패.  ${problem}` });
+      change({ progress: '작업 문서 수정 중' });
       text = `초안이 키트의 검사에서 떨어졌다. 아래를 고쳐 전체를 다시 답한다.\n${problem}`;
       continue;
     }
     if (!before.reviewed) {
-      change({ draft, edits: undefined, progress: '다른 AI가 계획을 검토하는 중' });
+      change({ draft, edits: undefined, progress: '계획 리뷰 중' });
       const notes = await review(game, { ...before, draft }, tasks);
       if (notes !== undefined) change({ reviewed: true });
       if (talk(game, id).status === 'dropped') return;
@@ -264,12 +264,12 @@ const run = (game: Game, id: string, message: string): void => {
 };
 
 export function startTalk(game: Game, idea: string, proto?: { id: string; html: string; summary: string }, background?: string): Talk {
-  if (!idea.trim()) throw new Problem('무엇을 만들고 싶은지 적어 주세요');
+  if (!idea.trim()) throw new Problem('내용이 비어 있음');
   const open = talks(game).filter(({ status }) => !['approved', 'dropped'].includes(status)).map(({ feature }) => feature);
   const id = `t${Date.now().toString(36)}`;
   const feature = nextFeature(game, open);
   const item: Talk = {
-    id, title: idea.trim().split('\n')[0].slice(0, 60), startedAt: Date.now(), status: 'thinking', progress: '읽어 보는 중', said: [{ who: 'me', at: Date.now(), text: idea.trim() }], feature, usage: [], waits: [], ...(background ? { background } : {}),
+    id, title: idea.trim().split('\n')[0].slice(0, 60), startedAt: Date.now(), status: 'thinking', progress: '문서 읽는 중', said: [{ who: 'me', at: Date.now(), text: idea.trim() }], feature, usage: [], waits: [], ...(background ? { background } : {}),
     ...(proto ? { proto: { id: proto.id, file: `${configOf(game).docs.design}/prototypes/${proto.id}.html`, html: `.workflow/talks/${id}.html`, summary: proto.summary } } : {}),
   };
   if (proto) writeText(join(folder(game), `${id}.html`), proto.html);
@@ -279,9 +279,9 @@ export function startTalk(game: Game, idea: string, proto?: { id: string; html: 
 }
 
 export function sayTalk(game: Game, id: string, text: string): void {
-  if (!text.trim()) throw new Problem('한마디 적어 주세요');
+  if (!text.trim()) throw new Problem('내용이 비어 있음');
   const item = talk(game, id);
-  if (item.status === 'thinking') throw new Problem('아직 생각하는 중이에요');
+  if (item.status === 'thinking') throw new Problem('작성 중. 끝난 뒤 전송 가능');
   save(game, { ...item, said: [...item.said, { who: 'me', at: Date.now(), text: text.trim() }] });
   if (item.session) run(game, id, `${editsText(item.edits)}${text.trim()}`);
   else retryTalk(game, id);
@@ -304,7 +304,7 @@ export function toTry(game: Game, tasks: { id: string; status: string }[]): { id
 export function tryDone(game: Game, id: string, index: number | undefined, state: 'good' | 'said'): void {
   const item = talk(game, id);
   const count = item.draft?.playCheck.length ?? 0;
-  if (index !== undefined && !(Number.isInteger(index) && index >= 0 && index < count)) throw new Problem('목록에 없는 것이에요');
+  if (index !== undefined && !(Number.isInteger(index) && index >= 0 && index < count)) throw new Problem('목록에 없는 항목');
   save(game, { ...item, tried: Array.from({ length: count }, (_, at) => (index === undefined ? item.tried?.[at] ?? 'good' : at === index ? state : item.tried?.[at] ?? null)) });
 }
 
@@ -316,9 +316,9 @@ export function dropTalk(game: Game, id: string): void {
 /** 명세, 작업, 구현 계획, 바뀌는 기존 테스트를 한 번에 승인한다. */
 export async function approveTalk(game: Game, id: string): Promise<string[]> {
   const item = talk(game, id);
-  if (item.status !== 'ready' || !item.draft) throw new Problem('아직 승인할 것이 없어요');
+  if (item.status !== 'ready' || !item.draft) throw new Problem('승인할 초안 없음');
   const { problem } = checkTurn(game, item, item.draft);
-  if (problem) throw new Problem(`그사이 다른 작업이 생겨 번호가 겹치거나 문서가 맞지 않아요. "다시 맞춰 줘"라고 말해 주세요. ${problem}`);
+  if (problem) throw new Problem(`작업 번호나 문서가 다른 작업과 충돌. "다시 맞춰 줘" 입력.  ${problem}`);
   const files = draftFiles(game, item);
   const paper = paperOf(game, files);
   for (const [file, text] of Object.entries(files)) writeText(join(game.root, file), text);

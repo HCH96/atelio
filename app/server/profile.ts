@@ -16,10 +16,6 @@ type AiEvent = WorkflowEvent & { type: 'ai' };
 const tokensOf = (events: AiEvent[]): number => sum(events.map(({ tokens }) => (tokens ? tokens.input + tokens.output : 0)));
 
 const span = (ms: number): string => { const seconds = Math.round(ms / 1000); if (seconds < 60) return `${seconds}초`; const minutes = Math.floor(seconds / 60); return minutes < 60 ? `${minutes}분${seconds % 60 ? ` ${seconds % 60}초` : ''}` : `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`; };
-const has = (word: string): boolean => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code < 11172 && code % 28 !== 0; };
-
-const is = (text: string): string => `${text}${has(text) ? '이에요' : '예요'}`;
-
 const waitName = (event: WorkflowEvent | undefined): string => {
   if (event?.type !== 'state') return '루프 질문';
   const { reason = '', step } = event;
@@ -59,7 +55,7 @@ export function profileOf(source: WorkflowEvent[], names: Map<string, string>, t
 
   const taskEvents = events.filter((event) => event.type === 'task');
   const taskName = (id: string): string => titles.get(id) ?? taskEvents.find(({ task }) => task === id)?.title ?? id;
-  const featureName = (id: string): string => (id === 'F00' ? '회의와 기능 지도' : names.get(id) ?? id);
+  const featureName = (id: string): string => (id === 'F00' ? '회의, 기능 정리' : names.get(id) ?? id);
   const featureRows = [...new Set(own.map(({ feature }) => feature))].map((id) => row(id, featureName(id), own.filter(({ feature }) => feature === id), calls.filter(({ feature }) => feature === id), new Set(own.filter(({ feature, task }) => feature === id && task !== id).map(({ task }) => task)).size, id === 'F00' ? { link: false } : { note: id })).sort(byTime);
   const taskRows = [...new Set(own.filter(({ feature, task }) => task !== feature).map(({ task }) => task))].map((id) => row(id, taskName(id), own.filter(({ task }) => task === id), calls.filter(({ task }) => task === id), Math.max(1, events.filter((event) => event.type === 'result' && event.task === id && !event.ok).length + 1), { note: id })).sort(byTime);
 
@@ -95,7 +91,7 @@ export function profileOf(source: WorkflowEvent[], names: Map<string, string>, t
 
   /** 시간 줄에 그릴 구간. 루프가 꺼져 있던 때는 뺀다. */
   const lanes = parts.filter(({ kind, start: from, end }) => kind !== 'off' && end > from).map(({ feature, task, kind, step, start: from, end, open }) => ({
-    id: task, feature, title: task === feature ? featureName(feature) : taskName(task), kind: worked({ kind } as Slice) ? 'work' : kind === 'human' ? 'human' : 'wait', what: step ? STEP_TITLES[step] ?? step : kind === 'human' ? '나를 기다림' : kind === 'merge-wait' ? '합치기 차례를 기다림' : '슬롯을 기다림', start: from, end, ...(open ? { open } : {}),
+    id: task, feature, title: task === feature ? featureName(feature) : taskName(task), kind: worked({ kind } as Slice) ? 'work' : kind === 'human' ? 'human' : 'wait', what: step ? STEP_TITLES[step] ?? step : kind === 'human' ? '내 답 대기' : kind === 'merge-wait' ? '병합 대기' : '슬롯 대기', start: from, end, ...(open ? { open } : {}),
   }));
 
   const [first] = steps;
@@ -107,8 +103,8 @@ export function profileOf(source: WorkflowEvent[], names: Map<string, string>, t
   return {
     since: `${start.getMonth() + 1}월 ${start.getDate()}일부터`,
     headline: {
-      text: `${first.name}${has(first.name) ? '이' : '가'} 일한 시간의 ${Math.round((first.time / time) * 100)}%를 써요`,
-      why: [jobs === 1 ? `모두 ${is(span(first.time))}.` : `${first.id === 'design' || first.id === 'split' ? '하나에' : '작업 하나에'} 평균 ${span(first.time / jobs)}, 모두 ${is(span(first.time))}.`, again > 0 ? `검사나 검토에 걸려 다시 한 시간은 전체의 ${Math.round((again / time) * 100)}%, ${is(span(again))}.` : '', queued > 60_000 ? `작업이 차례를 기다린 시간은 모두 ${is(span(queued))}.` : ''].filter(Boolean).join(' '),
+      text: `${first.name} ${Math.round((first.time / time) * 100)}%`,
+      why: [jobs === 1 ? `총 ${span(first.time)}` : `총 ${span(first.time)} · ${first.id === 'design' || first.id === 'split' ? '기획' : '작업'}당 평균 ${span(first.time / jobs)}`, again > 0 ? `재시도 ${span(again)} (전체의 ${Math.round((again / time) * 100)}%)` : '', queued > 60_000 ? `작업 대기 ${span(queued)}` : ''].filter(Boolean).join(' · '),
     },
     total: { time, tokens: tokensOf(calls), merged: mergedAt.size }, days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)), lanes, steps, features: featureRows, tasks: taskRows, redo: redo.sort((a, b) => b.at - a.at), human: { total: sum(items.map(({ time: waited }) => waited)), items },
   };

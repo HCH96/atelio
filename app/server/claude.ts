@@ -62,7 +62,7 @@ function what(path: unknown): string {
 /** 도구 이름 대신 하는 일을 적는다. */
 export function describeTool(tool: string, input: Record<string, unknown> = {}): string | undefined {
   switch (tool) {
-    case 'Read': return /\.(png|jpe?g)$/i.test(String(input.file_path)) ? '찍은 화면을 보는 중' : `${what(input.file_path)} 읽는 중`;
+    case 'Read': return /\.(png|jpe?g)$/i.test(String(input.file_path)) ? '화면 캡처 확인 중' : `${what(input.file_path)} 읽는 중`;
     case 'Grep': return '관련 있는 코드를 찾는 중';
     case 'Glob': return '파일을 찾는 중';
     case 'Edit': case 'Write': return `${what(input.file_path)} 고치는 중`;
@@ -70,9 +70,9 @@ export function describeTool(tool: string, input: Record<string, unknown> = {}):
       const command = String(input.command ?? '');
       if (/screen\.ts/.test(command)) return '게임을 띄워 화면을 보는 중';
       if (/test/.test(command)) return '테스트를 돌려 보는 중';
-      return '명령으로 확인하는 중';
+      return '명령 실행 중';
     }
-    case 'StructuredOutput': return '정리하는 중';
+    case 'StructuredOutput': return '정리 중';
     default: return undefined;
   }
 }
@@ -140,7 +140,7 @@ export function ask<T>(request: Ask): { done: Promise<Reply<T>>; stop: () => voi
       writing = ['Write', 'Edit', 'StructuredOutput'].includes(event.content_block?.name ?? '');
       written = 0;
       answer = event.content_block?.name === 'StructuredOutput' ? '' : undefined;
-      if (event.content_block?.type === 'thinking') onProgress?.('생각하는 중');
+      if (event.content_block?.type === 'thinking') onProgress?.('작업 중');
     }
     if (onSay && answer !== undefined && event?.delta?.partial_json) {
       answer += event.delta.partial_json;
@@ -150,7 +150,7 @@ export function ask<T>(request: Ask): { done: Promise<Reply<T>>; stop: () => voi
     if (writing && event?.delta?.partial_json) {
       const before = Math.floor(written / 20);
       written += event.delta.partial_json.split('\\n').length - 1;
-      if (Math.floor(written / 20) > before) onProgress?.(`${written}줄째 쓰는 중`);
+      if (Math.floor(written / 20) > before) onProgress?.(`${written}줄 작성 중`);
     }
   };
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => {

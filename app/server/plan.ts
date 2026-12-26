@@ -21,7 +21,7 @@ function fix(game: Game, id: string): Feedback {
 }
 /** 회의에서 넘긴 수정이 새 기능만큼 크다는 답이 오면, 기획이 아니라 사람이 다시 정할 일이다. */
 const fixStatus = ({ status, proposal }: Feedback): PlanStatus => (status !== 'ready' ? status : proposal?.kind === 'question' ? 'asking' : proposal?.kind === 'feature' ? 'failed' : 'ready');
-const TOO_BIG = '고치는 것보다 새로 만드는 것에 가까워요. 회의에서 새 기능으로 넘기거나, 고칠 것만 말해 주세요';
+const TOO_BIG = '수정보다 새 기능에 해당. 회의에서 새 기능으로 넘기거나 수정할 범위만 입력';
 
 export interface PlanItem { id: string; kind: 'feature' | 'fix'; title: string; status: PlanStatus; at: number; retryAt?: number }
 
@@ -75,13 +75,13 @@ export function planDetail(game: Game, id: string) {
   return {
     id, kind: 'fix', title: fixTitle(item), status, at: item.at, said: item.talked ?? [], progress: item.progress, error: item.error ?? (status === 'failed' ? TOO_BIG : undefined), retryAt: item.retryAt,
     review: real?.verdict ? { verdict: real.verdict, points: [`원인: ${real.cause}. ${real.why}`, ...real.points ?? []] } : undefined, changes: real?.changes ?? [], ...(done(item) ?? papers(game, id)),
-    decided: real?.guess ? ['바꿀 값은 AI가 짐작한 것이라 해 보고 다시 말해도 돼요'] : [], leftOut: real?.others.map((line) => `보다가 찾은 다른 문제: ${line}`) ?? [], playCheck: real?.check ? [real.check] : [], made: item.task ? [item.task] : undefined,
+    decided: real?.guess ? ['변경 값은 AI 추정. 플레이 후 재조정 가능'] : [], leftOut: real?.others.map((line) => `보다가 찾은 다른 문제: ${line}`) ?? [], playCheck: real?.check ? [real.check] : [], made: item.task ? [item.task] : undefined,
   };
 }
 
 export const sayPlan = (game: Game, id: string, text: string): void => {
   if (!isFix(id)) return sayTalk(game, id, text);
-  if (fix(game, id).status === 'thinking') throw new Problem('아직 생각하는 중이에요');
+  if (fix(game, id).status === 'thinking') throw new Problem('작성 중. 끝난 뒤 전송 가능');
   sayFeedback(game, id, text);
 };
 export const retryPlan = (game: Game, id: string): void => (isFix(id) ? retryFeedback(game, fix(game, id).id) : retryTalk(game, id));
@@ -91,10 +91,10 @@ export const approvePlanItem = (game: Game, id: string): Promise<string[]> => (i
 /** 문서 하나를 고친다. 키트의 검사에 떨어지면 넣지 않는다. */
 export function editPlan(game: Game, id: string, path: string, text: string, was: string): void {
   const item = isFix(id) ? fix(game, id) : talk(game, id);
-  if (item.status !== 'ready') throw new Problem('승인하기 전의 문서만 여기서 고칠 수 있어요');
+  if (item.status !== 'ready') throw new Problem('승인 전 문서만 수정 가능');
   const files = filesOf(game, id);
-  if (files[path] === undefined) throw new Problem('그사이 문서의 이름이 바뀌었어요. 화면을 다시 보고 고쳐 주세요');
-  if (files[path] !== was) throw new Problem('그사이 문서가 바뀌었어요. 고친 글을 복사해 두고 다시 열어 주세요');
+  if (files[path] === undefined) throw new Problem('문서 이름이 바뀜. 새로고침 후 수정');
+  if (files[path] !== was) throw new Problem('문서가 다른 곳에서 변경됨. 수정한 내용을 복사한 뒤 다시 열기');
   const next = `${text.replaceAll('\r\n', '\n').trimEnd()}\n`;
   const { problem } = checkDraft(game, { ...files, [path]: next });
   if (problem) throw new Problem(problem);
@@ -102,8 +102,8 @@ export function editPlan(game: Game, id: string, path: string, text: string, was
 }
 
 export function trackPlan(game: Game, id: string, task: string, grade: string): void {
-  if (!['가벼움', '보통', '무거움'].includes(grade)) throw new Problem('가벼움, 보통, 무거움 중에서 골라 주세요');
+  if (!['가벼움', '보통', '무거움'].includes(grade)) throw new Problem('가벼움, 보통, 무거움 중에서만 선택 가능');
   const [path, text] = Object.entries(filesOf(game, id)).find(([, one]) => new RegExp(`^id: ${task}$`, 'm').test(one)) ?? [];
-  if (!path || !text) throw new Problem('찾을 수 없는 작업이에요');
+  if (!path || !text) throw new Problem('없는 작업');
   editPlan(game, id, path, regrade(text, grade), text);
 }

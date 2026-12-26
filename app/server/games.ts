@@ -63,9 +63,9 @@ async function openGame(game: Game, root = game.root, name = game.id, tries = 0)
 export async function askGame(game: Game, url: string, name: string, query: Record<string, string | number>): Promise<unknown> {
   for (const opened of [playing.get(game.id), past.get(game.id)?.opened]) {
     const one = await opened?.catch(() => undefined);
-    if (one?.url === url && one.ask) return one.ask(name, query).catch(() => { throw new Problem('게임이 꺼졌어요. 다시 켜 주세요'); });
+    if (one?.url === url && one.ask) return one.ask(name, query).catch(() => { throw new Problem('게임이 종료됨. 다시 켜기'); });
   }
-  throw new Problem('게임이 꺼졌어요. 다시 켜 주세요');
+  throw new Problem('게임이 종료됨. 다시 켜기');
 }
 
 /** 켜는 중이거나, 켜 둔 게임이 옛 코드라 곧 새로 켤 것 같은지. 빌드가 있는 엔진은 이때 다른 빌드를 시작하면 사람이 기다린다. */
@@ -120,15 +120,15 @@ export async function playPast(game: Game, task: string): Promise<string> {
   await stopPast(game);
   const config = configOf(game);
   const commit = mergeCommit(game.root, config.mainBranch, task);
-  if (!commit) throw new Problem('아직 게임에 들어가지 않은 작업이에요');
+  if (!commit) throw new Problem('병합 전 작업');
   const opened = (async () => {
     clearPast(game);
     const added = git(game.root, 'worktree', 'add', '-q', '--detach', pastFolder(game), `${commit}^`);
-    if (added.status !== 0) throw new Problem(`고치기 전 게임을 꺼내지 못했어요. ${added.stderr}`);
+    if (added.status !== 0) throw new Problem(`수정 전 버전을 불러오지 못함.  ${added.stderr}`);
     const { setup } = config.commands;
     if (setup) {
       const result = await execShell(setup.run, { cwd: pastFolder(game), timeoutMs: setup.timeoutMinutes * 60_000 });
-      if (result.code !== 0) throw new Problem(`고치기 전 게임을 준비하지 못했어요. ${tail(outputText(result), 5)}`);
+      if (result.code !== 0) throw new Problem(`수정 전 버전 준비 실패.  ${tail(outputText(result), 5)}`);
     }
     return openGame(game, pastFolder(game), `${game.id}/past`);
   })();

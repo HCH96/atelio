@@ -17,20 +17,20 @@ export const isProject = (root: string): boolean => existsSync(join(root, 'Proje
 export const versionOf = (root: string): string => /^m_EditorVersion:\s*(\S+)/m.exec(existsSync(join(root, 'ProjectSettings/ProjectVersion.txt')) ? readFileSync(join(root, 'ProjectSettings/ProjectVersion.txt'), 'utf8') : '')?.[1] ?? '';
 
 export function projectOf(root: string): Project {
-  if (!isProject(root)) throw new EngineProblem('이 폴더는 유니티 게임이 아니에요. Assets와 ProjectSettings 폴더가 있어야 해요');
+  if (!isProject(root)) throw new EngineProblem('유니티 프로젝트가 아님. Assets와 ProjectSettings 폴더가 있어야 함');
   const version = versionOf(root);
   const engine = unities().find(({ id }) => id === version);
-  if (!engine) throw new EngineProblem(version ? `이 게임은 유니티 ${version}로 만들었는데, 이 컴퓨터에 그 버전이 없어요. 유니티 허브의 "설치"에서 ${version} 버전을 깔아 주세요. 다른 버전으로는 열지 않아요` : '이 게임이 어느 유니티로 만들어졌는지 적혀 있지 않아요. 유니티로 한 번 열어 저장해 주세요');
+  if (!engine) throw new EngineProblem(version ? `이 게임은 유니티 ${version} 프로젝트, 해당 버전 설치 안 됨. 유니티 허브의 "설치"에서 ${version} 설치 후 재시도` : '유니티 버전 기록 없음. 유니티로 한 번 열어 저장한 뒤 재시도');
   return { root, engine };
 }
 
-export const LICENSE = '유니티 라이선스가 없어서 켤 수 없어요. 유니티 허브를 열어 로그인하고, 오른쪽 위 톱니바퀴의 "라이선스"에서 "추가"를 눌러 무료 개인용 라이선스를 받아 주세요. 받은 뒤에 여기서 다시 켜면 돼요';
+export const LICENSE = '유니티 라이선스 없음. 유니티 허브 로그인 > 톱니바퀴 > 라이선스 > 추가에서 무료 개인용 라이선스를 받은 뒤 다시 켜기';
 
 /** 유니티의 기록에서 사람이 볼 이유만 고른다. */
 const NO_LICENSE = /No valid Unity Editor license|License is not active|return code 198/i;
 function reason(text: string): string {
   if (NO_LICENSE.test(text)) return LICENSE;
-  if (/another Unity instance is running with this project|Multiple Unity instances cannot open the same project/i.test(text)) return '유니티 에디터가 이 게임을 열고 있어서 빌드할 수 없어요. 에디터를 닫고 다시 해 주세요';
+  if (/another Unity instance is running with this project|Multiple Unity instances cannot open the same project/i.test(text)) return '유니티 에디터가 이 게임을 열고 있어 빌드 불가. 에디터를 닫고 재시도';
   const said = /ATELIO-PROBLEM (.+)/.exec(text)?.[1];
   if (said) return said;
   const lines = text.split(/\r?\n/).filter((line) => /error CS\d+|ATELIO-ERROR|^\s*Error building Player|An error occurred while resolving packages|Exception:/.test(line)).map((line) => line.replace('ATELIO-ERROR ', '').trim());
@@ -131,7 +131,7 @@ async function batch(project: Project, name: string, args: string[], { say, what
     const tell = (): void => {
       const seconds = Math.round((Date.now() - began) / 1000);
       const left = (took[name] ?? 0) - seconds;
-      say?.(`${what} ${seconds}초${left > 2 ? `. 약 ${left}초 남았어요` : first ? '. 처음에는 에셋을 읽느라 몇 분 걸려요' : ''}`);
+      say?.(`${what} ${seconds}초${left > 2 ? `. 약 ${left}초 남음` : first ? '. 첫 실행은 에셋을 읽느라 몇 분 걸림' : ''}`);
     };
     const timer = setInterval(tell, 1000);
     try {
@@ -178,7 +178,7 @@ export async function build(project: Project, say?: (text: string) => void): Pro
   let already = false; let made = '';
   const { ok, text } = await batch(project, 'build', ['-executeMethod', 'Atelio.Build.Player', '-atelioOut', exe], { say, what: '게임을 빌드하는 중', bridge: true, skip: () => (already = fresh()), before: () => { made = stamp(); } });
   if (already) return;
-  if (!ok || !existsSync(exe)) { rmSync(dirname(exe), { recursive: true, force: true }); throw new EngineProblem(`빌드하지 못했어요.\n${reason(text)}`); }
+  if (!ok || !existsSync(exe)) { rmSync(dirname(exe), { recursive: true, force: true }); throw new EngineProblem(`빌드 실패. \n${reason(text)}`); }
   writeFileSync(join(root, BUILT), JSON.stringify({ stamp: made, folder } satisfies Built));
   // 켜져 있는 게임의 폴더는 지워지지 않는다. 다음에 지운다.
   for (const name of readdirSync(join(root, '.workflow/unity'))) if (name.startsWith('Game-') && name !== folder) try { rmSync(join(root, '.workflow/unity', name), { recursive: true, force: true }); } catch { /* 켜져 있다. */ }

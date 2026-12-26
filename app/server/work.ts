@@ -11,10 +11,10 @@ import { configOf, type Game } from './games.ts';
 import { activity, eventsOf, loopView, openQuestions, STAGE_NAMES, taskViews, type TaskView } from './view.ts';
 
 const AGENT: Partial<Record<Step, [Role, string]>> = {
-  plan: ['implement', '계획'], 'write-tests': ['writeTests', '테스트 작성'], 'check-tests': ['checkTests', '테스트 점검'], implement: ['implement', '구현'], review: ['review', '검토'], answer: ['answer', '질문에 답하기'],
+  plan: ['implement', '계획'], 'write-tests': ['writeTests', '테스트 작성'], 'check-tests': ['checkTests', '테스트 점검'], implement: ['implement', '구현'], review: ['review', '리뷰'], answer: ['answer', '질문 답변'],
 };
-const SCRIPT: Partial<Record<Step, string>> = { prepare: '준비', checks: '자동 검사', merge: '합치기' };
-export const STEP_TITLES: Record<string, string> = { design: '회의와 문답', spec: '명세', split: '초안과 작업 쪼개기', prepare: '준비', answer: '질문에 답하기', ...STAGE_NAMES };
+const SCRIPT: Partial<Record<Step, string>> = { prepare: '준비', checks: '자동 검사', merge: '병합' };
+export const STEP_TITLES: Record<string, string> = { design: '회의, 문답', spec: '명세', split: '초안 작성', prepare: '준비', answer: '질문 답변', ...STAGE_NAMES };
 
 type StateEvent = WorkflowEvent & { type: 'state' };
 interface Now { step?: Step; merging: boolean; reason: string }
@@ -83,13 +83,13 @@ export function logOf(events: WorkflowEvent[]): { at: number; text: string; kind
         if (!event.task) return [];
         if (event.state === 'running') return event.step && !['split', 'spec', 'design'].includes(event.step) ? line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} 시작`) : [];
         if (event.state === 'human') return ['고칠 내용 승인', '값 맞추기'].includes(event.reason ?? '') ? [] : line(`${event.task} 내 차례: ${short(event.reason ?? '')}`, 'mine');
-        if (event.state === 'merge-wait') return line(`${event.task} 합치기 줄에 섬${event.reason ? `: ${short(event.reason)}` : ''}`);
-        if (event.state === 'done') return line(`${event.task} ${event.reason ?? 'main에 합침'}`, event.reason ? '' : 'good');
-        return event.reason ? line(`${event.task} ${short(event.reason)}`) : line(`${event.task} 줄에 섬`);
+        if (event.state === 'merge-wait') return line(`${event.task} 병합 대기${event.reason ? `: ${short(event.reason)}` : ''}`);
+        if (event.state === 'done') return line(`${event.task} ${event.reason ?? 'main에 병합'}`, event.reason ? '' : 'good');
+        return event.reason ? line(`${event.task} ${short(event.reason)}`) : line(`${event.task} 대기`);
       }
-      case 'result': return line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} ${event.ok ? '통과' : `떨어짐: ${short(event.reason ?? '')}`}`, event.ok ? '' : 'bad');
+      case 'result': return line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} ${event.ok ? '통과' : `실패: ${short(event.reason ?? '')}`}`, event.ok ? '' : 'bad');
       case 'ai': return event.result === 'ok' || event.role === 'talk' ? [] : line(`${event.task ?? event.feature} ${STEP_TITLES[event.step] ?? event.step}: ${event.result === 'limit' ? '사용 한도' : 'AI 실행 오류'} (${event.model})`, 'bad');
-      case 'answer': return line(`${event.task ?? event.feature} 질문에 다른 에이전트가 답함: ${short(event.answer)}`);
+      case 'answer': return line(`${event.task ?? event.feature} 질문에 에이전트가 답변: ${short(event.answer)}`);
       case 'revert': return line(`${event.task} 되돌림${event.reason ? `: ${short(event.reason)}` : ''}`);
       default: return [];
     }
@@ -99,14 +99,14 @@ export function logOf(events: WorkflowEvent[]): { at: number; text: string; kind
 // ---- 답하기 ----
 
 export interface AskView { question: string; why: string; options: { id: string; label: string; result: string }[]; recommended: number; raw?: string }
-const RETRY = { id: 'retry', label: '다시 해 보기', result: '지금까지 실패한 이유를 읽고 다른 방법으로 다시 해요' };
-const CANCEL = { id: 'cancel', label: '이 작업 그만두기', result: '작업 문서와 브랜치를 지워요. 이 작업 때문에 바꾼 명세도 되돌려요' };
+const RETRY = { id: 'retry', label: '다시 시도', result: '실패 기록을 읽고 다른 방법으로 재시도' };
+const CANCEL = { id: 'cancel', label: '이 작업 그만두기', result: '작업 문서와 브랜치 삭제, 관련 명세 변경 되돌림' };
 const isFailure = ({ aiError, content }: Question): boolean => aiError === true || /모두 실패/.test(content);
 
 function askOf(question: Question): AskView {
   const { content, recommendation, plain, plainChoice, handed, options = [], recommended = 0 } = question;
-  if (isFailure(question)) return { question: question.aiError ? 'AI 실행이 오류로 멈췄어요. 어떻게 할까요?' : '정한 횟수만큼 했지만 통과하지 못했어요. 어떻게 할까요?', why: short(content, 700), options: [question.aiError ? { ...RETRY, result: '일시적인 오류면 그대로 다시 하면 돼요' } : RETRY, CANCEL], recommended: 0, raw: recommendation };
-  const choices = options.length > 1 ? options.map((option, index) => ({ id: `o${index}`, ...option })) : [{ id: 'o0', label: plainChoice ?? short(recommendation, 120), result: '에이전트가 추천한 답이에요' }];
+  if (isFailure(question)) return { question: question.aiError ? 'AI 실행 오류' : '재시도 횟수 초과', why: short(content, 700), options: [question.aiError ? { ...RETRY, result: '일시적인 오류면 그대로 재시도' } : RETRY, CANCEL], recommended: 0, raw: recommendation };
+  const choices = options.length > 1 ? options.map((option, index) => ({ id: `o${index}`, ...option })) : [{ id: 'o0', label: plainChoice ?? short(recommendation, 120), result: '에이전트 추천' }];
   return { question: plain ?? content, why: handed ?? '', options: choices, recommended: options.length > 1 ? recommended : 0, raw: `${content}\n\n추천: ${recommendation}` };
 }
 
@@ -114,7 +114,7 @@ function askOf(question: Question): AskView {
 export function asksOf(game: Game, id: string): AskView[] {
   const record = new Store(game.root).load(id);
   if (record.status !== 'blocked') return [];
-  if (record.waiting === 'plan') return [{ question: '이 계획으로 구현할까요?', why: `무거움 트랙이라 구현하기 전에 승인을 받아요.${record.raised ? ` ${record.raised}` : ''} 바꿀 것이 있으면 직접 적으면 계획을 다시 세워요.`, options: [{ id: 'approve', label: '승인하고 구현', result: '바로 다음 단계로 가요' }, CANCEL], recommended: 0 }];
+  if (record.waiting === 'plan') return [{ question: '구현 계획 승인', why: `무거움 트랙, 구현 전 승인 단계. ${record.raised ? ` ${record.raised}` : ''} 직접 적으면 계획을 다시 작성`, options: [{ id: 'approve', label: '승인하고 구현', result: '다음 단계로 진행' }, CANCEL], recommended: 0 }];
   return openQuestions(record).map(askOf);
 }
 
@@ -122,14 +122,14 @@ export function asksOf(game: Game, id: string): AskView[] {
 export function chooseTask(game: Game, id: string, answers: { question?: string; text?: string; option?: string }[]): 'answered' | 'cancel' {
   const record = new Store(game.root).load(id);
   const asks = asksOf(game, id);
-  if (asks.length === 0) throw new Problem('지금은 답을 기다리는 것이 없어요');
-  if (answers.length !== asks.length || asks.some(({ question }, index) => answers[index].question !== undefined && answers[index].question !== question)) throw new Problem('그사이 질문이 바뀌었어요. 다시 보고 답해 주세요');
+  if (asks.length === 0) throw new Problem('대기 중인 질문 없음');
+  if (answers.length !== asks.length || asks.some(({ question }, index) => answers[index].question !== undefined && answers[index].question !== question)) throw new Problem('질문이 바뀜. 확인 후 다시 답변');
   if (answers.some(({ option, text }) => option === 'cancel' && !text?.trim())) return 'cancel';
   const lines = asks.map(({ options }, index) => {
     const { text, option } = answers[index];
     if (text?.trim()) return text.trim();
     const chosen = options.find((one) => one.id === option);
-    if (!chosen) throw new Problem('고르거나 적어 주세요');
+    if (!chosen) throw new Problem('답이 비어 있음');
     return chosen.id === 'retry' ? '지금까지 실패한 이유를 읽고, 같은 방법을 되풀이하지 말고 다시 한다' : chosen.id === 'approve' ? '' : chosen;
   });
   if (record.waiting === 'plan') {
@@ -143,7 +143,7 @@ export function chooseTask(game: Game, id: string, answers: { question?: string;
 
 // ---- 에이전트가 한 일 ----
 
-const LOG_NAMES: Record<string, string> = { ...STAGE_NAMES, implement: '구현', answer: '질문에 답하기', 'review-plan': '계획 검토', '화면-서버': '화면 서버' };
+const LOG_NAMES: Record<string, string> = { ...STAGE_NAMES, implement: '구현', answer: '질문 답변', 'review-plan': '계획 리뷰', '화면-서버': '화면 서버' };
 const MOST = 600_000;
 
 function tailOf(file: string): string {

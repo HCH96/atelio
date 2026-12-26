@@ -48,7 +48,7 @@ export function draw(puzzle, seconds) {
   pen.fillStyle = '#3a3226';
   pen.textAlign = 'center';
   pen.font = '700 .42px "Malgun Gothic", sans-serif';
-  pen.fillText(puzzle.solved ? (puzzle.number + 1 < puzzle.total ? '다 맞췄어요! 스페이스로 다음 판' : '모두 풀었어요! 스페이스로 처음부터') : `${puzzle.number + 1}번째 판 · ${puzzle.moves}번 움직임`, wide / 2, -0.35);
+  pen.fillText(puzzle.solved ? (puzzle.number + 1 < puzzle.total ? '클리어! 스페이스: 다음 판' : '전체 클리어! 스페이스: 처음부터') : `${puzzle.number + 1}번째 판 · ${puzzle.moves}번 움직임`, wide / 2, -0.35);
   pen.font = '.3px "Malgun Gothic", sans-serif';
   pen.fillText('방향키로 밀기 · Z 무르기 · R 다시', wide / 2, puzzle.rows.length + 0.6);
 }

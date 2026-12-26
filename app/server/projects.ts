@@ -149,11 +149,11 @@ const ASCII = /^[\x20-\x7e]*$/;
 
 export function createProject({ name, location = defaults().location, engine: engineId = DEFAULT, version, template = 'empty', options = {} }: { name: string; location?: string; engine?: string; version?: string; template?: string; options?: Options }): Game {
   let folder = folderName(name);
-  if (!folder || RESERVED.test(folder)) throw new Problem('프로젝트 이름을 적어 주세요');
-  if (!isAbsolute(location)) throw new Problem('만들 위치를 전체 경로로 적어 주세요. 예: C:\\게임');
+  if (!folder || RESERVED.test(folder)) throw new Problem('프로젝트 이름이 비어 있음');
+  if (!isAbsolute(location)) throw new Problem('위치는 전체 경로로 입력. 예: C:\\게임');
   const engine = engines.get(engineId);
-  if (!engine) throw new Problem('모르는 엔진이에요');
-  if (engine.latin && !ASCII.test(location)) throw new Problem(`${engine.name}은 한글이 든 폴더에서 빌드하지 못해요. 만들 위치를 영어로만 된 폴더로 바꿔 주세요. 예: C:\\Games`);
+  if (!engine) throw new Problem('지원하지 않는 엔진');
+  if (engine.latin && !ASCII.test(location)) throw new Problem(`${engine.name} 빌드는 한글 경로를 지원하지 않음. 영문 경로로 변경. 예: C:\\Games`);
   if (engine.latin && !ASCII.test(folder)) {
     folder = engine.latin;
     for (let count = 2; existsSync(join(location, folder)); count += 1) folder = `${engine.latin}-${count}`;
@@ -161,16 +161,16 @@ export function createProject({ name, location = defaults().location, engine: en
   const known = engine.versions();
   if (engine.missing && known.length === 0) throw new Problem(engine.missing);
   const picked = known.find(({ id }) => id === version) ?? known.at(0);
-  if (version && known.length > 0 && picked?.id !== version) throw new Problem(`${engine.name} ${version} 버전이 이 컴퓨터에 없어요`);
+  if (version && known.length > 0 && picked?.id !== version) throw new Problem(`${engine.name} ${version} 설치 안 됨`);
   const from = join(templatesOf(engineId), template);
-  if ( !/^\w+$/.test(template) || !existsSync(join(from, 'template.json'))) throw new Problem('고른 템플릿이 없어요');
+  if ( !/^\w+$/.test(template) || !existsSync(join(from, 'template.json'))) throw new Problem('없는 템플릿');
   const root = join(location, folder);
-  if (existsSync(root) && readdirSync(root).length > 0) throw new Problem(`"${folder}" 폴더가 이미 있어요. 이름을 바꾸거나 "기존 게임 열기"로 열어 주세요`);
+  if (existsSync(root) && readdirSync(root).length > 0) throw new Problem(`"${folder}" 폴더가 이미 있음. 이름을 바꾸거나 "기존 게임 열기" 사용`);
   const parent = existsSync(root);
   try {
     mkdirSync(root, { recursive: true });
   } catch (error) {
-    throw new Problem(`그 위치에 폴더를 만들 수 없어요. ${(error as Error).message}`);
+    throw new Problem(`폴더 생성 실패.  ${(error as Error).message}`);
   }
   try {
     cpSync(join(templatesOf(engineId), '_common'), root, { recursive: true });
@@ -178,7 +178,7 @@ export function createProject({ name, location = defaults().location, engine: en
     const title = name.trim().replace(/[<>&]/g, '');
     engine.fill(root, title, picked?.id);
     // 다른 저장소 안의 위치를 골랐어도 이 게임은 자기 기록을 따로 가진다.
-    if (run(root, 'init', '-q', '-b', 'main').status !== 0) throw new Problem('깃을 실행할 수 없어요. git-scm.com에서 깃을 설치한 뒤 다시 해 주세요');
+    if (run(root, 'init', '-q', '-b', 'main').status !== 0) throw new Problem('깃 실행 실패. git-scm.com에서 설치 후 재시도');
     initProject(root, { skip: engine.skip });
     applyOptions(root, options);
     git(root, 'add', '-A');
@@ -189,7 +189,7 @@ export function createProject({ name, location = defaults().location, engine: en
     if (parent) for (const item of readdirSync(root)) rmSync(join(root, item), { recursive: true, force: true });
     else rmSync(root, { recursive: true, force: true });
     const text = (error as Error).message;
-    if (/user\.(name|email)|tell me who you are/i.test(text)) throw new Problem('깃에 이름이 없어 첫 기록을 남길 수 없어요. 터미널에서 git config --global user.name "이름"과 user.email "메일"을 한 번 실행해 주세요');
+    if (/user\.(name|email)|tell me who you are/i.test(text)) throw new Problem('깃 사용자 정보 없음. 터미널에서 git config --global user.name "이름"과 user.email "메일" 실행 후 재시도');
     throw error;
   }
   writeJson(join(HOME, 'last.json'), { location });
@@ -220,24 +220,24 @@ function wayOf(root: string): [string, Way] | [] {
 /** 폴더를 열면 무엇이 더해지는지. 아무것도 바꾸지 않는다. */
 export function inspect(path: string) {
   const root = resolve(path.trim().replace(/^"|"$/g, ''));
-  if (!path.trim() || !statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Problem('그 폴더를 찾을 수 없어요');
+  if (!path.trim() || !statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Problem('폴더 없음');
   if (existsSync(join(root, CONFIG_FILE))) return { root, name: titleOf(root) ?? basename(root), ready: true as const };
   const [engineId, way] = wayOf(root);
   if (!engineId || !way) {
     const looks = (folder: string): boolean => [...engines.values()].some((engine) => engine.looks(folder));
     const inside = readdirSync(root, { withFileTypes: true }).find((entry) => entry.isDirectory() && looks(join(root, entry.name)));
-    throw new Problem(inside ? `여기는 게임 폴더의 바깥이에요. 안에 있는 "${inside.name}" 폴더를 골라 주세요` : `게임을 찾지 못했어요. ${[...engines.values()].map(({ name, hint }) => `${name}은 ${hint}`).join(', ')}이 있는 폴더를 골라 주세요`);
+    throw new Problem(inside ? `게임 폴더의 상위 폴더. 안에 있는 "${inside.name}" 폴더 선택` : `게임 없음. ${[...engines.values()].map(({ name, hint }) => `${name}은 ${hint}`).join(', ')}이 있는 폴더 선택`);
   }
   const prefix = run(root, 'rev-parse', '--show-prefix');
-  if (prefix.error) throw new Problem('깃을 실행할 수 없어요. git-scm.com에서 깃을 설치한 뒤 다시 해 주세요');
+  if (prefix.error) throw new Problem('깃 실행 실패. git-scm.com에서 설치 후 재시도');
   let repository = prefix.status === 0;
   if (repository && prefix.stdout.trim()) {
     // 바깥 저장소가 이 폴더를 빼 두었으면 따로 기록해도 섞이지 않는다.
-    if (run(root, 'check-ignore', '-q', '.').status !== 0) throw new Problem(`이 폴더는 더 큰 깃 저장소의 일부예요. 맨 위 폴더(${run(root, 'rev-parse', '--show-toplevel').stdout.trim()})를 열어 주세요`);
+    if (run(root, 'check-ignore', '-q', '.').status !== 0) throw new Problem(`상위 깃 저장소의 일부인 폴더. 최상위 폴더(${run(root, 'rev-parse', '--show-toplevel').stdout.trim()}) 열기`);
     repository = false;
   }
   const branch = repository ? run(root, 'symbolic-ref', '--short', '-q', 'HEAD').stdout.trim() : 'main';
-  if (repository && !branch) throw new Problem('깃이 브랜치 위에 있지 않아요. 쓰던 브랜치로 옮긴 뒤 다시 열어 주세요');
+  if (repository && !branch) throw new Problem('detached HEAD 상태. 브랜치로 체크아웃한 뒤 다시 열기');
   const commits = repository && run(root, 'rev-parse', '-q', '--verify', 'HEAD').status === 0;
   const changed = commits ? run(root, '-c', 'core.quotepath=off', 'status', '--porcelain').stdout.split('\n').filter(Boolean).length : 0;
   const ignore = !commits && way.ignore ? [{ file: '.gitignore', why: '기록에 남기지 않을 것(만들어진 파일)' }] : [];
@@ -263,7 +263,7 @@ export function openProject(path: string, options: Options = {}): Game {
     return game;
   }
   const [engineId, way] = wayOf(root) as [string, Way];
-  if (!plan.repository && run(root, 'init', '-q', '-b', 'main').status !== 0) throw new Problem('깃을 시작하지 못했어요');
+  if (!plan.repository && run(root, 'init', '-q', '-b', 'main').status !== 0) throw new Problem('깃 초기화 실패');
   const added: string[] = [];
   const put = (file: string, text: string): void => {
     if (existsSync(join(root, file))) return;
@@ -314,15 +314,15 @@ function shell(command: string, cwd: string, minutes = 3): Promise<{ ok: boolean
 const tail = (text: string): string => text.split('\n').filter(Boolean).slice(-6).join('\n');
 
 const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] = [
-  { name: '게임 폴더와 기록', run: ({ root }) => (same(realpathSync(root), realpathSync(git(root, 'rev-parse', '--show-toplevel').trim())) && git(root, 'log', '-1', '--format=%h').trim() ? '' : '이 폴더의 깃 기록을 읽을 수 없어요') },
+  { name: '게임 폴더와 기록', run: ({ root }) => (same(realpathSync(root), realpathSync(git(root, 'rev-parse', '--show-toplevel').trim())) && git(root, 'log', '-1', '--format=%h').trim() ? '' : '깃 기록을 읽을 수 없음') },
   {
     name: '설정과 문서 자리', run: ({ root }) => {
       const config = loadConfig(root);
       const branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
-      if (branch !== config.mainBranch) return `지금 브랜치(${branch})가 설정의 브랜치(${config.mainBranch})와 달라요. 루프는 ${config.mainBranch}에 합쳐요`;
+      if (branch !== config.mainBranch) return `지금 브랜치(${branch})가 설정의 브랜치(${config.mainBranch})와 다름. 루프는 ${config.mainBranch}에 병합`;
       const missing = Object.values(config.docs).filter((folder) => !existsSync(join(root, folder)));
       for (const folder of missing) mkdirSync(join(root, folder), { recursive: true });
-      return run(root, 'check-ignore', '-q', '.workflow/x').status === 0 ? '' : '작업 기록 폴더(.workflow)가 깃에 들어갈 수 있어요. .gitignore에 .workflow/ 를 한 줄 넣어 주세요';
+      return run(root, 'check-ignore', '-q', '.workflow/x').status === 0 ? '' : '작업 기록 폴더(.workflow)가 커밋될 수 있음. .gitignore에 .workflow/ 추가';
     },
   },
   {
@@ -330,11 +330,11 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
       const { commands } = loadConfig(root);
       if (commands.setup && !engineFor(root)!.prepared(root)) {
         const { ok, text } = await shell(commands.setup.run, root, commands.setup.timeoutMinutes);
-        if (!ok) return `게임을 준비하지 못했어요.\n${tail(text)}`;
+        if (!ok) return `게임 준비 실패. \n${tail(text)}`;
       }
       for (const { name, run: command, timeoutMinutes } of commands.checks) {
         const { ok, text } = await shell(command, root, timeoutMinutes);
-        if (!ok) return `"${name}" 검사가 지금 게임에서 이미 실패해요. 이대로면 고친 것도 합쳐지지 못해요. 플레이 화면에서 "검사가 실패하는 것을 고쳐 줘"라고 말해 보세요.\n${tail(text)}`;
+        if (!ok) return `"${name}" 검사가 현재 게임에서 실패. 병합 불가. 플레이 화면에 "검사가 실패하는 것을 고쳐 줘" 입력\n${tail(text)}`;
       }
       return '';
     },
@@ -342,13 +342,13 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
   {
     name: '게임 화면 찍기', run: async (game) => {
       const config = loadConfig(game.root);
-      if (!config.screen) return '화면을 띄우는 방법이 설정에 없어요';
+      if (!config.screen) return '화면 실행 설정 없음';
       const opened = await startScreen(config, game.root, join(game.root, '.workflow/logs/setup-screen.log'));
       try {
         const { file, errors } = await capture(game.root, 'setup', ['wait:1500']);
         const cover = join(game.root, '.workflow/cover.png');
         if (!existsSync(cover)) cpSync(join(game.root, SHOTS_FOLDER, file), cover);
-        return errors.length > 0 ? `게임은 켜지는데 오류가 나요.\n${errors.slice(0, 3).join('\n')}` : '';
+        return errors.length > 0 ? `게임 실행 중 오류. \n${errors.slice(0, 3).join('\n')}` : '';
       } finally {
         await opened.stop();
       }
@@ -359,7 +359,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
       const { ok, text } = await shell('claude auth status', root, 1);
       const loggedIn = /"loggedIn":\s*true/.test(text);
       if (loggedIn) return '';
-      return ok || /loggedIn/.test(text) ? 'Claude Code에 로그인되어 있지 않아요. 터미널에서 claude를 실행해 로그인해 주세요' : 'Claude Code를 찾지 못했어요. claude.com/claude-code에서 설치한 뒤 로그인해 주세요';
+      return ok || /loggedIn/.test(text) ? 'Claude Code 로그인 안 됨.  터미널에서 claude 실행 후 로그인' : 'Claude Code 없음. claude.com/claude-code에서 설치 후 로그인';
     },
   },
 ];
@@ -378,7 +378,7 @@ export function verify(game: Game): void {
       try {
         problem = await step.run(game);
       } catch (error) {
-        problem = `${{ '게임 화면 찍기': '게임 화면을 띄우지 못했어요.', '설정과 문서 자리': '설정 파일에 틀린 곳이 있어요.' }[step.name] ?? '확인하다가 오류가 났어요.'}\n${(error as Error).message.slice(0, 500)}`;
+        problem = `${{ '게임 화면 찍기': '게임 화면 실행 실패. ', '설정과 문서 자리': '설정 파일 오류. ' }[step.name] ?? '점검 중 오류. '}\n${(error as Error).message.slice(0, 500)}`;
       }
       setup.checks[index] = { name: step.name, state: problem ? 'bad' : 'ok', ...(problem ? { problem } : {}) };
       save();

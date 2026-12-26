@@ -45,7 +45,7 @@ test('게임을 하면서 바꿀 수 있는 숫자만 고른다', () => {
 test('적힌 버전으로만 연다', () => {
   put('ProjectSettings/ProjectVersion.txt', 'm_EditorVersion: 1999.1.1f1\nm_EditorVersionWithRevision: 1999.1.1f1 (abc)\n');
   assert.equal(versionOf(root), '1999.1.1f1');
-  assert.throws(() => engine.detect(root), /1999\.1\.1f1.*그 버전이 없어요/);
+  assert.throws(() => engine.detect(root), /1999\.1\.1f1.*해당 버전 설치 안 됨/);
 });
 
 test('빌드하는 동안 들어가는 도우미 코드는 직접 커밋해도 섞이지 않는다', () => {

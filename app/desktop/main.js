@@ -44,7 +44,7 @@ const icon = () => nativeImage.createFromPath(join(import.meta.dirname, 'icon.pn
 
 function fail(message) {
   if (HIDDEN) { console.error(message); return app.exit(1); }
-  dialog.showErrorBox('Atelio를 켤 수 없어요', message);
+  dialog.showErrorBox('Atelio 실행 실패', message);
   app.exit(1);
 }
 
@@ -53,7 +53,7 @@ function startServer(port = Number(process.env.ATELIO_PORT ?? 4700)) {
     const child = spawn('node', [join(root, 'app/server/main.ts')], { cwd: root, windowsHide: true, env: { ...process.env, ATELIO_CHILD: '1', ATELIO_PORT: String(port) } });
     server = child;
     let text = '';
-    child.on('error', (error) => reject(new Error(error.code === 'ENOENT' ? 'Node.js 24 이상이 필요해요. nodejs.org에서 설치한 뒤 다시 켜 주세요.' : error.message)));
+    child.on('error', (error) => reject(new Error(error.code === 'ENOENT' ? 'Node.js 24 이상 버전 없음.  nodejs.org에서 설치 후 재실행' : error.message)));
     const read = (chunk) => {
       text = (text + chunk).slice(-8000);
       const ready = /ATELIO (http:\S+)/.exec(text);
@@ -63,7 +63,7 @@ function startServer(port = Number(process.env.ATELIO_PORT ?? 4700)) {
     child.stderr.setEncoding('utf8').on('data', read);
     child.on('exit', (code) => {
       if (/이미 쓰고 있음/.test(text) && port < 4900) startServer(port + 100).then(done, reject);
-      else if (!address) reject(new Error(text.trim().split('\n').slice(-12).join('\n') || `서버가 바로 꺼졌어요 (${code})`));
+      else if (!address) reject(new Error(text.trim().split('\n').slice(-12).join('\n') || `서버가 바로 종료됨 (${code})`));
       else if (!quitting) {
         // 서버가 죽어도 기록은 파일에 있다. 다시 켜고 화면을 새로 연다.
         startServer(port).then((url) => { address = url; window?.loadURL(`${url}${window.webContents.getURL().replace(/^[^#]*/, '')}`); }, (error) => fail(error.message));
@@ -156,7 +156,7 @@ function toast({ title, body, to, folder }) {
 
 // 두 번째 실행의 argv는 순서가 바뀔 수 있어서 읽은 값을 따로 넘긴다.
 if (!app.requestSingleInstanceLock({ note: toastOf(process.argv) })) app.quit();
-else if (!root) app.whenReady().then(() => fail('Atelio 폴더를 찾을 수 없어요. exe는 Atelio 폴더 안에 두어야 해요.'));
+else if (!root) app.whenReady().then(() => fail('Atelio 폴더 없음. exe는 Atelio 폴더 안에 있어야 함'));
 else {
   app.on('second-instance', (_, _argv, _folder, { note } = {}) => {
     // 이 신호는 윈도우 메시지를 처리하는 도중에 온다. 그 안에서 띄운 알림은 오류도 없이 사라져서 한 박자 뒤에 띄운다.
@@ -191,7 +191,7 @@ else {
     if (HIDDEN) return open();
     tray = new Tray(icon().resize({ width: 16, height: 16 }));
     tray.setToolTip('Atelio');
-    tray.setContextMenu(Menu.buildFromTemplate([{ label: '열기', click: () => open() }, { label: '끝내기 (루프는 계속 돌아요)', click: () => app.quit() }]));
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: '열기', click: () => open() }, { label: '종료 (루프는 계속 실행)', click: () => app.quit() }]));
     tray.on('click', () => open());
     const note = toastOf(process.argv);
     if (!note) return open();

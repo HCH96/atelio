@@ -112,7 +112,7 @@ export function BranchLines({ rows, height, chosen }) {
 
 // ---- 시간 ----
 
-const KINDS = { work: '에이전트와 검사', human: '나를 기다림', wait: '차례를 기다림 (끊긴 곳은 루프가 꺼진 때)' };
+const KINDS = { work: '실행', human: '내 답 대기', wait: '대기 (끊긴 구간은 루프 꺼짐)' };
 const RANGE = 10 * 60_000;
 /** 쉬지 않고 이어진 때끼리 묶는다. */
 export function sessionsOf(lanes) {
@@ -126,7 +126,7 @@ export function sessionsOf(lanes) {
 /** 한 번에 가장 많이 겹쳐 돈 작업 수 */
 export const mostAtOnce = (parts) => Math.max(0, ...parts.map(({ start }) => new Set(parts.filter((one) => one.start <= start && one.end > start).map(({ id }) => id)).size));
 
-/** 작업마다 한 줄. 위아래로 겹친 구간이 동시에 돈 시간이다. */
+/** 작업마다 한 줄. 위아래로 겹친 구간이 동시에 실행 시간이다. */
 export function Lanes({ game, lanes, at, pick }) {
   const sessions = sessionsOf(lanes);
   const [tip, setTip] = useState();
@@ -145,8 +145,8 @@ export function Lanes({ game, lanes, at, pick }) {
   const place = (time) => Math.max(0, Math.min(100, ((time - now.start) / long) * 100));
   const say = ({ what, title, start, end, open }) => `${what} ${clock(start)}~${open ? '지금' : clock(end)}, ${span(end - start)} · ${title}`;
   const day = new Date(now.start);
-  return html`<section class="lanes-box"><header class="section-head"><h2>언제 무엇이 겹쳐 돌았나</h2><span class="turn-page"><button type="button" class="icon" aria-label="이전 때" title="이전 때" disabled=${index === 0} onClick=${() => pick(index - 1)}><${Icon} of="←" /></button><span class="number">${day.getMonth() + 1}월 ${day.getDate()}일 ${clock(now.start)}~${clock(now.end)}</span><button type="button" class="icon" aria-label="다음 때" title="다음 때" disabled=${index === sessions.length - 1} onClick=${() => pick(index + 1)}><${Icon} of="›" /></button></span></header>
-    <p class="below" aria-live="polite">${tip ?? html`<span class="legend">${Object.entries(KINDS).filter(([kind]) => own.some((part) => part.kind === kind)).map(([kind, name]) => html`<span><i class=${kind}></i>${name}</span>`)}</span><span>한 번에 가장 많이 돈 것 ${mostAtOnce(works)}개</span>`}</p>
+  return html`<section class="lanes-box"><header class="section-head"><h2>타임라인</h2><span class="turn-page"><button type="button" class="icon" aria-label="이전 구간" title="이전 구간" disabled=${index === 0} onClick=${() => pick(index - 1)}><${Icon} of="←" /></button><span class="number">${day.getMonth() + 1}월 ${day.getDate()}일 ${clock(now.start)}~${clock(now.end)}</span><button type="button" class="icon" aria-label="다음 구간" title="다음 구간" disabled=${index === sessions.length - 1} onClick=${() => pick(index + 1)}><${Icon} of="›" /></button></span></header>
+    <p class="below" aria-live="polite">${tip ?? html`<span class="legend">${Object.entries(KINDS).filter(([kind]) => own.some((part) => part.kind === kind)).map(([kind, name]) => html`<span><i class=${kind}></i>${name}</span>`)}</span><span>최대 동시 실행 ${mostAtOnce(works)}개</span>`}</p>
     <div class="lanes" onMouseLeave=${() => setTip()}><div class="lane axis"><span></span><span class="lane-track">${ticks.map((time) => html`<b style=${{ left: `${place(time)}%` }}>${clock(time)}</b>`)}</span></div>${rows.map(({ id, list }) => html`<a class="lane" key=${id} href=${id.includes('-') ? link(game, 'work', id) : id === 'F00' ? link(game, 'meet') : link(game, 'features', id)}><span class="lane-name">${id.includes('-') && html`<span class="id">${id}</span>`}${list[0].title}</span><span class="lane-track">${ticks.map((time) => html`<u style=${{ left: `${place(time)}%` }}></u>`)}
         ${list.map((part) => html`<i class=${part.kind} role="img" aria-label=${say(part)} style=${{ left: `min(100% - 3px, ${place(part.start)}%)`, width: `max(3px, ${place(part.end) - place(part.start)}% - 1px)` }} onMouseEnter=${() => setTip(say(part))}></i>`)}</span></a>`)}</div></section>`;
 }
@@ -165,7 +165,7 @@ export function Share({ rows, to }) {
 export function Days({ days, pick }) {
   const shown = days.slice(-14);
   const one = (key, name, say) => { const most = Math.max(...shown.map((day) => day[key]), 1); return html`<figure class="days"><figcaption>${name}</figcaption><div>${shown.map((day) => { const [, month, date] = day.day.split('-').map(Number); return html`<button type="button" key=${day.day} disabled=${!day.time} title=${`${month}월 ${date}일 ${name} ${say(day[key])}`} onClick=${() => pick(day.day)}><b>${day[key] ? say(day[key]) : ''}</b><i style=${{ height: `${(day[key] / most) * 80}px` }}></i><small>${month}.${date}</small></button>`; })}</div></figure>`; };
-  return html`<div class="days-row">${one('time', '돈 시간', span)}${one('tokens', '토큰', count)}${one('merged', '합친 작업', (value) => `${value}개`)}</div>`;
+  return html`<div class="days-row">${one('time', '실행 시간', span)}${one('tokens', '토큰', count)}${one('merged', '병합된 작업', (value) => `${value}개`)}</div>`;
 }
 
 export const TaskHead = ({ task }) => html`<span class="node-head"><span class="id">${task.id}</span>${task.status && html`<${Mark} status=${task.status} />`}</span>`;

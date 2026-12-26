@@ -12,7 +12,7 @@ const [id = 'unity', asked] = process.argv.slice(2);
 const engine = (await loadEngines()).get(id);
 if (!engine) { console.error(`모르는 엔진: ${id}`); process.exit(1); }
 const version = asked ? engine.versions().find((one) => one.id === asked) : engine.versions()[0];
-if (!version) { console.error(asked ? `${engine.name} ${asked}이 이 컴퓨터에 없어요` : engine.missing); process.exit(1); }
+if (!version) { console.error(asked ? `${engine.name} ${asked} 설치 안 됨` : engine.missing); process.exit(1); }
 
 const stamp = new Date().toLocaleString('sv').replace(/\D/g, '').slice(2, 12);
 const place = join(import.meta.dirname, '../test-projects');
@@ -70,7 +70,7 @@ const merged = async (before: number): Promise<string> => {
 const settled = (): Promise<any> => until(async () => { const { setup } = await api(`game/${game}`); return setup?.done && setup; }, 30, '처음 살펴보기가 30분 안에 끝나지 않음');
 const count = async (): Promise<number> => (await api(`game/${game}`)).tasks.length;
 
-console.log(`${engine.name} ${version.name}을 처음부터 끝까지 돌려 봐요. 20~40분 걸리고, 그동안 다른 일을 해도 돼요.\n`);
+console.log(`${engine.name} ${version.name} 전체 점검. 20~40분 걸림\n`);
 try {
   await until(() => fetch(base + 'home').then(({ ok }) => ok, () => false), 1, '서버가 켜지지 않음');
   await step('새 프로젝트 만들기', async () => { ({ id: game, root } = await api('projects/new', { name: `check-${id}-${stamp}`, location: place, engine: id, version: version.id, template: 'platformer' })); return root; });
@@ -154,5 +154,5 @@ if (good) {
   const known = JSON.parse(readFileSync(file, 'utf8')) as string[];
   if (!version.tested) writeFileSync(file, `${JSON.stringify([...known, version.id])}\n`);
 }
-console.log(`\n${good ? `다 됐어요. 이제 앱에서 ${engine.name} ${version.name} 옆의 "확인 안 함"이 사라져요.` : `${results.find(({ ok }) => !ok)!.name}에서 멈췄어요. 위의 이유를 보고 고친 뒤 같은 명령을 다시 돌리면 돼요.`}\n기록: ${join(shots, 'result.json')}`);
+console.log(`\n${good ? `완료. 앱에서 ${engine.name} ${version.name} 옆의 "확인 안 함" 표시 해제` : `${results.find(({ ok }) => !ok)!.name}에서 실패. 원인 해결 후 같은 명령으로 재실행`}\n기록: ${join(shots, 'result.json')}`);
 process.exit(good ? 0 : 1);

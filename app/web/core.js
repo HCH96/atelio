@@ -116,7 +116,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
 }
 
 export const STATUS = {
-  running: ['▶', '도는 중', 'run'], queued: ['·', '대기', 'wait'], ask: ['?', '질문', 'ask'], plan: ['?', '계획 승인', 'ask'], stuck: ['■', '실패', 'stuck'], done: ['✓', '합쳐짐', 'done'], reverted: ['↩', '되돌림', 'wait'],
+  running: ['▶', '실행 중', 'run'], queued: ['·', '대기', 'wait'], ask: ['?', '질문', 'ask'], plan: ['?', '계획 승인', 'ask'], stuck: ['■', '실패', 'stuck'], done: ['✓', '병합됨', 'done'], reverted: ['↩', '되돌림', 'wait'],
 };
 export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${text ?? name}</span>`; };
 export const GRADES = Object.fromEntries([['light', '가벼움'], ['normal', '보통'], ['heavy', '무거움']].flatMap(([key, name]) => [[key, name], [name, name]]));
@@ -187,19 +187,19 @@ export function Sheet({ close, title, note, actions, beside, children }) {
     ${beside}<div class="sheet"><header><div><h2 tabindex="-1">${title}</h2>${note && html`<p class="sheet-note">${note}</p>`}</div>${actions}<button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></header><div class="sheet-body">${children}</div></div></dialog>`;
 }
 
-/** 고치기 전과 뒤를 나란히. 한 곳만 달라졌으면 그곳을 크게 보여 주고, 달라진 것이 없으면 접어 둔다. */
+/** 수정 전과 뒤를 나란히. 한 곳만 달라졌으면 그곳을 크게 보여 주고, 달라진 것이 없으면 접어 둔다. */
 function Pair({ game, name, before, after }) {
   const [whole, setWhole] = useState(false);
   const found = useDiff(before && flow(game, before), flow(game, after));
-  if (!before) return html`<figure class="pair"><div><figcaption>고친 뒤 찍은 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
-  if (found?.same && !whole) return html`<p class="quiet">그림으로는 차이가 거의 없어요. 위의 <b>해 보기</b>로 직접 느껴 보세요. <button type="button" class="text-button" onClick=${() => setWhole(true)}>그래도 보기</button></p>`;
+  if (!before) return html`<figure class="pair"><div><figcaption>수정 후 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
+  if (found?.same && !whole) return html`<p class="quiet">그림 차이 거의 없음. 위의 <b>해 보기</b>로 직접 확인 <button type="button" class="text-button" onClick=${() => setWhole(true)}>그래도 보기</button></p>`;
   const box = whole ? undefined : found?.box;
-  return html`<figure class="pair">${[['고치기 전', before], ['고친 뒤', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} hit=${path === after ? found?.hit : undefined} alt=${`${name} ${title}`} /></div>`)}</figure>
-    ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '달라진 곳만 크게 보기' : '전체 화면으로 보기'}</button>`}`;
+  return html`<figure class="pair">${[['수정 전', before], ['수정 후', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} hit=${path === after ? found?.hit : undefined} alt=${`${name} ${title}`} /></div>`)}</figure>
+    ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '달라진 부분 확대' : '전체 화면으로 보기'}</button>`}`;
 }
 export const Shots = ({ game, shots, conditions = [] }) => shots.map((shot, index) => { const said = conditions.find(({ id }) => shot.name.startsWith(`${id}-`))?.text.replaceAll('`', '').replace(/\s*\(R\d[^)]*\)/g, '');
   // 조건에는 찍는 방법이 섞여 있다. 사람이 읽을 수 있는 문장일 때만 제목으로 쓴다.
-  const about = shots.length > 1 && (said && !/[{}_:]|\b(?:click|store|wait|key|hold)/.test(said) ? said : `${index + 1}번째로 확인한 화면`); return html`<div key=${shot.name}>${about && html`<p class="quiet">${about}</p>`}<${Pair} game=${game} ...${shot} /></div>`; });
+  const about = shots.length > 1 && (said && !/[{}_:]|\b(?:click|store|wait|key|hold)/.test(said) ? said : `${index + 1}번 화면`); return html`<div key=${shot.name}>${about && html`<p class="quiet">${about}</p>`}<${Pair} game=${game} ...${shot} /></div>`; });
 
 /** 먼저 끝나야 하는 것부터 차례대로. 어느 화면에서나 같은 순서로 보인다. */
 export function inOrder(tasks) {
@@ -218,12 +218,12 @@ export function Left({ until }) {
   const [, tick] = useState(0);
   useEffect(() => { const timer = setInterval(() => tick((old) => old + 1), 5000); return () => clearInterval(timer); }, []);
   const left = (until - Date.now()) / 1000;
-  return html`<span class="quiet left">${left > 90 ? `약 ${Math.round(left / 60)}분 남았어요` : left > 20 ? '1분쯤 남았어요' : left > -20 ? '예상한 시간이 다 돼 가요' : `보통보다 ${Math.max(1, Math.round(-left / 60))}분 더 걸리는 중`}</span>`;
+  return html`<span class="quiet left">${left > 90 ? `약 ${Math.round(left / 60)}분 남음` : left > 20 ? '약 1분 남음' : left > -20 ? '곧 완료' : `보통보다 ${Math.max(1, Math.round(-left / 60))}분 지연`}</span>`;
 }
 /** 바뀌는 값. 색이면 견본을 함께 보여 준다. */
 export const Value = ({ text }) => { const color = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3})\b/i.exec(text)?.[0]; return html`${color && html`<i class="swatch" style=${{ background: color }} aria-hidden="true"></i>`}${text}`; };
 /** 원인이라고 할 것이 없으면 빈 글자 */
-export const causeText = (cause = '') => ({ '모호한 명세': '규칙이 모호하게 적혀 있었어요', '구현 실수': '만들 때 실수가 있었어요', '테스트가 못 잡음': '자동 검사가 놓쳤어요', '처음에 생각하지 못함': '', '실제 환경 문제': '이 컴퓨터나 브라우저에서만 생기는 문제였어요' }[cause] ?? cause);
+export const causeText = (cause = '') => ({ '모호한 명세': '모호한 명세', '구현 실수': '구현 실수', '테스트가 못 잡음': '테스트에서 못 잡음', '처음에 생각하지 못함': '', '실제 환경 문제': '특정 환경에서만 발생' }[cause] ?? cause);
 
 export const Usage = ({ usage }) => {
   const parts = [['5시간 한도', usage?.fiveHour], ['7일 한도', usage?.week]].filter(([, value]) => value);
@@ -284,7 +284,7 @@ export function Lines({ said, status, live, progress, children }) {
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [said.length, status, live?.length]);
   return html`<div class="lines">${said.map((line, index) => (line.who === 'me' ? html`<div class="me-said" key=${index}>${/^→ /m.test(line.text) ? line.text.split('\n').map((one) => html`<p class=${one.startsWith('→ ') ? '' : 'quiet'}>${one.replace(/^→ /, '')}</p>`) : html`<${Told} text=${line.text} />`}</div>`
       : html`<div class="ai-said" key=${index}><${Text} source=${line.text} /></div>`))}
-    ${status === 'thinking' && html`<div class="ai-said">${live && html`<${Text} source=${live} />`}<p class="mark run"><${Icon} of="▶" /> ${progress ?? '생각하는 중'}</p></div>`}${children}<div ref=${end}></div></div>`;
+    ${status === 'thinking' && html`<div class="ai-said">${live && html`<${Text} source=${live} />`}<p class="mark run"><${Icon} of="▶" /> ${progress ?? '작성 중'}</p></div>`}${children}<div ref=${end}></div></div>`;
 }
 
 /** 줄 단위로 견준다. 바뀌지 않은 줄은 앞뒤 두 줄만 남긴다. */

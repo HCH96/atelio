@@ -31,17 +31,17 @@ export function Board({ game, item, said, numbers: held, at, values, start, chan
   const moved = values ? numbers.filter(({ now }, index) => values[index] !== now).length : 0;
   const missing = item && applied && applied.length < numbers.length;
   const groups = Object.entries(Object.groupBy(numbers.map((one, index) => ({ ...one, index })), ({ group }) => group ?? ''));
-  return html`<header class="board-head"><h2>직접 맞추기</h2><${Button} small run=${close}>그만 맞추기</${Button}></header>
+  return html`<header class="board-head"><h2>직접 맞추기</h2><${Button} small run=${close}>조정 닫기</${Button}></header>
     ${said && html`<div class="pad"><p class="mine-said">${said}</p></div>`}
     ${numbers.length === 0 && (data?.status === 'failed' ? html`<div class="pad"><p class="mark stuck"><${Icon} of="■" /> ${data.error}</p><${Button} run=${scan}>다시 찾기</${Button}></div>`
-      : html`<div class="pad"><p class="mark run"><${Icon} of="▶" /> 이 게임의 숫자를 찾는 중</p><p class="quiet">처음 한 번만 1분쯤 걸려요. 게임은 계속해도 돼요</p></div>`)}
+      : html`<div class="pad"><p class="mark run"><${Icon} of="▶" /> 조정할 값 찾는 중</p><p class="quiet">처음 한 번만 약 1분. 플레이 계속 가능</p></div>`)}
     ${values && groups.map(([group, items]) => html`<section class="numbers" key=${group}>${group && html`<h3>${group}</h3>`}${items.map(({ name, unit, now, next, min, max, step, index }) => html`<div class=${`one ${values[index] === now ? '' : 'moved'}`} key=${index}>
-        <span><label for=${`number-${index}`}>${name}</label> ${!item && values[index] !== now && html`<button type="button" class="link" onClick=${() => pick(index, now)}>원래 ${now}${unit}</button>`}</span><span class="number"><${Typed} label=${`${name} 숫자로 적기`} value=${values[index]} done=${(text) => pick(index, Math.min(max, Math.max(min, text === '' ? now : Number(text))))} />${unit}</span>
+        <span><label for=${`number-${index}`}>${name}</label> ${!item && values[index] !== now && html`<button type="button" class="link" onClick=${() => pick(index, now)}>원래 ${now}${unit}</button>`}</span><span class="number"><${Typed} label=${`${name} 숫자 입력`} value=${values[index]} done=${(text) => pick(index, Math.min(max, Math.max(min, text === '' ? now : Number(text))))} />${unit}</span>
         <input id=${`number-${index}`} type="range" min=${min} max=${max} step=${step} value=${values[index]} onInput=${(event) => set(index, Number(event.target.value))} onChange=${back} />
         <small class="range">${min} ~ ${max}</small>
         ${item && html`<p class="picks">${[[now, '지금'], [next, 'AI 추천']].map(([value, word]) => html`<button type="button" class="link" aria-pressed=${values[index] === value} onClick=${() => pick(index, value)}>${word} ${value}${unit}</button>`)}</p>`}</div>`)}</section>`)}
-    ${values && html`<footer class="board-foot">${missing ? html`<p>이 값은 여기서 바로 바꿔 볼 수 없어요. 그만 맞추고 ‘이대로 고치기’를 눌러 주세요.</p>`
-        : item || moved > 0 ? html`<${Button} kind="main" run=${async () => { await api(inGame(game, item ? `feedback/${item.id}/settle` : 'board/settle'), item ? { values } : { held: numbers.map((one, index) => ({ ...one, value: values[index] })) }); done(); }}>${item ? '이 값으로 고치기' : `바꾼 것 ${moved}개 게임에 넣기`}</${Button}>` : html`<p>막대를 움직이면 게임이 바로 달라져요.</p>`}
-      <p class="quiet">바로 안 달라지면 게임 아래 ‘처음부터 다시’를 눌러 보세요</p>
-      <p class="quiet">${item ? html`<button type="button" class="link" onClick=${() => more(numbers.map((one, index) => ({ ...one, value: values[index] })))}>다른 숫자도 만지기</button>` : working ? html`<span class="mark run"><${Icon} of="▶" /> 게임이 바뀌어서 숫자를 다시 찾는 중</span>` : newer ? html`<button type="button" class="link" onClick=${start}>새로 찾은 숫자 보기</button>` : html`찾는 숫자가 없으면 <button type="button" class="link" onClick=${scan}>숫자 다시 찾기</button>`}</p></footer>`}`;
+    ${values && html`<footer class="board-foot">${missing ? html`<p>직접 조정할 수 없는 값. 조정을 닫고 ‘이대로 수정’ 사용</p>`
+        : item || moved > 0 ? html`<${Button} kind="main" run=${async () => { await api(inGame(game, item ? `feedback/${item.id}/settle` : 'board/settle'), item ? { values } : { held: numbers.map((one, index) => ({ ...one, value: values[index] })) }); done(); }}>${item ? '이 값으로 저장' : `바꾼 것 ${moved}개 저장`}</${Button}>` : html`<p>막대를 움직이면 게임에 바로 적용</p>`}
+      <p class="quiet">적용되지 않으면 게임 아래 ‘처음부터 다시’</p>
+      <p class="quiet">${item ? html`<button type="button" class="link" onClick=${() => more(numbers.map((one, index) => ({ ...one, value: values[index] })))}>다른 값 조정</button>` : working ? html`<span class="mark run"><${Icon} of="▶" /> 게임이 바뀌어 값을 다시 찾는 중</span>` : newer ? html`<button type="button" class="link" onClick=${start}>새로 찾은 값 보기</button>` : html`원하는 값이 없을 때 <button type="button" class="link" onClick=${scan}>값 다시 찾기</button>`}</p></footer>`}`;
 }

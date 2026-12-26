@@ -42,7 +42,7 @@ async function scan(game: Game): Promise<void> {
   const at = readJson<Saved>(fileOf(game))?.at;
   const save = (saved: Saved): void => writeJson(fileOf(game), { ...(old ? { numbers: old, at } : {}), ...saved });
   const began = Date.now();
-  save({ status: 'thinking', progress: '코드를 읽는 중' });
+  save({ status: 'thinking', progress: '코드 읽는 중' });
   const { model, effort } = settings().fix;
   const reply = await ask<{ numbers: Omit<Number_, 'next'>[] }>({
     model, effort, cwd: game.root, schema: SCHEMA, access: 'read', onProgress: (progress) => save({ status: 'thinking', progress }),
@@ -62,7 +62,7 @@ ${engineOf(game).knob ? `- ${engineOf(game).knob!.guide}\n` : ''}- 게임이 도
   recordTalk(game, { feature: 'F00' }, 'spec', [{ ...reply.usage, at: Date.now() }]);
   const { knob, code } = engineOf(game);
   const numbers = usable(game, reply.data.numbers.filter((item) => knob?.fits(game.root, item) ?? true).map((item) => ({ ...item, next: item.now })), code, MOST) as Number_[];
-  save(numbers.length > 0 ? { status: 'ready', numbers, at: began } : { status: 'failed', error: '막대로 만질 만한 숫자를 찾지 못했어요' });
+  save(numbers.length > 0 ? { status: 'ready', numbers, at: began } : { status: 'failed', error: '조정할 수 있는 값 없음' });
 }
 
 const same = (one: { file: string; code: string; now: number }, other: typeof one): boolean => one.file === other.file && one.now === other.now && (one.code.includes(other.code) || other.code.includes(one.code));
@@ -70,7 +70,7 @@ const same = (one: { file: string; code: string; now: number }, other: typeof on
 /** 다음에 게임을 켤 때부터 막대가 듣는다. 만지던 값이 있으면 이어받는다. 화면은 여기서 준 숫자를 붙잡고 쓴다. */
 export function openBoard(game: Game, held: Held[] = []): { numbers: Number_[]; values: number[]; at?: number } {
   const { numbers = [], at } = board(game);
-  if (numbers.length === 0) throw new Problem('아직 찾은 숫자가 없어요');
+  if (numbers.length === 0) throw new Problem('찾은 값 없음');
   const values = numbers.map((item) => Math.min(item.max, Math.max(item.min, held.find((one) => same(one, item))?.value ?? item.now)));
   startTuning(game, 'board', numbers);
   setTuning(game, values);
@@ -83,10 +83,10 @@ export async function settleBoard(game: Game, held: Held[]): Promise<void> {
   // 연 뒤에 게임이 바뀌었을 수 있으니 순서가 아니라 코드 조각으로 짝짓는다.
   const moved = held.filter(({ now, value }) => value !== now).map((one) => {
     const item = numbers.find((number) => same(one, number));
-    if (!item || !Number.isFinite(one.value)) throw new Problem('그사이 게임이 바뀌어서 어느 숫자인지 알 수 없어요. 직접 맞추기를 닫았다가 다시 열어 주세요');
+    if (!item || !Number.isFinite(one.value)) throw new Problem('게임이 바뀌어 값의 위치를 찾지 못함. 직접 맞추기를 닫고 다시 열기');
     return { ...item, value: Math.min(item.max, Math.max(item.min, one.value)) };
   });
-  if (moved.length === 0) throw new Problem('바꾼 숫자가 없어요');
+  if (moved.length === 0) throw new Problem('바꾼 값 없음');
   setTuning(game, held.map(({ value }) => value));
   await addExact(game, moved, moved.map(({ name, unit, now, value }) => `${name} ${now} → ${value}${unit}`).join(', '), `사람이 숫자 판에서 게임을 하면서 값을 직접 맞췄다. 이 값이 답이다. 되묻거나 다른 값으로 바꾸지 않는다. 종류는 fix, guess는 false, knobs는 빈 목록이다. 모두 작업 하나에 담고, 이 숫자가 적힌 명세도 새 값으로 고친다.\n\n${moved.map(({ name, file, code, now, value }) => `- ${name}: ${file} 의 \`${code}\` 에서 ${now} → ${value}`).join('\n')}`);
 }

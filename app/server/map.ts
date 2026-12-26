@@ -17,14 +17,14 @@ export const mapJob = (game: Game): MapJob | undefined => readJson<MapJob>(fileO
 const busy = new Set<string>();
 
 export function startMap(game: Game): void {
-  if (busy.has(game.id)) throw new Problem('이미 읽는 중이에요');
-  if (features(game).length > 0) throw new Problem('이미 기능이 적혀 있어요');
+  if (busy.has(game.id)) throw new Problem('이미 읽는 중');
+  if (features(game).length > 0) throw new Problem('이미 기능 문서가 있음');
   busy.add(game.id);
   work(game).catch((error: Error) => writeJson(fileOf(game), { status: 'failed', error: error.message })).finally(() => busy.delete(game.id));
 }
 
 async function work(game: Game): Promise<void> {
-  writeJson(fileOf(game), { status: 'thinking', progress: '게임을 훑어보는 중' });
+  writeJson(fileOf(game), { status: 'thinking', progress: '게임 코드 읽는 중' });
   const { model, effort } = settings().map;
   const orphans = taskViews(game).map(({ id, title }) => `- ${id} ${title}`);
   const { done } = ask<Found>({

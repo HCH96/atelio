@@ -16,20 +16,20 @@ export const associationOf = (root: string): string => { const file = projectFil
 
 export function projectOf(root: string): Project {
   const file = projectFile(root);
-  if (!file) throw new EngineProblem('이 폴더에 .uproject 파일이 없어요');
+  if (!file) throw new EngineProblem('.uproject 파일 없음');
   const version = associationOf(root);
   const engine = unreals().find(({ id }) => id.toLowerCase() === version.toLowerCase());
-  if (!engine) throw new EngineProblem(version ? `이 게임은 언리얼 ${version}로 만들었는데, 이 컴퓨터에 그 버전이 없어요. 에픽 게임즈 런처에서 ${version} 버전을 깔아 주세요. 다른 버전으로는 열지 않아요` : '이 게임이 어느 언리얼로 만들어졌는지 적혀 있지 않아요. 언리얼 에디터로 한 번 열어 저장해 주세요');
+  if (!engine) throw new EngineProblem(version ? `이 게임은 언리얼 ${version} 프로젝트, 해당 버전 설치 안 됨. 에픽 게임즈 런처에서 ${version} 설치 후 재시도` : '언리얼 버전 기록 없음. 언리얼 에디터로 한 번 열어 저장한 뒤 재시도');
   const source = join(root, 'Source');
   const target = existsSync(source) ? readdirSync(source).find((name) => name.endsWith('Editor.Target.cs'))?.replace(/\.Target\.cs$/, '') : undefined;
-  if (target && !/^[\x20-\x7e]*$/.test(root)) throw new EngineProblem('언리얼은 한글이 든 폴더에서 C++ 코드를 빌드하지 못해요. 게임 폴더를 영어로만 된 경로로 옮긴 뒤 다시 열어 주세요');
+  if (target && !/^[\x20-\x7e]*$/.test(root)) throw new EngineProblem('언리얼 C++ 빌드는 한글 경로를 지원하지 않음. 게임 폴더를 영문 경로로 옮긴 뒤 다시 열기');
   return { file: join(root, file), root, engine, ...(target ? { target } : {}) };
 }
 
 /** 빌드 기록에서 사람이 볼 오류만 고른다. */
 function reason(text: string): string {
-  if (/Live Coding is active/i.test(text)) return '언리얼 에디터가 이 게임을 열고 있어서 빌드할 수 없어요. 에디터를 닫고 다시 해 주세요';
-  if (/LNK1104|cannot open file .*\.dll|being used by another process/i.test(text)) return '이 게임이 이미 켜져 있어서 새로 빌드할 수 없어요. 켜 둔 게임이나 언리얼 에디터를 닫고 다시 해 주세요';
+  if (/Live Coding is active/i.test(text)) return '언리얼 에디터가 이 게임을 열고 있어 빌드 불가. 에디터를 닫고 재시도';
+  if (/LNK1104|cannot open file .*\.dll|being used by another process/i.test(text)) return '게임이 실행 중이라 빌드 불가. 게임이나 언리얼 에디터를 닫고 재시도';
   const lines = text.split(/\r?\n/).filter((line) => /\berror\b/i.test(line) && !/WarningsAsErrors|0 error/i.test(line)).map((line) => line.trim());
   return [...new Set(lines)].slice(0, 20).join('\n') || text.trim().split('\n').slice(-15).join('\n');
 }
@@ -39,15 +39,15 @@ function reason(text: string): string {
  */
 async function compile(engine: Unreal, target: string, project: string, cwd: string, say?: (text: string) => void): Promise<void> {
   const compiler = compilerFor(engine);
-  if (!compiler) throw new EngineProblem('C++ 컴파일러가 없어요. Visual Studio Installer에서 "C++를 사용한 게임 개발"을 깔아 주세요');
+  if (!compiler) throw new EngineProblem('C++ 컴파일러 없음. Visual Studio Installer에서 "C++를 사용한 게임 개발" 설치 후 재시도');
   for (let again = 0; ; again += 1) {
     const began = Date.now();
     const { ok, text } = await run(join(engine.path, 'Engine/Build/BatchFiles/Build.bat'), [target, 'Win64', 'Development', `-Project=${project}`, '-WaitMutex', '-NoHotReload', `-CompilerVersion=${compiler}`], {
-      cwd, onLine: (line) => { const [, now, all] = /^\[(\d+)\/(\d+)\]/.exec(line) ?? []; if (!now) return; const left = Math.ceil((Date.now() - began) / 1000 / Number(now) * (Number(all) - Number(now))); say?.(`코드를 빌드하는 중 ${now}/${all}${Number(now) > 1 && left > 2 ? `. 약 ${left}초 남았어요` : ''}`); },
+      cwd, onLine: (line) => { const [, now, all] = /^\[(\d+)\/(\d+)\]/.exec(line) ?? []; if (!now) return; const left = Math.ceil((Date.now() - began) / 1000 / Number(now) * (Number(all) - Number(now))); say?.(`코드를 빌드하는 중 ${now}/${all}${Number(now) > 1 && left > 2 ? `. 약 ${left}초 남음` : ''}`); },
     });
     // 언리얼 에디터가 직접 빌드하고 있으면 기록 파일을 함께 쓰지 못해 바로 꺼진다.
     if (/Error while creating log file/.test(text) && again < 60) { say?.('다른 언리얼 빌드가 끝나기를 기다리는 중'); await rest(3000); continue; }
-    if (!ok || /^Unhandled exception/m.test(text)) throw new EngineProblem(`빌드하지 못했어요.\n${reason(text)}`);
+    if (!ok || /^Unhandled exception/m.test(text)) throw new EngineProblem(`빌드 실패. \n${reason(text)}`);
     return;
   }
 }
@@ -73,11 +73,11 @@ export async function bridgeFor(engine: Unreal, say?: (text: string) => void): P
   if (existsSync(done)) return plugin;
   await alone('unreal', async () => {
     if (existsSync(done)) return;
-    say?.(`언리얼 ${engine.name}에 처음 연결하는 중. 한 번만 해요`);
+    say?.(`언리얼 ${engine.name}에 처음 연결하는 중 (첫 실행만)`);
     cpSync(source, folder, { recursive: true });
     cpSync(join(import.meta.dirname, 'host'), host, { recursive: true });
     await compile(engine, 'AtelioHostEditor', join(host, 'AtelioHost.uproject'), host);
-    if (!existsSync(done)) throw new EngineProblem('언리얼에 연결할 플러그인을 만들지 못했어요');
+    if (!existsSync(done)) throw new EngineProblem('언리얼 연결 플러그인 생성 실패');
   }, say);
   return plugin;
 }
