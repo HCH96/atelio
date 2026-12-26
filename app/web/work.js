@@ -31,6 +31,7 @@ function Flow({ game, state, work }) {
   const box = useSlide();
   const [over, setOver] = useState();
   const [all, setAll] = useState(false);
+  const few = matchMedia('(max-width: 1180px)').matches ? Math.max(0, 3 - state.tasks.filter(({ status }) => MINE.includes(status)).length) : 4; // 좁은 창에서는 도는 슬롯이 먼저 보이게 덜 보인다.
   const byId = new Map(state.tasks.map((task) => [task.id, task]));
   const mine = state.tasks.filter(({ status }) => MINE.includes(status));
   const done = state.tasks.filter(({ status, doneAt, helper }) => status === 'done' && doneAt && !helper).sort((a, b) => b.doneAt - a.doneAt);
@@ -39,7 +40,7 @@ function Flow({ game, state, work }) {
   const card = (task, tail, under) => html`<li key=${task.id} data-node=${task.id}><a class="ticket" href=${link(game, 'work', task.id)}><span class="node-head"><span class="id">${task.id}</span>${tail}</span><b>${task.title}</b>${under && html`<small>${under}</small>`}</a></li>`;
   const head = (name, count, last) => html`<h2>${name} <small>${count}</small>${!last && html`<span class="grow"></span><${Icon} of="→" />`}</h2>`;
   return html`<div class="flow" ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
-    <section class="f-wait">${head('기다림', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`, html`<${Track} grade=${task.grade} />`))}${queue.slice(0, all ? undefined : 4).map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>${queue.length > 4 && html`<button type="button" class="text-button quiet" onClick=${() => setAll(!all)}>${all ? '접기' : `${queue.length - 4}개 더`}</button>`}`}</section>
+    <section class="f-wait">${head('기다림', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`, html`<${Track} grade=${task.grade} />`))}${queue.slice(0, all ? undefined : few).map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>${queue.length > few && html`<button type="button" class="text-button quiet" onClick=${() => setAll(!all)}>${all ? '접기' : `${queue.length - few}개 더`}</button>`}`}</section>
     <section class="f-slots">${head('슬롯', `${slots.filter(Boolean).length}/${slots.length}`)}<ol>${slots.map((job, index) => html`<${Slot} key=${job?.id ?? `slot-${index}`} game=${game} number=${index + 1} job=${job} off=${index === 0 && queue.length > 0 && !loop.running && !loop.starting} />`)}</ol></section>
     <section class="f-merge">${head('합치기', merge.length)}${merge.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${merge.map((task) => card(task, task.now ? html`<span class="mark run"><${Icon} of="▶" /> 합치는 중</span>` : '', !task.now && task.reason))}</ol>`}</section>
     <section class="f-main">${head('main', done.length, true)}${done.length === 0 ? html`<p class="quiet">아직 합친 작업이 없어요</p>` : html`<ol>${done.slice(0, RECENT).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > RECENT && html`<a class="more" href=${link(game, 'git')}>${done.length - RECENT}개 더, 깃에서 보기</a>`}`}</section></div>`;

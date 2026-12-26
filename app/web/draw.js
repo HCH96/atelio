@@ -158,7 +158,7 @@ export function Share({ rows, to }) {
   const big = rows.filter(({ time }) => time / all >= .07).slice(0, 5);
   const rest = all - big.reduce((sum, { time }) => sum + time, 0);
   const parts = [...big, ...(rest / all > .001 ? [{ id: 'rest', name: '나머지', time: rest, link: false }] : [])];
-  return html`<ol class="share">${parts.map((row, index) => { const part = (row.time / all) * 100; const inside = html`<i class=${['w1', 'w2', 'w3', 'w4', 'w5'][index]}></i><span>${row.name}</span><b>${part < 1 ? '1% 미만' : `${Math.round(part)}%`}</b>`; return html`<li key=${row.id} style=${{ flexGrow: part }} title=${`${row.name} ${span(row.time)}, ${part.toFixed(1)}%`}>${to && row.link !== false ? html`<a href=${to(row)}>${inside}</a>` : inside}</li>`; })}</ol>`;
+  return html`<ol class="share">${parts.map((row, index) => { const part = (row.time / all) * 100; const inside = html`<i class=${row.id === 'rest' ? '' : ['w1', 'w2', 'w3', 'w4', 'w5'][index]}></i><span>${row.name}</span><b>${part < 1 ? '1% 미만' : `${Math.round(part)}%`}</b>`; return html`<li key=${row.id} style=${{ flexGrow: part }} title=${`${row.name} ${span(row.time)}, ${part.toFixed(1)}%`}>${to && row.link !== false ? html`<a href=${to(row)}>${inside}</a>` : inside}</li>`; })}</ol>`;
 }
 
 /** 날짜마다 막대 하나. 단위가 다른 것은 칸을 나눈다. */

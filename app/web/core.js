@@ -239,7 +239,7 @@ export const Track = ({ grade, reason }) => { const name = GRADES[grade] ?? grad
 export const Branch = ({ name }) => html`<code class="branch"><${Icon} of="git" />${name}</code>`;
 
 /** 좁은 창에서는 목록이 고르기로 접혀 표시가 숨는다. 거기서 기다리는 것으로 바로 가게 한다. */
-export const Turn = ({ to, count }) => count > 0 && html`<a class="btn small turn" href=${to}><span class="mark ask"><${Icon} of="?" /> 내 차례 ${count}</span></a>`;
+export const Turn = ({ to, count }) => count > 0 && html`<a class="btn small turn" href=${to}><span class="mark ask"><${Icon} of="?" /> 다른 내 차례 ${count}</span></a>`;
 /** 화면의 제목 줄. 단추는 오른쪽에 모은다. */
 export const Head = ({ title, note, children }) => html`<header class="head"><h1>${title}</h1>${note && html`<span class="quiet">${note}</span>`}<span class="grow"></span>${children}</header>`;
 
