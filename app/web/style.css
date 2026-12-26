@@ -687,6 +687,7 @@ dialog.talking-side > .side-talk { border-left: 0; border-right: 1px solid var(-
 .play aside .more { margin-top: var(--g2); }
 .fixes { display: grid; gap: var(--g3); margin-bottom: var(--g3); }
 .fix { display: grid; gap: var(--g3); padding: var(--g3) var(--g4) var(--g4); border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--s1); }
+.fix.wants { border-color: var(--me-edge); background: var(--me-soft); }
 .fix-head { display: grid; gap: var(--g3); }
 .fix-head img { width: 100%; aspect-ratio: 2 / 1; border-radius: var(--r1); object-fit: cover; }
 .fix-head > div { display: grid; gap: var(--g2); }
@@ -699,7 +700,7 @@ dialog.talking-side > .side-talk { border-left: 0; border-right: 1px solid var(-
 .change :is(th, td) { padding: 0; }
 .change th { grid-column: 1 / -1; color: var(--text2); font-size: var(--t1); font-weight: 400; text-align: left; }
 .change td:not(:last-child) { max-width: 150px; color: var(--text2); }
-.change b { font-size: var(--t3); }
+.change b { font-size: var(--t4); }
 .ended li { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
 .ended button:not(.btn) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--g3); width: 100%; padding: 6px var(--g2); border: 0; border-radius: var(--r1); background: none; text-align: left; }
 .ended { margin: 0 calc(-1 * var(--g2)); }
@@ -718,6 +719,7 @@ dialog.talking-side > .side-talk { border-left: 0; border-right: 1px solid var(-
 .to-try > header .link { flex: none; color: var(--text2); font-size: var(--t1); }
 .to-try > .row-buttons { padding: var(--g1) var(--g4) var(--g2); }
 .to-try li { display: grid; gap: var(--g2); padding: var(--g3) var(--g4); border-top: 1px solid var(--me-edge); }
+.to-try .say textarea { flex-basis: 100%; }
 .to-try .seen { color: var(--text2); }
 .setup { display: grid; justify-items: start; gap: var(--g3); }
 .note { position: absolute; z-index: 2; inset: var(--bar) 0 0 auto; width: var(--side); padding: 0 var(--g4) var(--g4); border-left: 1px solid var(--edge); background: var(--bg); overflow: auto; }
