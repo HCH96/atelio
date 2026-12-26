@@ -59,7 +59,7 @@ if (!days.length) say(Object.keys(byDay).length < 2, '날짜 막대', `하루치
 
 // 기능 칸: 초록 칸 수와 누르면 가는 곳
 await open('features', '.map');
-const cells = await page.evaluate(() => [...document.querySelectorAll('.map section')].map((one) => ({ name: one.querySelector('b').textContent, text: one.querySelector('small').textContent, done: one.querySelectorAll('.cell.done').length, all: one.querySelectorAll('.cell').length, links: [...one.querySelectorAll('.cell')].map(({ hash }) => hash.split('/').at(-1)) })));
+const cells = await page.evaluate(() => [...document.querySelectorAll('.map section:not(.all)')].map((one) => ({ name: one.querySelector('b').textContent, text: one.querySelector('small').textContent, done: one.querySelectorAll('.cell.done').length, all: one.querySelectorAll('.cell').length, links: [...one.querySelectorAll('.cell')].map(({ hash }) => hash.split('/').at(-1)) })));
 const files = git('ls-tree', '-r', '-z', '--name-only', 'main', 'docs/specs', 'docs/tasks').split('\0');
 const reverted = new Set(git('log', '--format=%(trailers:key=Atelio-Revert,valueonly)', 'main').split('\n').filter(Boolean));
 const merged = new Set(git('log', '--format=%(trailers:key=Atelio-Task,valueonly)', 'main').split('\n').filter((id) => id && !reverted.has(id)));

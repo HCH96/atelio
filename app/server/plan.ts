@@ -31,7 +31,7 @@ export const plans = (game: Game): PlanItem[] => [
 ].filter(({ status }) => status !== 'dropped').sort((a, b) => b.at - a.at);
 
 /** 새로 만드는 기능이면 그 이름. 있는 기능에 더하는 것이면 기능 이름만으로는 무엇인지 알 수 없어 작업의 제목을 쓴다. */
-const titleOf = ({ draft, feature, title }: Talk): string => draft?.features.find(({ id }) => id === feature)?.name ?? draft?.tasks[0]?.title ?? title;
+const titleOf = ({ draft, feature, title }: Talk): string => draft?.features.find(({ id }) => id === feature)?.name ?? (title.length > 30 ? draft?.tasks[0]?.title : undefined) ?? title; // 회의 이름은 짧다. 말을 그대로 옮긴 긴 이름일 때만 작업 이름을 쓴다.
 const fixTitle = ({ proposal, text }: Feedback): string => (proposal?.kind === 'fix' && proposal.task.title ? proposal.task.title : text.split('\n')[0].slice(0, 60));
 
 const filesOf = (game: Game, id: string): Record<string, string> => {

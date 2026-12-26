@@ -35,7 +35,7 @@ function Flow({ game, state, work, still }) {
   const byId = new Map(state.tasks.map((task) => [task.id, task]));
   const mine = state.tasks.filter(({ status }) => MINE.includes(status));
   const done = state.tasks.filter(({ status, doneAt, helper }) => status === 'done' && doneAt && !helper).sort((a, b) => b.doneAt - a.doneAt);
-  const shown = new Set([...mine, ...queue, ...slots.filter(Boolean), ...merge, ...done.slice(0, RECENT)].map(({ id }) => id));
+  const shown = new Set([...mine, ...queue, ...slots.filter(Boolean), ...merge, ...done.slice(0, still ? RECENT : LIVE)].map(({ id }) => id));
   const links = [...shown].filter((id) => byId.get(id)?.status !== 'done').flatMap((id) => (byId.get(id)?.depends ?? []).filter((from) => shown.has(from)).map((from) => [from, id]));
   const card = (task, tail, under) => html`<li key=${task.id} data-node=${task.id}><a class="ticket" href=${link(game, 'work', task.id)}><span class="node-head"><span class="id">${task.id}</span>${tail}</span><b>${task.title}</b>${under && html`<small>${under}</small>`}</a></li>`;
   const head = (name, count, last) => html`<h2>${name} <small>${count}</small>${!last && html`<span class="grow"></span><${Icon} of="→" />`}</h2>`;
@@ -43,11 +43,11 @@ function Flow({ game, state, work, still }) {
     <section class="f-wait">${head('대기', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`, html`<${Track} grade=${task.grade} />`))}${queue.slice(0, all ? undefined : few).map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>${queue.length > few && html`<button type="button" class="text-button quiet" onClick=${() => setAll(!all)}>${all ? '접기' : `${queue.length - few}개 더`}</button>`}`}</section>
     <section class="f-slots">${head('슬롯', `${slots.filter(Boolean).length}/${slots.length}`)}<ol>${slots.map((job, index) => html`<${Slot} key=${job?.id ?? `slot-${index}`} game=${game} number=${index + 1} job=${job} off=${index === 0 && queue.length > 0 && !loop.running && !loop.starting} />`)}</ol></section>
     <section class="f-merge">${head('병합', merge.length)}${merge.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${merge.map((task) => card(task, task.now ? html`<span class="mark run"><${Icon} of="▶" /> 병합 중</span>` : '', !task.now && task.reason))}</ol>`}</section>
-    <section class="f-main">${head('main', done.length, true)}${done.length === 0 ? html`<p class="quiet">병합된 작업 없음</p>` : html`<ol>${done.slice(0, RECENT).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > RECENT && html`<a class="more" href=${link(game, 'git')}>${done.length - RECENT}개 더 보기</a>`}`}</section></div>`;
+    <section class="f-main">${head('main', done.length, true)}${done.length === 0 ? html`<p class="quiet">병합된 작업 없음</p>` : html`<ol>${done.slice(0, still ? RECENT : LIVE).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > (still ? RECENT : LIVE) && html`<a class="more" href=${link(game, 'git')}>${done.length - (still ? RECENT : LIVE)}개 더 보기</a>`}`}</section></div>`;
 }
 
 const MINE = ['ask', 'plan', 'stuck'];
-const RECENT = 5;
+const RECENT = 5, LIVE = 3; // 작업이 도는 동안에는 끝난 것을 덜 보이고 로그를 위로 올린다.
 export function Work({ game, state }) {
   const { data: work, error } = useData(inGame(game, 'work'));
   const mine = state.tasks.filter(({ status }) => MINE.includes(status));

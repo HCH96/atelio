@@ -20,11 +20,11 @@ function Tasks({ game, plan, known, open }) {
 const Fold = ({ title, items, show = 0 }) => (items.length === 0 ? null : html`<section class="fold">${show > 0 && html`<h2>${title}</h2><ul class="bullets">${items.slice(0, show).map((line) => html`<li>${line}</li>`)}</ul>`}
   ${items.length > show && html`<details><summary>${show > 0 ? `${items.length - show}개 더` : html`<b>${title}</b> <small>${items.length}</small>`}</summary><ul class="bullets">${items.slice(show).map((line) => html`<li>${line}</li>`)}</ul></details>`}</section>`);
 
-/** 평가는 첫 문장이 결론이다. 까닭과 살핀 것은 접어 둔다. */
+/** 평가는 첫 문장이 결론이다. 까닭은 그 아래 한 줄, 살핀 것은 접어 둔다. */
 function Review({ review, reviewed }) {
   const [, first, rest] = /^([\s\S]{4,}?[.!?])\s+([\s\S]+)$/.exec(review.verdict) ?? [undefined, review.verdict, ''];
-  const more = [...(rest ? [rest] : []), ...review.points, ...(reviewed ? ['무거움 트랙 포함. 다른 에이전트가 계획 리뷰함'] : [])];
-  return html`<section class="review"><p class=${`verdict ${first.length > 45 ? 'wordy' : ''}`}>${first}</p>${more.length > 0 && html`<details><summary>평가 근거 <small>${more.length}</small></summary><ul class="bullets">${more.map((line) => html`<li>${line}</li>`)}</ul></details>`}</section>`;
+  const more = [...(first.length > 45 && rest ? [rest] : []), ...review.points, ...(reviewed ? ['무거움 트랙 포함. 다른 에이전트가 계획 리뷰함'] : [])];
+  return html`<section class="review"><p class=${`verdict ${first.length > 45 ? 'wordy' : ''}`}>${first.length > 45 ? first : first.replace(/\.$/, '')}</p>${rest && first.length <= 45 && html`<p>${rest}</p>`}${more.length > 0 && html`<details><summary>평가 근거 <small>${more.length}</small></summary><ul class="bullets">${more.map((line) => html`<li>${line}</li>`)}</ul></details>`}</section>`;
 }
 
 /** 회의에서 해 보고 넘긴 HTML과, 판마다 고친 내용 */
