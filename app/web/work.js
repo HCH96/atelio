@@ -26,7 +26,7 @@ function LoopState({ loop, none }) {
 }
 
 /** 기다림에서 슬롯, 합치기를 거쳐 메인으로. 작업 하나는 언제나 한 칸에만 있다. 선은 먼저 끝나야 하는 작업에서 나온다. */
-function Flow({ game, state, work }) {
+function Flow({ game, state, work, still }) {
   const { loop, slots, queue, merge } = work;
   const box = useSlide();
   const [over, setOver] = useState();
@@ -39,7 +39,7 @@ function Flow({ game, state, work }) {
   const links = [...shown].filter((id) => byId.get(id)?.status !== 'done').flatMap((id) => (byId.get(id)?.depends ?? []).filter((from) => shown.has(from)).map((from) => [from, id]));
   const card = (task, tail, under) => html`<li key=${task.id} data-node=${task.id}><a class="ticket" href=${link(game, 'work', task.id)}><span class="node-head"><span class="id">${task.id}</span>${tail}</span><b>${task.title}</b>${under && html`<small>${under}</small>`}</a></li>`;
   const head = (name, count, last) => html`<h2>${name} <small>${count}</small>${!last && html`<span class="grow"></span><${Icon} of="→" />`}</h2>`;
-  return html`<div class=${`flow ${mine.length + queue.length + merge.length + slots.filter(Boolean).length === 0 && done.length > 0 ? 'quiet-flow' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
+  return html`<div class=${`flow ${still ? 'quiet-flow' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
     <section class="f-wait">${head('대기', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`, html`<${Track} grade=${task.grade} />`))}${queue.slice(0, all ? undefined : few).map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>${queue.length > few && html`<button type="button" class="text-button quiet" onClick=${() => setAll(!all)}>${all ? '접기' : `${queue.length - few}개 더`}</button>`}`}</section>
     <section class="f-slots">${head('슬롯', `${slots.filter(Boolean).length}/${slots.length}`)}<ol>${slots.map((job, index) => html`<${Slot} key=${job?.id ?? `slot-${index}`} game=${game} number=${index + 1} job=${job} off=${index === 0 && queue.length > 0 && !loop.running && !loop.starting} />`)}</ol></section>
     <section class="f-merge">${head('병합', merge.length)}${merge.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${merge.map((task) => card(task, task.now ? html`<span class="mark run"><${Icon} of="▶" /> 병합 중</span>` : '', !task.now && task.reason))}</ol>`}</section>
@@ -61,15 +61,16 @@ export function Work({ game, state }) {
     ...state.feedback.filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).map((one) => ({ to: link(game, 'play'), title: one.text, what: one.status === 'ready' ? '수정 승인' : '수정 중단' }))];
   const turns = mine.length + away.length;
   const nothing = state.tasks.length === 0;
+  const still = !nothing && work.queue.length + mine.length + work.merge.length + work.slots.filter(Boolean).length === 0; // 도는 것도 기다리는 것도 없다.
   return html`<div class="screen"><${Head} title="작업" note=${html`<${LoopState} loop=${loop} none=${work.queue.length + mine.length === 0} />`}>${loop.limit && html`<${Button} small run=${() => api(inGame(game, 'resume'), {})}>지금 다시</${Button}>`}
       ${loop.running || loop.starting ? html`<${Button} small disabled=${loop.stopping} run=${() => api(inGame(game, 'stop'), {})}>루프 멈춤</${Button}>` : html`<${Button} small kind=${mine.length > 0 || work.queue.length === 0 ? '' : 'main'} disabled=${nothing || work.queue.length + mine.length === 0} title=${work.queue.length + mine.length === 0 ? '대기 작업 없음' : undefined} run=${() => api(inGame(game, 'start'), {})}>루프 시작</${Button}>`}</${Head}>
-    ${nothing && turns === 0 ? html`<div class="empty"><h2>작업 없음</h2><p>승인한 기획의 작업이 대기, 슬롯, 병합을 거쳐 main으로 이동</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>` : html`<div class="columns work"><div class="scroll">
+    ${nothing && turns === 0 ? html`<div class="empty"><h2>작업 없음</h2><p>승인한 기획의 작업이 대기, 슬롯, 병합을 거쳐 main으로 이동</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>` : html`<div class=${`columns work ${still ? 'still' : ''}`}><div class="scroll">
       ${loop.stopped && html`<p class="notice mark stuck long"><${Icon} of="■" /> ${loop.stopped}</p>`}
-      <${Flow} game=${game} state=${state} work=${work} />
+      <${Flow} game=${game} state=${state} work=${work} still=${still} />
       ${log.length > 0 && html`<section><h2>로그</h2><${LoopLog} lines=${log} /></section>`}</div>
-      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}<small>전체 화면</small></h2>
+      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}${away.length > 0 && html`<small>${[...new Set(away.map(({ what }) => what.split(' ')[0]))].join(', ')} 포함</small>`}</h2>
         ${turns === 0 && html`<p class="quiet">없음</p>`}
         ${mine.map((task, index) => html`<details class="my-turn" key=${task.id} open=${index === 0}><summary><b>${task.title}</b><span><${Mark} status=${task.status} /><span class="id">${task.id}</span></span></summary><${Needs} game=${game} task=${task} /></details>`)}
         ${mine.length > 0 && !loop.running && !loop.starting && html`<p class="quiet">루프 꺼짐. 답변 후 루프를 시작하면 재개</p>`}
-        ${away.length > 0 && html`<ul class="turns">${away.map((one) => html`<li key=${`${one.what} ${one.title}`}><a class="turn-row" href=${one.to}><b>${one.title}</b><span class="mark ask"><${Icon} of="?" /> ${one.what}</span><${Icon} of="›" /></a></li>`)}</ul>`}</aside></div>`}</div>`;
+        ${away.length > 0 && html`<ul class="turns">${away.map((one) => html`<li key=${`${one.what} ${one.title}`}><a class="turn-row" href=${one.to}><b>${one.title}</b><span class="mark ask"><${Icon} of=${one.what.endsWith('승인') ? 'plan' : one.what.startsWith('플레이') ? 'play' : '?'} /> ${one.what}</span><${Icon} of="›" /></a></li>`)}</ul>`}</aside></div>`}</div>`;
 }

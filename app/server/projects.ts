@@ -326,7 +326,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
     },
   },
   {
-    name: '게임이 멀쩡한지', run: async ({ root }) => {
+    name: '게임 자동 검사', run: async ({ root }) => {
       const { commands } = loadConfig(root);
       if (commands.setup && !engineFor(root)!.prepared(root)) {
         const { ok, text } = await shell(commands.setup.run, root, commands.setup.timeoutMinutes);
@@ -340,7 +340,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
     },
   },
   {
-    name: '게임 화면 찍기', run: async (game) => {
+    name: '게임 화면 캡처', run: async (game) => {
       const config = loadConfig(game.root);
       if (!config.screen) return '화면 실행 설정 없음';
       const opened = await startScreen(config, game.root, join(game.root, '.workflow/logs/setup-screen.log'));
@@ -378,7 +378,7 @@ export function verify(game: Game): void {
       try {
         problem = await step.run(game);
       } catch (error) {
-        problem = `${{ '게임 화면 찍기': '게임 화면 실행 실패. ', '설정과 문서 자리': '설정 파일 오류. ' }[step.name] ?? '점검 중 오류. '}\n${(error as Error).message.slice(0, 500)}`;
+        problem = `${{ '게임 화면 캡처': '게임 화면 실행 실패. ', '설정과 문서 자리': '설정 파일 오류. ' }[step.name] ?? '점검 중 오류. '}\n${(error as Error).message.slice(0, 500)}`;
       }
       setup.checks[index] = { name: step.name, state: problem ? 'bad' : 'ok', ...(problem ? { problem } : {}) };
       save();

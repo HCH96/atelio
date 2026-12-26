@@ -42,9 +42,9 @@ test('윈도우 알림은 기다리지 않고 띄우고, 띄우지 못해도 오
   const calls: string[][] = [];
   const child = { on: () => child, unref: () => {} };
   const run = ((command: string, args: string[]) => { calls.push([command, ...args]); return child; }) as never;
-  await windowsToast({ ATELIO_TOAST: 'C:/a.exe' }, run)({ kind: 'merged', title: '합침', body: '두\n줄' });
+  await windowsToast({ ATELIO_TOAST: 'C:/a.exe' }, run)({ kind: 'merged', title: '병합', body: '두\n줄' });
   await windowsToast({}, run)({ kind: 'stopped', title: '멈춤' });
-  assert.deepEqual(calls[0].slice(0, 5), ['C:/a.exe', '--toast', 'merged', '합침', '두 줄']);
+  assert.deepEqual(calls[0].slice(0, 5), ['C:/a.exe', '--toast', 'merged', '병합', '두 줄']);
   assert.match(calls[1].join(' '), /^powershell\.exe .*toast\.ps1 stopped 멈춤/);
-  await windowsToast({}, (() => { throw new Error('없음'); }) as never)({ kind: 'merged', title: '합침' });
+  await windowsToast({}, (() => { throw new Error('없음'); }) as never)({ kind: 'merged', title: '병합' });
 });

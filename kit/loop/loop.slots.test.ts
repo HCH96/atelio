@@ -43,7 +43,7 @@ test('적지 않은 파일을 바꾸면 그 파일을 쓰는 작업만 기다리
     if (id === 'F01-02') await until03Merged; // 01이 슬롯을 비워야 03이 돌고, 02도 끝날 수 있다.
     if (id === 'F01-03') await third();
     return undefined;
-  }, (message) => { if (message === 'F01-03 합침') release(); });
+  }, (message) => { if (message === 'F01-03 병합') release(); });
   assert.equal(summary.stopped, undefined);
   assert.deepEqual(summary.merged, ['F01-03', 'F01-02', 'F01-01', 'F01-04']);
   assert.ok(logs.some((line) => line.includes('F01-01 합치기 전에 F01-02 기다림 (같은 파일: src/ui/shared.js)')));
@@ -69,7 +69,7 @@ test('도는 동안 커밋된 새 작업은 빈 슬롯에 바로 들어간다', 
       commit(root, '새 작업');
     }
     return undefined;
-  }, (message) => { if (message === 'F02-01 합침') release(); });
+  }, (message) => { if (message === 'F02-01 병합') release(); });
   assert.deepEqual(summary.merged, ['F01-02', 'F02-01', 'F01-01']);
   assert.ok(exists(root, codeFile('F02-01')));
   assert.equal(subjects(root).length, 4);

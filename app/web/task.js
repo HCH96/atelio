@@ -36,10 +36,11 @@ export function TaskSheet({ game, state, id, close, tryOut, showScene, can }) {
   const [asking, setAsking] = useState(false);
   const [overlap, setOverlap] = useState();
   const [handed, setHanded] = useState('');
-  if (!task || task.missing) return html`<${Sheet} title=${id} close=${close}><p class="quiet">${task ? '없는 작업' : error ?? '읽는 중'}</p></${Sheet}>`;
+  if (!task || task.missing) return html`<${Sheet} title=${state.tasks.find((one) => one.id === id)?.title ?? id} close=${close}><p class="quiet">${task ? '없는 작업' : error ?? '읽는 중'}</p></${Sheet}>`;
   const path = inGame(game, `task/${id}`);
   const { said } = task;
   const needs = ['ask', 'plan', 'stuck'].includes(task.status);
+  const held = needs && task.status !== 'stuck' ? task.steps.map(({ step }) => step).lastIndexOf(task.stages.find(({ state: now }) => now === 'wait')?.name) : -1; // 답을 기다리는 단계는 끝난 것으로 보이지 않게 한다.
   const cancel = html`<${Button} small kind="plain" run=${async () => { await api(`${path}/cancel`, {}); close(); }}>작업 취소</${Button}>`;
   const now = html`
     ${said && html`<blockquote class="told">${said.image && html`<img src=${flow(game, said.image)} alt="화면 비교" />`}<div>${[said.text, ...said.said].map((line) => html`<p class="long">${line}</p>`)}</div></blockquote>`}
@@ -53,7 +54,7 @@ export function TaskSheet({ game, state, id, close, tryOut, showScene, can }) {
     ${said?.proposal?.changes?.length > 0 && html`<section><h3>변경 사항</h3><table class="grid"><tbody>${said.proposal.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td class="quiet"><${Value} text=${before} /></td><td aria-hidden="true"><${Icon} of="→" /></td><td><b><${Value} text=${after} /></b></td></tr>`)}</tbody></table>${causeText(said.proposal.cause) && html`<p class="quiet">${causeText(said.proposal.cause)}. ${said.proposal.why}</p>`}</section>`}
     ${task.answered.length > 0 && html`<section><h3>질문과 답</h3><ul class="answered">${task.answered.map(({ content, answer, by }) => html`<li><div class="quiet"><${Told} text=${content} limit=${90} /></div><p><small>${by === 'me' ? '내 답' : '에이전트 답'}</small><b>${answer}</b></p></li>`)}</ul></section>`}
     ${task.shots.length > 0 && html`<section class="shots"><h3>화면 비교</h3><${Shots} game=${game} shots=${task.shots} conditions=${task.conditions} /></section>`}
-    ${task.steps.length > 0 && html`<section><h3>단계 기록</h3><ul class="passed">${task.steps.map(({ step, ok, at, reason, took }) => html`<li><span class=${`mark ${ok ? 'done' : 'stuck'}`}><${Icon} of=${ok ? '✓' : '×'} /> ${step}</span><span class="quiet">${took ? span(took) : ''}</span><small>${clock(at)}</small>${!ok && reason && html`<p class="long quiet">${reason.slice(0, 600)}</p>`}</li>`)}</ul></section>`}
+    ${task.steps.length > 0 && html`<section><h3>단계 기록</h3><ul class="passed">${task.steps.map(({ step, ok, at, reason, took }, index) => html`<li><span class=${`mark ${index === held ? 'ask' : ok ? 'done' : 'stuck'}`}><${Icon} of=${index === held ? '?' : ok ? '✓' : '×'} /> ${step}</span><span class="quiet">${took ? span(took) : ''}</span><small>${clock(at)}</small>${!ok && reason && html`<p class="long quiet">${reason.slice(0, 600)}</p>`}</li>`)}</ul></section>`}
     ${['queued', 'running', 'ask', 'plan', 'stuck'].includes(task.status) && html`<div>${cancel}</div>`}`;
   const paper = html`<section><h3>트랙</h3><p>${task.gradeReason}</p></section>
     ${task.depends.length > 0 && html`<section><h3>선행 작업</h3><p>${task.depends.join(', ')}</p></section>`}

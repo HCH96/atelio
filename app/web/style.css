@@ -191,6 +191,8 @@ p.notice { display: block; }
 .columns.proto { position: relative; grid-template-columns: minmax(0, 1fr) var(--side); }
 .columns.plan { grid-template-columns: var(--list) minmax(320px, 3fr) minmax(0, 6fr); }
 .columns.plan.no-doc { grid-template-columns: var(--list) minmax(0, 1fr); }
+.no-doc .lines { align-content: start; }
+.no-doc .lines > .ai-said > .run { font-size: var(--t4); font-weight: 650; }
 .pane { border-left: 1px solid var(--edge); overflow: auto; }
 .main-pane { display: flex; flex-direction: column; overflow: hidden; }
 .list { overflow: auto; padding: var(--g2); border-right: 1px solid var(--edge); }
@@ -265,7 +267,6 @@ p.notice { display: block; }
 .decided { display: grid; gap: var(--g2); padding: var(--g3); border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--s1); }
 .decided-text { line-height: 1.5; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-weight: 550; }
 .decided-top { display: flex; align-items: center; margin: -6px -8px -6px 0; }
-.decided-text.open { display: block; }
 .decided.sent { min-width: 0; grid-template-columns: minmax(0, 1fr); padding: 0; border: 0; border-radius: var(--r1); background: none; }
 .decided.sent a { display: flex; align-items: center; gap: var(--g2); padding: 6px var(--g2); margin: 0 calc(-1 * var(--g2)); border-radius: var(--r1); color: var(--text2); }
 .decided.sent a:hover { background: var(--hover); color: var(--text); }
@@ -315,6 +316,7 @@ body:has(.side-talk :focus) .ask-send kbd { display: none; }
 .papers > section { display: grid; gap: var(--g2); }
 .review { padding-bottom: var(--g4); border-bottom: 1px solid var(--edge); }
 .verdict { font-size: var(--t4); font-weight: 650; line-height: 1.45; letter-spacing: -.01em; }
+.verdict.wordy { font-size: var(--t3); }
 .papers summary, .headline summary, .redo summary, .proto-said summary, .changes > details > summary { color: var(--text2); }
 .papers summary:hover, .headline summary:hover, .redo summary:hover, .proto-said summary:hover, .changes summary:hover { color: var(--text); }
 .papers summary b { color: var(--text); font-weight: 600; }
@@ -339,7 +341,10 @@ body:has(.side-talk :focus) .ask-send kbd { display: none; }
 .graph.down.skip { padding: 0 20px; }
 .graph.down .node { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px var(--g3); }
 .graph.down .node > :is(.node-head, small) { grid-column: 1 / -1; }
-.graph.down .layer { flex: none; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); align-content: start; }
+.node { align-content: start; }
+.graph.even .node { grid-template-rows: auto 1fr auto; }
+.graph.down .layer:has(.node + .node) .node { grid-template-columns: minmax(0, 1fr); }
+.graph.down .layer { flex: none; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-content: start; }
 .node { position: relative; display: grid; gap: 5px; padding: var(--g3); border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--s1); transition: border-color var(--fast); }
 .node:hover { border-color: var(--text2); }
 .node.outside { border-style: dashed; color: var(--text2); }
@@ -409,8 +414,16 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 .mine h2 { display: flex; align-items: center; gap: var(--g2); }
 /* 네 칸은 작업이 거치는 차례다. 슬롯이 가장 넓다. */
 .flow { position: relative; display: grid; grid-template-columns: minmax(150px, 3fr) minmax(260px, 6fr) minmax(130px, 2.4fr) minmax(150px, 3fr); gap: 36px; align-items: start; }
-.flow.quiet-flow { grid-template-columns: minmax(110px, 1.4fr) minmax(190px, 2.6fr) minmax(110px, 1.4fr) minmax(280px, 6fr); }
-.flow.quiet-flow .f-main > ol { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+/* 도는 작업이 없으면 네 칸은 한 줄로 줄고, 내 차례가 넓어진다. */
+.columns.work.still { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.columns.work.still > .mine { padding-inline: var(--g5); }
+.still .turn-row { padding-block: var(--g2); }
+.still .turn-row b { font-size: var(--t3); }
+.quiet-flow h2 { white-space: nowrap; }
+.flow.quiet-flow { grid-template-columns: repeat(3, auto) minmax(max-content, 1fr); gap: var(--g4) 34px; }
+.quiet-flow :is(.f-wait, .f-slots, .f-merge) > :not(h2) { display: none; }
+.flow.quiet-flow .f-main { display: contents; }
+.flow.quiet-flow .f-main > :not(h2) { grid-column: 1 / -1; justify-self: stretch; }
 .flow > section { display: grid; gap: var(--g3); min-width: 0; }
 .flow > section > ol { display: grid; gap: 14px; }
 .flow > section > ol > li { position: relative; min-width: 0; }
@@ -503,6 +516,7 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 .headline h2 { font-size: var(--t5); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
 .headline { gap: var(--g1) !important; }
 .headline details p { margin: var(--g1) 0 0 20px; color: var(--text2); }
+.top-line { display: grid; gap: var(--g5); }
 .totals { display: grid; grid-template-columns: repeat(5, auto); justify-content: start; gap: var(--g3) var(--g6); }
 .totals div { display: grid; }
 .totals dt { color: var(--text2); font-size: var(--t1); }
@@ -692,7 +706,7 @@ dialog.talking-side > .side-talk { border-left: 0; border-right: 1px solid var(-
 .to-try > .row-buttons { padding: var(--g1) var(--g4) var(--g2); }
 .to-try li { display: grid; gap: var(--g2); padding: var(--g3) var(--g4); border-top: 1px solid var(--me-edge); }
 .to-try .seen { color: var(--text2); }
-.setup { display: grid; justify-items: start; gap: var(--g2); padding: var(--g3) 0; }
+.setup { display: grid; justify-items: start; gap: var(--g3); }
 .note { position: absolute; z-index: 2; inset: var(--bar) 0 0 auto; width: var(--side); padding: 0 var(--g4) var(--g4); border-left: 1px solid var(--edge); background: var(--bg); overflow: auto; }
 .note > .slip { display: grid; gap: var(--g3); border: 1px solid var(--edge2); }
 .note .say textarea { flex-basis: 100%; }
@@ -714,7 +728,7 @@ dialog.talking-side > .side-talk { border-left: 0; border-right: 1px solid var(-
 .board-foot { position: sticky; bottom: calc(-1 * var(--g5)); display: grid; gap: var(--g2); padding: var(--g3) 0 var(--g4); border-top: 1px solid var(--edge); background: var(--bg); }
 
 /* ---- 프로젝트 목록, 새로 만들기, 설정 ---- */
-.projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--g4); }
+.projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--g4); }
 .project { display: grid; align-content: start; overflow: hidden; border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--s1); }
 a.project:hover { border-color: var(--text2); }
 .cover { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 16 / 9; background: var(--s2); }
@@ -750,6 +764,11 @@ details > .options { padding-top: var(--g4); }
 .kinds, .kinds ul { display: grid; gap: var(--g3); }
 .kinds li { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--g4); }
 
+@media (min-width: 1181px) {
+  .top-line { grid-template-columns: auto auto; justify-content: space-between; align-items: end; }
+  .page.settings { grid-template-columns: minmax(0, 860px) minmax(280px, 1fr); gap: 0 var(--g6); }
+  .settings > .make + .make { padding: 0 0 0 var(--g6); border-top: 0; border-left: 1px solid var(--edge); align-content: start; }
+}
 /* ---- 좁은 창: 목록은 위의 고르기로 접는다 ---- */
 @media (max-width: 1180px) {
   #app { --menu: 168px; --side: 320px; }
@@ -767,8 +786,10 @@ details > .options { padding-top: var(--g4); }
   .columns.features:has(> .side-talk) { grid-template-columns: minmax(0, 1fr) 300px; }
   .columns.git { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .columns.git > .list { display: block; }
-  .flow, .flow.quiet-flow { grid-template-columns: minmax(0, 1fr); gap: var(--g5); }
-  .flow.quiet-flow .f-main > ol { grid-template-columns: minmax(0, 1fr); }
+  .flow { grid-template-columns: minmax(0, 1fr); gap: var(--g5); }
+  .flow.quiet-flow { gap: var(--g3) var(--g2); }
+  .flow.quiet-flow h2 { gap: var(--g1); }
+  .flow.quiet-flow h2 .ico { rotate: none; }
   .flow h2, .flow .f-main h2 { margin-right: 0; }
   .flow h2 .ico { rotate: 90deg; }
   .flow > .edges { display: none; }

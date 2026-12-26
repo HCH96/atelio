@@ -116,7 +116,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
 }
 
 export const STATUS = {
-  running: ['▶', '실행 중', 'run'], queued: ['·', '대기', 'wait'], ask: ['?', '질문', 'ask'], plan: ['?', '계획 승인', 'ask'], stuck: ['■', '실패', 'stuck'], done: ['✓', '병합됨', 'done'], reverted: ['↩', '되돌림', 'wait'],
+  running: ['▶', '실행 중', 'run'], queued: ['·', '대기', 'wait'], ask: ['?', '질문', 'ask'], plan: ['plan', '계획 승인', 'ask'], stuck: ['■', '실패', 'stuck'], done: ['✓', '병합됨', 'done'], reverted: ['↩', '되돌림', 'wait'],
 };
 export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${text ?? name}</span>`; };
 export const GRADES = Object.fromEntries([['light', '가벼움'], ['normal', '보통'], ['heavy', '무거움']].flatMap(([key, name]) => [[key, name], [name, name]]));

@@ -49,7 +49,7 @@ test('빈 폴더에 깔고, 양식대로 쓴 명세와 작업으로 루프를 �
   commit(root, 'F01 작업 문서');
   assert.equal(kit('record', 'F01', 'end').status, 0);
   assert.match(kit('check').text, /커밋된 작업 문서: 1개/);
-  assert.match(kit('status').text, /루프: 꺼져 있음\n합침 0개, 답변 대기 0개, 남음 1개\n- \[성장\] F01-01 동전 줍기/);
+  assert.match(kit('status').text, /루프: 꺼져 있음\n병합 0개, 답변 대기 0개, 남음 1개\n- \[성장\] F01-01 동전 줍기/);
 
   let asked = false;
   const question = async () => (await loop(root, (request) => {

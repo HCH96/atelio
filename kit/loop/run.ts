@@ -98,7 +98,7 @@ function status(root: string, config: Config): string {
   const limit = runningLoop(root) ? readLimit(root) : undefined;
   return [
     `루프: ${limit ? `사용 한도가 풀리기를 기다림. ${new Date(limit.until).toLocaleString('ko-KR')}에 자동 재개` : runningLoop(root) ? '돌고 있음' : '꺼져 있음'}`,
-    `합침 ${tasks.length - left.length}개, 답변 대기 ${blocked.length}개, 남음 ${rest.length}개`,
+    `병합 ${tasks.length - left.length}개, 답변 대기 ${blocked.length}개, 남음 ${rest.length}개`,
     ...rest.map(({ id, title, category }) => `- ${label(id, category)} ${title}`),
     ...(blocked.length > 0 ? [questionsText(root, blocked)] : []),
     ...aiAnswersText(root, tasks),
@@ -153,7 +153,7 @@ async function start(root: string, config: Config): Promise<number> {
   });
   const tasks = readTasks(new Git(root, config.mainBranch), config);
   const name = (id: string): string => label(id, tasks.find((task) => task.id === id)?.category);
-  console.log(`\n합침: ${summary.merged.map(name).join(', ') || '없음'}`);
+  console.log(`\n병합: ${summary.merged.map(name).join(', ') || '없음'}`);
   for (const { id, reason } of summary.waiting) console.log(`대기: ${name(id)} ${reason}`);
   if (summary.blocked.length > 0) console.log(`답변 대기: ${summary.blocked.map(name).join(', ')}\n${questionsText(root, tasks.filter(({ id }) => summary.blocked.includes(id)))}\n\n답하기: node <키트 폴더>/loop/run.ts answer <작업> "답"`);
   for (const line of aiAnswersText(root, tasks)) console.log(line);

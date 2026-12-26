@@ -1,6 +1,6 @@
 // 프로파일링. 최대 병목 한 줄이 먼저, 그다음 단계별과 기능별 시간과 토큰, 재시도 이유. 내 대기 시간은 따로 센다.
 import { useState } from './vendor/preact.js';
-import { count, Head, html, inGame, link, span, Tabs, useData, Wait } from './core.js';
+import { count, Head, html, Icon, inGame, link, span, Tabs, useData, Wait } from './core.js';
 import { Days, Lanes, sessionsOf, Share } from './draw.js';
 
 const Bar = ({ value, most, tone }) => html`<span class="bar"><i class=${tone} style=${{ width: `${most > 0 ? Math.max(value > 0 ? 1 : 0, (value / most) * 100) : 0}%` }}></i></span>`;
@@ -26,12 +26,12 @@ export function Profile({ game }) {
   const to = by === 'feature' ? (row) => link(game, 'features', row.id) : by === 'task' ? (row) => link(game, 'work', row.id) : undefined;
   const rows = { step: steps, feature: features, task: tasks }[by];
   return html`<div class="screen"><${Head} title="프로파일링" note=${data.since} />
-    <div class="scroll profile"><section class="headline"><p class="quiet">최대 병목</p><h2>${headline.text}</h2>${headline.why && html`<details><summary>자세히</summary><p>${headline.why}</p></details>`}</section>
-      <dl class="totals"><div><dt>실행 시간</dt><dd>${span(total.time)}</dd></div><div><dt>내 대기 시간</dt><dd>${human.total ? span(human.total) : '없음'}</dd></div><div><dt>토큰</dt><dd>${count(total.tokens)}</dd></div><div><dt>병합된 작업</dt><dd>${total.merged}개</dd></div><div><dt>재시도</dt><dd>${redo.length}번</dd></div></dl>
+    <div class="scroll profile"><div class="top-line"><section class="headline"><p class="quiet">최대 병목 · 실행 시간 비중</p><h2>${headline.text}</h2>${headline.why && html`<details><summary>자세히</summary><p>${headline.why}</p></details>`}</section>
+      <dl class="totals"><div><dt>실행 시간</dt><dd>${span(total.time)}</dd></div><div><dt>내 대기 시간</dt><dd>${human.total ? span(human.total) : '없음'}</dd></div><div><dt>토큰</dt><dd>${count(total.tokens)}</dd></div><div><dt>병합된 작업</dt><dd>${total.merged}개</dd></div><div><dt>재시도</dt><dd>${redo.length}번</dd></div></dl></div>
       <${Lanes} game=${game} lanes=${lanes} at=${at} pick=${setAt} />
       <section><header class="section-head"><${Tabs} label="무엇별로" now=${by} pick=${setBy} items=${[['step', '단계별'], ['feature', '기능별'], ['task', '작업별']]} /><small>내 대기 시간 제외</small></header><${Share} rows=${rows.filter(({ inside }) => !inside)} to=${to} />
         <${Table} rows=${rows} name=${{ step: '단계', feature: '기능', task: '작업' }[by]} to=${to} /></section>
       ${days.length > 1 && html`<section><h2>날짜별</h2><${Days} days=${days} pick=${jump} /></section>`}
-      <div class="two"><section><h2>재시도 이유 <small>${redo.length}</small></h2>${redo.length === 0 ? html`<p class="quiet">재시도 없음</p>` : html`<ul class="redo">${redo.map((one) => html`<li><p><a href=${link(game, 'work', one.task)}><span class="id">${one.task}</span> ${one.title}</a></p><p><b>${one.step}</b>실패${one.time > 0 && html` <span class="quiet">재시도 ${span(one.time)}</span>`}</p><details><summary>이유</summary><p class="quiet long">${one.reason}</p></details></li>`)}</ul>`}</section>
+      <div class="two"><section><h2>재시도 이유 <small>${redo.length}</small></h2>${redo.length === 0 ? html`<p class="quiet">재시도 없음</p>` : html`<ul class="redo">${redo.map((one) => html`<li><p><a href=${link(game, 'work', one.task)}><span class="id">${one.task}</span> ${one.title}</a></p><p><span class="mark stuck"><${Icon} of="×" /> ${one.step} 실패</span>${one.time > 0 && html` <span class="quiet">재시도 ${span(one.time)}</span>`}</p><details><summary>이유</summary><p class="quiet long">${one.reason}</p></details></li>`)}</ul>`}</section>
         <section class="human"><h2>내 대기 시간 <small>${span(human.total)}</small></h2>${human.items.length === 0 ? html`<p class="quiet">대기 없음</p>` : html`<${Waited} items=${human.items.slice(0, 5)} />${human.items.length > 5 && html`<details><summary>${human.items.length - 5}개 더</summary><${Waited} items=${human.items.slice(5)} /></details>`}`}</section></div></div></div>`;
 }

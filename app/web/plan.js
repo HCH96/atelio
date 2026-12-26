@@ -3,7 +3,7 @@ import { useEffect, useState } from './vendor/preact.js';
 import { ago, answersText, api, Ask, Button, clock, Doc, go, GRADES, Head, html, Icon, inGame, Lines, link, Say, Tabs, Track, Turn, useData, Wait } from './core.js';
 import { TaskGraph, TaskHead } from './draw.js';
 
-const TAG = { thinking: ['▶', 'run', '작성 중'], asking: ['?', 'ask', '질문'], ready: ['?', 'ask', '승인 대기'], approved: ['✓', 'done', '승인됨'], failed: ['■', 'stuck', '멈춤'], dropped: ['·', 'wait', '취소됨'] };
+const TAG = { thinking: ['▶', 'run', '작성 중'], asking: ['?', 'ask', '질문'], ready: ['plan', 'ask', '승인 대기'], approved: ['✓', 'done', '승인됨'], failed: ['■', 'stuck', '멈춤'], dropped: ['·', 'wait', '취소됨'] };
 const Tag = ({ status }) => { const [sign, tone, name] = TAG[status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${name}</span>`; };
 const KIND = { feature: '새 기능', fix: '수정' };
 
@@ -22,9 +22,9 @@ const Fold = ({ title, items, show = 0 }) => (items.length === 0 ? null : html`<
 
 /** 평가는 첫 문장이 결론이다. 까닭과 살핀 것은 접어 둔다. */
 function Review({ review, reviewed }) {
-  const [, first, rest] = /^([\s\S]{20,}?[.!?])\s+([\s\S]+)$/.exec(review.verdict) ?? [undefined, review.verdict, ''];
+  const [, first, rest] = /^([\s\S]{4,}?[.!?])\s+([\s\S]+)$/.exec(review.verdict) ?? [undefined, review.verdict, ''];
   const more = [...(rest ? [rest] : []), ...review.points, ...(reviewed ? ['무거움 트랙 포함. 다른 에이전트가 계획 리뷰함'] : [])];
-  return html`<section class="review"><p class="verdict">${first}</p>${more.length > 0 && html`<details><summary>평가 근거 <small>${more.length}</small></summary><ul class="bullets">${more.map((line) => html`<li>${line}</li>`)}</ul></details>`}</section>`;
+  return html`<section class="review"><p class=${`verdict ${first.length > 45 ? 'wordy' : ''}`}>${first}</p>${more.length > 0 && html`<details><summary>평가 근거 <small>${more.length}</small></summary><ul class="bullets">${more.map((line) => html`<li>${line}</li>`)}</ul></details>`}</section>`;
 }
 
 /** 회의에서 해 보고 넘긴 HTML과, 판마다 고친 내용 */

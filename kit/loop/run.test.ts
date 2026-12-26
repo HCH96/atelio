@@ -33,7 +33,7 @@ test('명령으로 루프를 돌리고, 답하고, 이어서 끝낸다. 디스�
   const first = run('start');
   assert.equal(first.status, 1, first.stderr);
   assert.match(first.stdout, /ATELIO_TEST_NO_SUCH_HOOK가 없어 알림을 건너뜀/);
-  assert.match(first.stdout, /답 필요: F01-01[\s\S]*질문: 이름은\?[\s\S]*추천: a/);
+  assert.match(first.stdout, /답변 대기: F01-01[\s\S]*질문: 이름은\?[\s\S]*추천: a/);
   assert.equal(run('answer', 'F01-01', 'b로 한다').status, 0);
   const second = run('start');
   assert.equal(second.status, 0, second.stdout + second.stderr);

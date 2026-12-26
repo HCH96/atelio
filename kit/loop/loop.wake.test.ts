@@ -26,10 +26,10 @@ test('다른 작업이 도는 동안 답하거나 승인하거나 새 작업을 
     if (request.access !== 'read' && acted[id]) started[id] ??= Date.now();
     return undefined;
   }, (message) => {
-    if (message.startsWith('F01-03 승인 필요')) later('F01-02', () => answerTask(root, 'F01-02', '1'));
-    if (message === 'F01-02 합침') later('F01-03', () => approvePlan(root, 'F01-03'));
-    if (message === 'F01-03 합침') later('F02-01', () => { write(root, 'docs/tasks/F02-01.md', taskText('F02-01')); commit(root, '새 작업'); });
-    if (message === 'F02-01 합침') release();
+    if (message.startsWith('F01-03 승인 대기')) later('F01-02', () => answerTask(root, 'F01-02', '1'));
+    if (message === 'F01-02 병합') later('F01-03', () => approvePlan(root, 'F01-03'));
+    if (message === 'F01-03 병합') later('F02-01', () => { write(root, 'docs/tasks/F02-01.md', taskText('F02-01')); commit(root, '새 작업'); });
+    if (message === 'F02-01 병합') release();
   });
   clearTimeout(giveUp);
   for (const id of ['F01-02', 'F01-03', 'F02-01']) assert.ok(started[id] - acted[id] < LIMIT_MS, `${id}: ${started[id] - acted[id]}ms`);

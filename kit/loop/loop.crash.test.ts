@@ -12,7 +12,7 @@ const CRASHES: [name: string, point: string, calls: string[]][] = [
   ['구현 도중', 'implement', ['F01-01 implement', 'F01-01 review']],
   ['자동 검사 도중', '검사: 테스트', ['F01-01 review']],
   ['리뷰 도중', 'review', ['F01-01 review']],
-  ['합친 직후', 'F01-01 합침', []],
+  ['합친 직후', 'F01-01 병합', []],
 ];
 
 for (const [name, point, calls] of CRASHES) {

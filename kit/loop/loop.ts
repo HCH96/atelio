@@ -168,7 +168,7 @@ class Loop {
     }
     const { stopped } = this;
     const summary = this.summarize(tasks, stopped);
-    const counts = `합침 ${summary.merged.length}개, 답변 대기 ${summary.blocked.length}개, 대기 ${summary.waiting.length}개${this.answeredByAi > 0 ? `\nAI가 대신 답함 ${this.answeredByAi}개. status와 보고서에서 볼 수 있음` : ''}`;
+    const counts = `병합 ${summary.merged.length}개, 답변 대기 ${summary.blocked.length}개, 대기 ${summary.waiting.length}개${this.answeredByAi > 0 ? `\nAI가 대신 답함 ${this.answeredByAi}개. status와 보고서에서 볼 수 있음` : ''}`;
     await this.tools.notify(stopped ? { kind: 'stopped', title: '루프 중단', body: `${oneLine(stopped, 500)}\n${counts}` } : { kind: 'finished', title: '루프 완료', body: counts });
     return summary;
   }
@@ -837,7 +837,7 @@ class Loop {
       }
       this.merged.push(task.id);
       this.result(job, 'merge', true);
-      this.tools.log(`${task.id} 합침`);
+      this.tools.log(`${task.id} 병합`);
       this.close(task, record);
       await this.tools.notify({ kind: 'merged', title: `${label(task.id, task.category)} ${task.title} 병합됨`, body: `시도 ${record.totalAttempts}번` });
       return undefined;
