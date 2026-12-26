@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { takePort } from '../../engines/common.ts';
+
 const ROOT = join(import.meta.dirname, '../..');
 const { chromium } = createRequire(join(ROOT, 'kit/package.json'))('playwright-core');
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -14,8 +16,10 @@ const servers: Server[] = [];
 const folder = mkdtempSync(join(tmpdir(), 'atelio-replay-'));
 let browser: any;
 
-function listen(answer: Parameters<typeof createServer>[1]): Promise<string> {
-  return new Promise((done) => { const server = createServer(answer); servers.push(server); server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as { port: number }).port}/`)); });
+/** 윈도우가 주는 빈 번호에는 크롬이 막는 5060 같은 것도 있어, 앱과 같은 함수로 고른다. */
+async function listen(answer: Parameters<typeof createServer>[1]): Promise<string> {
+  const port = await takePort();
+  return new Promise((done) => { const server = createServer(answer); servers.push(server); server.listen(port, '127.0.0.1', () => done(`http://127.0.0.1:${port}/`)); });
 }
 /** 견본 게임을 켠다. change로 코드를 바꿔 끼울 수 있다. */
 function open(template: string, change: (code: string) => string = (code) => code, script = ''): Promise<string> {

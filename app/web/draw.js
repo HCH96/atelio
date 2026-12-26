@@ -82,7 +82,7 @@ export function TaskGraph({ tasks, known = [], card }) {
     return () => watch.disconnect();
   }, [count]);
   return html`<div class=${`graph ${wide ? '' : 'down'} ${layers.every(({ length }) => length === 1) ? 'even' : ''} ${tasks.some(({ id, depends }) => depends.some((one) => all.has(one) && deep(id) - deep(one) > 1)) ? 'skip' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${tasks.flatMap(({ id, depends }) => depends.map((from) => [from, id]))} lit=${over} down=${!wide} />
-    ${layers.map((layer, index) => html`<ol key=${index} class="layer">${layer.map((task) => html`<li key=${task.id} data-node=${task.id} class=${`node ${task.outside ? 'outside' : ''}`}>${task.outside ? html`<span class="node-head"><span class="id">${task.id}</span>${task.status && html`<${Mark} status=${task.status} />`}</span><b>${task.title || '이미 있는 작업'}</b>` : card(task)}</li>`)}</ol>`)}</div>`;
+    ${layers.map((layer, index) => html`<ol key=${index} class="layer">${layer.map((task) => html`<li key=${task.id} data-node=${task.id} class=${`node ${task.outside ? 'outside' : ''}`}>${task.outside ? html`<span class="node-head"><span class="id">${task.id}</span><span class="kind">선행 작업</span></span><b>${task.title || '이미 있는 작업'}</b>${task.status && html`<${Mark} status=${task.status} />`}` : card(task)}</li>`)}</ol>`)}</div>`;
 }
 
 // ---- 브랜치가 갈라지고 합쳐지는 모양 ----
@@ -164,8 +164,8 @@ export function Share({ rows, to }) {
 /** 날짜마다 막대 하나. 단위가 다른 것은 칸을 나눈다. */
 export function Days({ days, pick }) {
   const shown = days.slice(-14);
-  const one = (key, name, say) => { const most = Math.max(...shown.map((day) => day[key]), 1); return html`<figure class="days"><figcaption>${name}</figcaption><div>${shown.map((day) => { const [, month, date] = day.day.split('-').map(Number); return html`<button type="button" key=${day.day} disabled=${!day.time} title=${`${month}월 ${date}일 ${name} ${say(day[key])}`} onClick=${() => pick(day.day)}><b>${day[key] ? say(day[key]) : ''}</b><i style=${{ height: `${(day[key] / most) * 80}px` }}></i><small>${month}.${date}</small></button>`; })}</div></figure>`; };
-  return html`<div class="days-row">${one('time', '실행 시간', span)}${one('tokens', '토큰', count)}${one('merged', '병합된 작업', (value) => `${value}개`)}</div>`;
+  const one = (key, name, say, zero) => { const most = Math.max(...shown.map((day) => day[key]), 1); return html`<figure class="days"><figcaption>${name}</figcaption><div>${shown.map((day) => { const [, month, date] = day.day.split('-').map(Number); return html`<button type="button" key=${day.day} disabled=${!day.time} title=${`${month}월 ${date}일 ${name} ${say(day[key])}`} onClick=${() => pick(day.day)}><b>${day[key] || (zero && day.time) ? say(day[key]) : ''}</b><i style=${{ height: `${(day[key] / most) * 80}px` }}></i><small>${month}.${date}</small></button>`; })}</div></figure>`; };
+  return html`<div class="days-row">${one('time', '실행 시간', span)}${one('tokens', '토큰', count)}${one('merged', '병합된 작업', (value) => `${value}개`, true)}</div>`;
 }
 
 export const TaskHead = ({ task }) => html`<span class="node-head"><span class="id">${task.id}</span>${task.status && html`<${Mark} status=${task.status} />`}</span>`;

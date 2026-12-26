@@ -5,7 +5,7 @@ import { ago, api, Button, go, Head, html, Icon, inGame, link, useData, Wait } f
 const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?${cover}`;
 /** 긴 위치는 앞을 줄인다. 중요한 것은 끝이다. */
 const tail = (path) => { const parts = path.split(/[\\/]/); return path.length > 48 && parts.length > 4 ? `… \\ ${parts.slice(-3).join(' \\ ')}` : path; };
-const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정을 읽지 못함</span>` : game.needs > 0 ? html`<span class="mark ask"><${Icon} of="?" /> 내 차례 ${game.needs}</span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : game.left > 0 ? html`<small>남은 작업 ${game.left}개</small>` : '');
+const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정을 읽지 못함</span>` : game.needs > 0 ? html`<span class="mark ask">내 차례 <b class="badge">${game.needs}</b></span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : game.left > 0 ? html`<small>남은 작업 ${game.left}개</small>` : '');
 
 const Project = ({ item, game, twin }) => (item.found ? html`<a title=${item.root} class="project" href=${link(item.id, 'meet')}>
     <span class="cover">${item.cover ? html`<img src=${flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
@@ -55,7 +55,7 @@ export function NewProject() {
   return html`<div class="screen"><${Head} title="새 프로젝트"><a class="btn small" href="#/">취소</a></${Head}><form class="page new" onSubmit=${(event) => event.preventDefault()} onKeyDown=${(event) => { if (event.key === 'Escape') location.hash = '#/'; }}>
     <${Engines} engines=${data.engines} engine=${form.engine} version=${form.version} pick=${(id, version) => { const next = data.engines.find((one) => one.id === id); set(id === form.engine ? { version } : { engine: id, version, template: next.templates[0].id, options: next.options }); }} />
     <fieldset class="templates"><legend class="sr">시작 템플릿</legend>${engine.templates.map(({ id, name, about, cover }) => html`<label class=${form.template === id ? 'on' : ''}><input type="radio" class="sr" name="template" checked=${form.template === id} onChange=${() => set({ template: id })} />
-      <span class="cover">${cover && html`<img src=${`/template/${form.engine}/${id}`} alt="" />`}</span><span class="about"><b>${name}</b><small>${about}</small></span></label>`)}</fieldset>
+      <span class="cover">${id === 'empty' ? html`<${Icon} of="plus" />` : cover && html`<img src=${`/template/${form.engine}/${id}`} alt="" />`}</span><span class="about"><b>${name}</b><small>${about}</small></span></label>`)}</fieldset>
     <div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onFocus=${(event) => event.target.select()} onInput=${(event) => set({ name: event.target.value })} /></label>
       <${Folder} label="만들 위치" title="프로젝트를 만들 위치" value=${form.location} change=${(location) => set({ location })} />
       <details><summary>자세히</summary><${Options} value=${form.options} change=${(options) => set({ options })} /></details>
@@ -115,5 +115,5 @@ export function Settings({ game }) {
   return html`<div class="screen"><${Head} title="설정" /><div class="page settings"><div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onInput=${(event) => change({ name: event.target.value })} /></label>
       <${Options} value=${form.options} change=${(options) => change({ options })} />
       <div class="row-buttons"><${Button} kind="main" disabled=${!touched} run=${async () => { await api(inGame(game, 'settings'), { ...form, options: clean(form.options) }); setSaved(true); setTouched(false); }}>저장하기</${Button}>${saved && html`<span class="mark done"><${Icon} of="✓" /> 저장됨${data.running ? '. 실행 중인 루프는 다음 시작부터 적용' : ''}</span>`}</div></div>
-    <div class="paper make"><${Setup} game=${game} setup=${data.setup ?? { done: true, checks: [] }} always /><section><h2>게임 폴더</h2><p class="quiet long">${data.root}</p></section></div></div></div>`;
+    <div class="paper make"><${Setup} game=${game} setup=${data.setup ?? { done: true, checks: [] }} always /><section><h2>게임 폴더</h2><p class="quiet long">${data.root.split(/(?<=[\\/])/).map((part) => html`${part}<wbr />`)}</p></section></div></div></div>`;
 }

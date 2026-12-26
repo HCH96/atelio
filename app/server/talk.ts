@@ -297,8 +297,11 @@ export function retryTalk(game: Game, id: string): void {
 /** 다 만들어졌는데 아직 해 보지 않은 것. 새 기능이 바란 대로인지 확인하는 목록이다. */
 export function toTry(game: Game, tasks: { id: string; status: string }[]): { id: string; name: string; tasks: string[]; items: { text: string; state: 'good' | 'said' | null }[] }[] {
   const states = new Map(tasks.map(({ id, status }) => [id, status]));
-  return talks(game).filter(({ status, tasks: made = [], draft, tried = [] }) => status === 'approved' && draft && made.length > 0 && draft.playCheck.some((_, index) => !tried[index]) && made.every((id) => states.get(id) === 'done'))
-    .map(({ id, feature, draft, tasks: made = [], tried = [] }) => ({ id, tasks: made, name: (draft!.features.find((one) => one.id === feature) ?? draft!.features[0]).name, items: draft!.playCheck.map((text, index) => ({ text, state: tried[index] ?? null })) }));
+  const names = (item: Talk): string => (item.draft!.features.find((one) => one.id === item.feature) ?? item.draft!.features[0]).name;
+  const found = talks(game).filter(({ status, tasks: made = [], draft, tried = [] }) => status === 'approved' && draft && made.length > 0 && draft.playCheck.some((_, index) => !tried[index]) && made.every((id) => states.get(id) === 'done'));
+  // 같은 기능을 두 번 고쳤으면 이름이 겹친다. 무엇을 한 것인지 붙여 나눈다.
+  const twin = (item: Talk): boolean => found.filter((one) => names(one) === names(item)).length > 1;
+  return found.map((item) => ({ item, ...item })).map(({ item, id, draft, tasks: made = [], tried = [] }) => ({ id, tasks: made, name: twin(item) ? `${names(item)}: ${draft!.tasks[0].title}` : names(item), items: draft!.playCheck.map((text, index) => ({ text, state: tried[index] ?? null })) }));
 }
 /** index가 없으면 남은 것을 모두 본 것으로 한다. */
 export function tryDone(game: Game, id: string, index: number | undefined, state: 'good' | 'said'): void {

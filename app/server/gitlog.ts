@@ -86,9 +86,9 @@ export function commits(game: Game, branch: string): { commits: CommitView[] } {
         return { ...base, kind: 'task', ...(from ? { from } : {}), title: tasks.get(task)?.title ?? subject.replace(/^F\d+-\d+ /, ''), ...(off ? { undone: true } : again ? { cannot: '같은 작업의 최신 커밋이 있음' } : { can: true }) };
       }
       const title = subject.replace(/^F\d+(?:-\d+)? (기획|고치기로 함|기록): (.+)$/, (_, kind: string, rest: string) => `${rest} ${kind === '고치기로 함' ? '수정 승인' : kind}`);
-      if (!doc) return { ...base, kind: 'other', title, cannot: '작업과 문서 커밋만 되돌리기 가능' };
+      if (!doc) return { ...base, kind: 'other', title, cannot: '되돌리기 불가. 작업이나 문서 커밋이 아님' };
       if (undone.has(hash)) return { ...base, kind: 'doc', title, undone: true };
-      return { ...base, kind: 'doc', title, ...(makes ? { cannot: '작업을 추가한 커밋. 취소와 되돌리기는 작업별로' } : parents === 0 ? { cannot: '첫 커밋' } : { can: true }) };
+      return { ...base, kind: 'doc', title, ...(makes ? { cannot: '되돌리기 불가. 작업을 추가한 커밋이라 작업별로 되돌림' } : parents === 0 ? { cannot: '되돌리기 불가. 첫 커밋' } : { can: true }) };
     }),
   };
 }

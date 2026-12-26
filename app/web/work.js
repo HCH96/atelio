@@ -8,16 +8,16 @@ const Since = ({ at }) => { const [, tick] = useState(0); useEffect(() => { cons
 const Name = ({ game, task }) => html`<a class="name" href=${link(game, 'work', task.id)}><span class="id">${task.id}</span><b>${task.title}</b></a>`;
 
 /** 슬롯 하나: 어떤 에이전트가 어떤 기능을 어느 브랜치에서 어느 단계까지 */
-const Slot = ({ game, number, job, off }) => (job ? html`<li class="slot" data-node=${job.id}><header><span class="nth">슬롯 ${number}</span><b class="agent">${job.agent.role}</b>${job.agent.model && html`<code>${job.agent.model}${job.agent.effort ? ` ${job.agent.effort}` : ''}</code>`}<span class="grow"></span><${Since} at=${job.from} /></header>
+const Slot = ({ game, number, job, off }) => (job ? html`<li class="slot" data-node=${job.id}><header><span class="nth">슬롯 ${number}</span><b class="agent">${job.agent.role}</b><span class="grow"></span><${Since} at=${job.from} /></header>
     <${Name} game=${game} task=${job} />
-    <p class="slot-facts"><a href=${link(game, 'features', job.feature)}>${job.featureName}</a><${Branch} name=${job.branch} /><${Track} grade=${job.grade} />${job.attempts > 1 && html`<span class="mark wait">${job.attempts}번째 시도</span>`}</p>
+    <p class="slot-facts"><a href=${link(game, 'features', job.feature)}>${job.featureName}</a><${Branch} name=${job.branch} /><${Track} grade=${job.grade} />${job.agent.model && html`<code>${job.agent.model}${job.agent.effort ? ` ${job.agent.effort}` : ''}</code>`}${job.attempts > 1 && html`<span class="mark wait">${job.attempts}번째 시도</span>`}</p>
     <${Stages} stages=${job.stages} /><p class="activity"><span class="mark run"><${Icon} of="▶" /></span> <span>${job.activity ?? job.line}</span>${job.until && html`<${Left} until=${job.until} />`}</p></li>`
   : html`<li class="slot idle"><span class="nth">슬롯 ${number}</span><span class="quiet">${off ? '루프 시작 후 배정' : '비어 있음'}</span></li>`);
 
 function LoopLog({ lines }) {
   const box = useRef();
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [lines.length, lines.at(-1)?.text]);
-  return html`<ol class="log" ref=${box}>${lines.map(({ at, text, kind }, index) => html`<li key=${index} class=${kind}>${at && html`<time>${clock(at)}</time>`}${text}</li>`)}</ol>`;
+  return html`<ol class="log" ref=${box}>${lines.map(({ at, text, kind }, index) => html`${at && new Date(at).toDateString() !== new Date(lines[index - 1]?.at ?? Date.now()).toDateString() && html`<li class="day">${new Date(at).getMonth() + 1}월 ${new Date(at).getDate()}일</li>`}<li key=${index} class=${kind}>${at && html`<time>${clock(at)}</time>`}${text}</li>`)}</ol>`;
 }
 
 function LoopState({ loop, none }) {
@@ -35,15 +35,18 @@ function Flow({ game, state, work, still }) {
   const byId = new Map(state.tasks.map((task) => [task.id, task]));
   const mine = state.tasks.filter(({ status }) => MINE.includes(status));
   const done = state.tasks.filter(({ status, doneAt, helper }) => status === 'done' && doneAt && !helper).sort((a, b) => b.doneAt - a.doneAt);
-  const shown = new Set([...mine, ...queue, ...slots.filter(Boolean), ...merge, ...done.slice(0, still ? RECENT : LIVE)].map(({ id }) => id));
+  const shown = new Set([...mine, ...queue, ...slots.filter(Boolean), ...merge, ...done.slice(0, LIVE)].map(({ id }) => id));
   const links = [...shown].filter((id) => byId.get(id)?.status !== 'done').flatMap((id) => (byId.get(id)?.depends ?? []).filter((from) => shown.has(from)).map((from) => [from, id]));
   const card = (task, tail, under) => html`<li key=${task.id} data-node=${task.id}><a class="ticket" href=${link(game, 'work', task.id)}><span class="node-head"><span class="id">${task.id}</span>${tail}</span><b>${task.title}</b>${under && html`<small>${under}</small>`}</a></li>`;
   const head = (name, count, last) => html`<h2>${name} <small>${count}</small>${!last && html`<span class="grow"></span><${Icon} of="→" />`}</h2>`;
-  return html`<div class=${`flow ${still ? 'quiet-flow' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
+  // 도는 것도 기다리는 것도 없으면 빈 칸 셋 대신 한 줄만 둔다.
+  if (still) return html`<section class="still-flow"><h2>${[['대기', 0], ['슬롯', `0/${slots.length}`], ['병합', 0], ['main', done.length]].map(([name, count], index) => html`${index > 0 && html`<${Icon} of="→" />`}<span>${name} <small>${count}</small></span>`)}</h2>
+    <ol>${done.slice(0, RECENT).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > RECENT && html`<a class="more" href=${link(game, 'git')}>${done.length - RECENT}개 더 보기</a>`}</section>`;
+  return html`<div class="flow" ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
     <section class="f-wait">${head('대기', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`, html`<${Track} grade=${task.grade} />`))}${queue.slice(0, all ? undefined : few).map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>${queue.length > few && html`<button type="button" class="text-button quiet" onClick=${() => setAll(!all)}>${all ? '접기' : `${queue.length - few}개 더`}</button>`}`}</section>
     <section class="f-slots">${head('슬롯', `${slots.filter(Boolean).length}/${slots.length}`)}<ol>${slots.map((job, index) => html`<${Slot} key=${job?.id ?? `slot-${index}`} game=${game} number=${index + 1} job=${job} off=${index === 0 && queue.length > 0 && !loop.running && !loop.starting} />`)}</ol></section>
     <section class="f-merge">${head('병합', merge.length)}${merge.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${merge.map((task) => card(task, task.now ? html`<span class="mark run"><${Icon} of="▶" /> 병합 중</span>` : '', !task.now && task.reason))}</ol>`}</section>
-    <section class="f-main">${head('main', done.length, true)}${done.length === 0 ? html`<p class="quiet">병합된 작업 없음</p>` : html`<ol>${done.slice(0, still ? RECENT : LIVE).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > (still ? RECENT : LIVE) && html`<a class="more" href=${link(game, 'git')}>${done.length - (still ? RECENT : LIVE)}개 더 보기</a>`}`}</section></div>`;
+    <section class="f-main">${head('main', done.length, true)}${done.length === 0 ? html`<p class="quiet">병합된 작업 없음</p>` : html`<ol>${done.slice(0, LIVE).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > LIVE && html`<a class="more" href=${link(game, 'git')}>${done.length - LIVE}개 더 보기</a>`}`}</section></div>`;
 }
 
 const MINE = ['ask', 'plan', 'stuck'];
