@@ -9,7 +9,7 @@ const Bar = ({ value, most, tone }) => html`<span class="bar"><i class=${tone} s
 function Table({ rows, name, to }) {
   const most = (key) => Math.max(...rows.map((row) => row[key]), 1);
   const [time, tokens] = [most('time'), most('tokens')];
-  return html`<table class="grid measure"><thead><tr><th>${name}</th><th colspan="2">시간</th><th colspan="2">토큰</th><th>횟수</th></tr></thead><tbody>${rows.map((row) => html`<tr key=${row.id} title=${`${row.name}: ${span(row.time)}, 토큰 ${row.tokens.toLocaleString('ko')}, ${row.count}번`}>
+  return html`<table class="grid measure"><thead><tr><th>${name}</th><th class="number">시간</th><th></th><th class="number">토큰</th><th></th><th>횟수</th></tr></thead><tbody>${rows.map((row) => html`<tr key=${row.id} title=${`${row.name}: ${span(row.time)}, 토큰 ${row.tokens.toLocaleString('ko')}, ${row.count}번`}>
     <th>${to && row.link !== false ? html`<a href=${to(row)}>${row.name}</a>` : row.name}${row.note && html`<small>${row.note}</small>`}</th><td class="number">${span(row.time)}</td><td class="wide"><${Bar} value=${row.time} most=${time} tone="time-bar" /></td><td class="number">${row.tokens ? count(row.tokens) : '-'}</td><td class="wide"><${Bar} value=${row.tokens} most=${tokens} tone="token-bar" /></td><td class="number">${row.count}</td></tr>`)}</tbody></table>`;
 }
 

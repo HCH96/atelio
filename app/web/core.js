@@ -180,10 +180,11 @@ export function Sheet({ close, title, note, actions, beside, children }) {
   useEffect(() => {
     const before = document.activeElement;
     box.current.showModal();
+    box.current.querySelector('.sheet h2')?.focus();
     return () => before?.focus?.();
   }, []);
   return html`<dialog ref=${box} class=${`side ${beside ? 'talking-side' : ''}`} aria-label=${title} onClose=${close} onMouseDown=${(event) => { if (event.target === box.current) close(); }}>
-    ${beside}<div class="sheet"><header><div><h2>${title}</h2>${note && html`<p class="sheet-note">${note}</p>`}</div>${actions}<button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></header><div class="sheet-body">${children}</div></div></dialog>`;
+    ${beside}<div class="sheet"><header><div><h2 tabindex="-1">${title}</h2>${note && html`<p class="sheet-note">${note}</p>`}</div>${actions}<button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></header><div class="sheet-body">${children}</div></div></dialog>`;
 }
 
 /** 고치기 전과 뒤를 나란히. 한 곳만 달라졌으면 그곳을 크게 보여 주고, 달라진 것이 없으면 접어 둔다. */

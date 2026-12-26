@@ -63,7 +63,7 @@ function One({ game, plan, tasks }) {
         ${plan.error && html`<div class="notice"><p class="mark stuck long"><${Icon} of="■" /> ${plan.error}${plan.retryAt ? ` (${clock(plan.retryAt)}쯤)` : ''}</p><${Button} small run=${() => api(`${path}/retry`, {})}>다시 하기</${Button}></div>`}</${Lines}></div>
       ${['asking', 'ready'].includes(plan.status) && html`<footer><${Say} rows=${2} kind="" placeholder=${plan.status === 'ready' ? '바꿀 것만 말하세요' : '다른 하고 싶은 말'} label="보내기" keep=${`plan ${plan.id}`} send=${say} /></footer>`}
       ${!['approved', 'dropped'].includes(plan.status) && html`<p class="quit"><${Button} small kind="plain" run=${async () => { await api(`${path}/drop`, {}); go(game, 'plan'); }}>이 기획 그만두기</${Button}></p>`}</div></section>
-    <section class="pane doc-pane">${plan.docs.length > 0 ? html`<${Papers} key=${plan.id} game=${game} plan=${plan} tasks=${tasks} />` : html`<div class="empty"><p>${plan.status === 'thinking' ? '문서를 쓰면 여기 나와요' : plan.status === 'asking' ? '답하면 명세와 작업을 써요' : '아직 쓴 문서가 없어요'}</p></div>`}</section>`;
+    ${plan.docs.length > 0 && html`<section class="pane doc-pane"><${Papers} key=${plan.id} game=${game} plan=${plan} tasks=${tasks} /></section>`}`;
 }
 
 export function Plan({ game, state, id }) {
@@ -75,6 +75,6 @@ export function Plan({ game, state, id }) {
   const row = (one) => html`<li key=${one.id}><a href=${link(game, 'plan', one.id)} class=${one.id === id ? 'on' : ''}><b>${one.title}</b><small><span>${KIND[one.kind]}</span>${ago(one.at)}</small><${Tag} status=${one.status} /></a></li>`;
   return html`<div class="screen"><${Head} title="기획" note=${plan ? html`<span class="kind">${KIND[plan.kind]}</span> <span class="same">${plan.title}</span>` : ''}>${plans.length > 0 && html`<select class="narrow" aria-label="기획 고르기" value=${id} onChange=${(event) => go(game, 'plan', event.target.value)}>${plans.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`}</${Head}>
     ${plans.length === 0 ? html`<div class="empty"><h2>넘어온 것이 없어요</h2><p>회의에서 정해진 것을 새 기능이나 수정으로 넘기면 여기서 문서가 돼요.</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>`
-      : html`<div class="columns plan"><nav class="list" aria-label="기획 목록">${live.length > 0 && html`<h2>진행 중 <small>${live.length}</small></h2><ul>${live.map(row)}</ul>`}${old.length > 0 && html`<h2>승인함 <small>${old.length}</small></h2><ul>${old.map(row)}</ul>`}</nav>
+      : html`<div class=${`columns plan ${plan?.docs.length > 0 ? '' : 'no-doc'}`}><nav class="list" aria-label="기획 목록">${live.length > 0 && html`<h2>진행 중 <small>${live.length}</small></h2><ul>${live.map(row)}</ul>`}${old.length > 0 && html`<h2>승인함 <small>${old.length}</small></h2><ul>${old.map(row)}</ul>`}</nav>
         ${plan ? html`<${One} key=${plan.id} game=${game} plan=${plan} tasks=${state.tasks} />` : html`<${Wait} error=${error} />`}</div>`}</div>`;
 }

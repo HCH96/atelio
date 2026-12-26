@@ -52,14 +52,14 @@ export function NewProject() {
   const set = (part) => setForm({ ...form, ...part });
   const engine = data.engines.find(({ id }) => id === form.engine);
   const make = async () => { const made = await api('projects/new', { ...form, options: clean(form.options) }); go(made.id, 'meet'); };
-  return html`<form class="page new" onSubmit=${(event) => event.preventDefault()} onKeyDown=${(event) => { if (event.key === 'Escape') location.hash = '#/'; }}><h1>새 프로젝트</h1>
+  return html`<div class="screen"><${Head} title="새 프로젝트"><a class="btn small" href="#/">취소</a></${Head}><form class="page new" onSubmit=${(event) => event.preventDefault()} onKeyDown=${(event) => { if (event.key === 'Escape') location.hash = '#/'; }}>
     <${Engines} engines=${data.engines} engine=${form.engine} version=${form.version} pick=${(id, version) => { const next = data.engines.find((one) => one.id === id); set(id === form.engine ? { version } : { engine: id, version, template: next.templates[0].id, options: next.options }); }} />
     <fieldset class="templates"><legend class="sr">시작 템플릿</legend>${engine.templates.map(({ id, name, about, cover }) => html`<label class=${form.template === id ? 'on' : ''}><input type="radio" class="sr" name="template" checked=${form.template === id} onChange=${() => set({ template: id })} />
       <span class="cover">${cover && html`<img src=${`/template/${form.engine}/${id}`} alt="" />`}</span><span class="about"><b>${name}</b><small>${about}</small></span></label>`)}</fieldset>
     <div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onFocus=${(event) => event.target.select()} onInput=${(event) => set({ name: event.target.value })} /></label>
       <${Folder} label="만들 위치" title="프로젝트를 만들 위치" value=${form.location} change=${(location) => set({ location })} />
       <details><summary>자세히</summary><${Options} value=${form.options} change=${(options) => set({ options })} /></details>
-      <div class="row-buttons"><${Button} kind="main big" run=${make}>만들기</${Button}></div></div></form>`;
+      <div class="row-buttons"><${Button} kind="main big" run=${make}>만들기</${Button}></div></div></form></div>`;
 }
 
 export function OpenProject() {
@@ -78,7 +78,7 @@ export function OpenProject() {
   }, [folder]);
   const open = async () => { const made = await api('projects/open', { folder, options: options ? clean(options) : {} }); go(made.id, 'meet'); };
   const groups = plan && !plan.ready ? [...Map.groupBy(plan.add, ({ why }) => why)] : [];
-  return html`<div class="page"><h1>기존 게임 열기</h1><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 고르기" kind=${folder ? '' : 'main'} value=${folder} change=${setFolder} />
+  return html`<div class="screen"><${Head} title="기존 게임 열기"><a class="btn small" href="#/">취소</a></${Head}><div class="page"><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 고르기" kind=${folder ? '' : 'main'} value=${folder} change=${setFolder} />
       ${problem && html`<p class="mark stuck long" role="alert"><${Icon} of="■" /> ${problem}</p>`}
       ${!folder && html`<p class="quiet">고르면 이 게임에 새로 넣을 파일을 먼저 보여 줘요. 허락하기 전에는 아무것도 바뀌지 않아요.</p>`}
       ${!folder && data && html`<section class="kinds"><h2>이런 폴더를 고르면 돼요</h2><ul>${data.engines.map(({ id, name, hint, templates }) => html`<li key=${id}><span class="cover"><img src=${`/template/${id}/${templates[0].id}`} alt="" /></span><span class="about"><b>${name}</b><small>${hint}${/[가-힣]$/.test(hint) && (hint.charCodeAt(hint.length - 1) - 0xac00) % 28 === 0 ? '가' : '이'} 있는 폴더</small></span></li>`)}</ul></section>`}
@@ -90,7 +90,7 @@ export function OpenProject() {
         ${plan.changed > 0 && html`<p class="mark ask"><${Icon} of="?" /> 아직 커밋하지 않은 변경이 ${plan.changed}개 있어요. 그대로 두지만, AI는 커밋된 것만 볼 수 있어요.</p>`}
         ${plan.kept.length > 0 && html`<p class="quiet">이미 있어서 그대로 두는 파일: ${plan.kept.join(', ')}</p>`}
         ${data && html`<details><summary>자세히</summary><${Options} value=${options ?? data.options} change=${setOptions} /></details>`}`}
-      ${plan && html`<div class="row-buttons"><${Button} kind="main big" run=${open}>${plan.ready ? '열기' : '더하고 열기'}</${Button}></div>`}</div></div>`;
+      ${plan && html`<div class="row-buttons"><${Button} kind="main big" run=${open}>${plan.ready ? '열기' : '더하고 열기'}</${Button}></div>`}</div></div></div>`;
 }
 
 /** 세팅이 끝나면 제대로 됐는지 하나씩 확인한 결과 */
