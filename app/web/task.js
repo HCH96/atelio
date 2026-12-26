@@ -36,7 +36,7 @@ export function TaskSheet({ game, state, id, close, tryOut, showScene, can }) {
   const [asking, setAsking] = useState(false);
   const [overlap, setOverlap] = useState();
   const [handed, setHanded] = useState('');
-  if (!task || task.missing) return html`<${Sheet} title=${state.tasks.find((one) => one.id === id)?.title ?? id} close=${close}><p class="quiet">${task ? '없는 작업' : error ?? '읽는 중'}</p></${Sheet}>`;
+  if (!task || task.missing) return html`<${Sheet} title=${state.tasks.find((one) => one.id === id)?.title ?? id} close=${close}><p class="quiet">${task ? '작업 없음. 문서에서 빠졌거나 주소가 다름' : error ?? '읽는 중'}</p></${Sheet}>`;
   const path = inGame(game, `task/${id}`);
   const { said } = task;
   const needs = ['ask', 'plan', 'stuck'].includes(task.status);

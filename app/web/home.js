@@ -81,7 +81,7 @@ export function OpenProject() {
   return html`<div class="screen"><${Head} title="기존 게임 열기"><a class="btn small" href="#/">취소</a></${Head}><div class="page"><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 선택" kind=${folder ? '' : 'main'} value=${folder} change=${setFolder} />
       ${problem && html`<p class="mark stuck long" role="alert"><${Icon} of="■" /> ${problem}</p>`}
       ${!folder && html`<p class="quiet">추가할 파일을 먼저 표시. 승인 전에는 변경 없음</p>`}
-      ${!folder && data && html`<section class="kinds"><h2>열 수 있는 폴더</h2><ul>${data.engines.map(({ id, name, hint, templates }) => html`<li key=${id}><span class="cover"><img src=${`/template/${id}/${templates[0].id}`} alt="" /></span><span class="about"><b>${name}</b><small>${hint}${/[가-힣]$/.test(hint) && (hint.charCodeAt(hint.length - 1) - 0xac00) % 28 === 0 ? '가' : '이'} 있는 폴더</small></span></li>`)}</ul></section>`}
+      ${!plan && data && html`<section class="kinds"><h2>열 수 있는 폴더</h2><ul>${data.engines.map(({ id, name, hint, templates }) => html`<li key=${id}><span class="cover"><img src=${`/template/${id}/${templates[0].id}`} alt="" /></span><span class="about"><b>${name}</b><small>${hint}${/[가-힣]$/.test(hint) && (hint.charCodeAt(hint.length - 1) - 0xac00) % 28 === 0 ? '가' : '이'} 있는 폴더</small></span></li>`)}</ul></section>`}
       ${plan?.ready && html`<p><b>${plan.name}</b> · 준비됨, 추가할 파일 없음</p>`}
       ${plan && !plan.ready && html`<h2>${plan.name}</h2><p>파일 ${plan.add.length}개 추가 · 기존 파일 변경 없음</p>
         <ul class="adds">${groups.map(([why, files]) => html`<li><b>${why}</b><span>${files.map(({ file }) => file).filter((file) => !file.endsWith('.gitkeep')).join(', ')}</span></li>`)}</ul>

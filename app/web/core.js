@@ -32,7 +32,8 @@ const ICONS = {
 };
 export const Icon = ({ of }) => { const [line, solid] = ICONS[of] ?? ICONS['·']; return html`<svg class=${`ico ${of === '▶' ? 'turn' : ''}`} viewBox="0 0 16 16" aria-hidden="true">${line && html`<path d=${line} />`}${solid && html`<path class="solid" d=${solid} />`}</svg>`; };
 /** 불러오는 동안. 오래 걸려도 멈춘 것처럼 보이지 않게 칸이 차례로 켜진다. */
-export const Wait = ({ error, text = '읽는 중' }) => html`<div class="empty">${error ? html`<p>${error}</p>` : html`<span class="loading" aria-hidden="true"><i></i><i></i><i></i></span><p>${text}</p>`}</div>`;
+/** back은 [주소, 이름]. 없는 것을 열었을 때 나갈 곳 */
+export const Wait = ({ error, text = '읽는 중', back }) => html`<div class="empty">${error ? html`<h2>${error}</h2>${back && html`<a class="btn" href=${back[0]}>${back[1]}</a>`}` : html`<span class="loading" aria-hidden="true"><i></i><i></i><i></i></span><p>${text}</p>`}</div>`;
 
 const seats = new Map();
 /** 게임이 보이는 자리. 엔진마다 달라서 그 엔진의 폴더에서 받아 온다. 받기 전에는 undefined */

@@ -220,7 +220,7 @@ function wayOf(root: string): [string, Way] | [] {
 /** 폴더를 열면 무엇이 더해지는지. 아무것도 바꾸지 않는다. */
 export function inspect(path: string) {
   const root = resolve(path.trim().replace(/^"|"$/g, ''));
-  if (!path.trim() || !statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Problem('폴더 없음');
+  if (!path.trim() || !statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Problem('폴더 없음. 경로를 확인하거나 폴더 다시 선택');
   if (existsSync(join(root, CONFIG_FILE))) return { root, name: titleOf(root) ?? basename(root), ready: true as const };
   const [engineId, way] = wayOf(root);
   if (!engineId || !way) {

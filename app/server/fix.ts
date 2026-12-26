@@ -114,7 +114,7 @@ export function feedbacks(game: Game): Feedback[] {
 }
 export function feedback(game: Game, id: string): Feedback {
   const item = /^\w+$/.test(id) ? readJson<Feedback>(fileOf(game, id)) : undefined;
-  if (!item) throw new Problem('찾을 수 없음');
+  if (!item) throw new Problem('수정 요청 없음. 삭제됐거나 주소가 다름');
   return item;
 }
 

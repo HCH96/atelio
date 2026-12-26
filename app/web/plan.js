@@ -77,5 +77,5 @@ export function Plan({ game, state, id }) {
   return html`<div class="screen"><${Head} title="기획" note=${plan ? html`<span class="kind">${KIND[plan.kind]}</span> <span class="same">${plan.title}</span>` : ''}><${Turn} to=${link(game, 'plan', waiting[0]?.id ?? '')} count=${waiting.length} />${plans.length > 0 && html`<select class="narrow" aria-label="기획 고르기" value=${id} onChange=${(event) => go(game, 'plan', event.target.value)}>${plans.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`}</${Head}>
     ${plans.length === 0 ? html`<div class="empty"><h2>기획 없음</h2><p>회의에서 넘긴 내용이 명세와 작업으로 작성됨</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>`
       : html`<div class=${`columns plan ${plan?.docs.length > 0 ? '' : 'no-doc'}`}><nav class="list" aria-label="기획 목록">${live.length > 0 && html`<h2>진행 중 <small>${live.length}</small></h2><ul>${live.map(row)}</ul>`}${old.length > 0 && html`<h2>승인됨 <small>${old.length}</small></h2><ul>${old.map(row)}</ul>`}</nav>
-        ${plan ? html`<${One} key=${plan.id} game=${game} plan=${plan} tasks=${state.tasks} />` : html`<${Wait} error=${error} />`}</div>`}</div>`;
+        ${plan ? html`<${One} key=${plan.id} game=${game} plan=${plan} tasks=${state.tasks} />` : html`<${Wait} error=${error} back=${[link(game, 'plan'), '최근 기획 열기']} />`}</div>`}</div>`;
 }

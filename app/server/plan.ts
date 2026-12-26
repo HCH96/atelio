@@ -16,7 +16,7 @@ const fileOf = (game: Game, id: string): string => join(game.root, '.workflow', 
 
 function fix(game: Game, id: string): Feedback {
   const item = feedback(game, id);
-  if (item.from !== 'meet') throw new Problem('찾을 수 없음');
+  if (item.from !== 'meet') throw new Problem('기획 없음. 삭제됐거나 주소가 다름');
   return item;
 }
 /** 회의에서 넘긴 수정이 새 기능만큼 크다는 답이 오면, 기획이 아니라 사람이 다시 정할 일이다. */

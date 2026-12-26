@@ -65,7 +65,7 @@ export function meets(game: Game): Meet[] {
 }
 export function meet(game: Game, id: string): Meet {
   const item = /^\w+$/.test(id) ? readJson<Meet>(fileOf(game, id)) : undefined;
-  if (!item) throw new Problem('찾을 수 없음');
+  if (!item) throw new Problem('회의 없음. 삭제됐거나 주소가 다름');
   return item;
 }
 
@@ -252,9 +252,9 @@ export function dropDecided(game: Game, id: string, which: string): void {
 export function handDecided(game: Game, id: string, which: string, to: To): { to: To; target: string } {
   const { item, decided } = one(game, id, which);
   if (!['feature', 'fix', 'note'].includes(to)) throw new Problem('새 기능, 수정, 기록만 중에서만 선택 가능');
-  const words = `${decided.text}${decided.why ? `\n까닭: ${decided.why}` : ''}`;
+  const words = `${decided.text}${decided.why ? `\n이유: ${decided.why}` : ''}`;
   const background = wordsOf(item).slice(-8000);
-  const target = to === 'feature' ? startTalk(game, words, undefined, background).id : to === 'fix' ? addFeedback(game, words, undefined, undefined, { from: 'meet', background }).id : note(game, item, decided);
+  const target = to === 'feature' ? startTalk(game, words, undefined, background, item.decided.length === 1 ? item.title : decided.text).id : to === 'fix' ? addFeedback(game, words, undefined, undefined, { from: 'meet', background }).id : note(game, item, decided);
   put(game, meet(game, id), which, { to, target });
   return { to, target };
 }

@@ -240,7 +240,7 @@ p.notice { display: block; }
 .columns.meet > .first-word { grid-column: 2 / -1; display: grid; }
 .columns.meet.first > .list { display: none; }
 .columns.meet.first > .first-word { grid-column: 1 / -1; }
-.first-word > div { width: min(640px, 100%); margin: auto; padding: var(--g5); display: grid; gap: var(--g3); }
+.first-word > div { width: min(760px, 100%); margin: auto; padding: var(--g5); display: grid; gap: var(--g3); }
 .first-word h2 { font-size: var(--t4); }
 .about-tag { padding: 1px 8px; border: 1px solid var(--edge2); border-radius: 99px; font-size: var(--t1); }
 
@@ -765,6 +765,11 @@ details > .options { padding-top: var(--g4); }
 .kinds li { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--g4); }
 
 @media (min-width: 1181px) {
+  /* 새 프로젝트와 열기는 고를 그림이 화면의 주인공이다. */
+  .page.new > .templates { max-width: 1320px; }
+  .kinds ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--g4); }
+  .kinds li { grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--g2); }
+  .page:has(.kinds) > * { max-width: 1100px; }
   .top-line { grid-template-columns: auto auto; justify-content: space-between; align-items: end; }
   .page.settings { grid-template-columns: minmax(0, 860px) minmax(280px, 1fr); gap: 0 var(--g6); }
   .settings > .make + .make { padding: 0 0 0 var(--g6); border-top: 0; border-left: 1px solid var(--edge); align-content: start; }

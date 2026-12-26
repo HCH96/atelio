@@ -11,7 +11,7 @@ function Detail({ game, id, state }) {
   const [tab, setTab] = useState('rules');
   const [talking, setTalking] = useState(false);
   if (!feature) return html`<section class="main-pane"><${Wait} error=${error} /></section>`;
-  if (feature.missing) return html`<section class="main-pane"><div class="empty"><p>없는 기능</p></div></section>`;
+  if (feature.missing) return html`<section class="main-pane"><${Wait} error="기능 없음. 문서에서 빠졌거나 주소가 다름" back=${[link(game, 'features'), '첫 기능 열기']} /></section>`;
   const save = (doc) => (text, was) => api(inGame(game, 'doc'), { path: doc.path, text, was });
   const of = (kind) => feature.docs.filter((doc) => doc.kind === kind);
   const [specs, designs] = [of('spec'), of('design')];

@@ -86,7 +86,7 @@ export function talks(game: Game): Talk[] {
 }
 export function talk(game: Game, id: string): Talk {
   const item = /^\w+$/.test(id) ? readJson<Talk>(fileOf(game, id)) : undefined;
-  if (!item) throw new Problem('찾을 수 없음');
+  if (!item) throw new Problem('기획 없음. 삭제됐거나 주소가 다름');
   return item;
 }
 
@@ -263,13 +263,13 @@ const run = (game: Game, id: string, message: string): void => {
   });
 };
 
-export function startTalk(game: Game, idea: string, proto?: { id: string; html: string; summary: string }, background?: string): Talk {
+export function startTalk(game: Game, idea: string, proto?: { id: string; html: string; summary: string }, background?: string, title = idea): Talk {
   if (!idea.trim()) throw new Problem('내용이 비어 있음');
   const open = talks(game).filter(({ status }) => !['approved', 'dropped'].includes(status)).map(({ feature }) => feature);
   const id = `t${Date.now().toString(36)}`;
   const feature = nextFeature(game, open);
   const item: Talk = {
-    id, title: idea.trim().split('\n')[0].slice(0, 60), startedAt: Date.now(), status: 'thinking', progress: '문서 읽는 중', said: [{ who: 'me', at: Date.now(), text: idea.trim() }], feature, usage: [], waits: [], ...(background ? { background } : {}),
+    id, title: title.trim().split('\n')[0].slice(0, 60), startedAt: Date.now(), status: 'thinking', progress: '문서 읽는 중', said: [{ who: 'me', at: Date.now(), text: idea.trim() }], feature, usage: [], waits: [], ...(background ? { background } : {}),
     ...(proto ? { proto: { id: proto.id, file: `${configOf(game).docs.design}/prototypes/${proto.id}.html`, html: `.workflow/talks/${id}.html`, summary: proto.summary } } : {}),
   };
   if (proto) writeText(join(folder(game), `${id}.html`), proto.html);

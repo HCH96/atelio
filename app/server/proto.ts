@@ -52,7 +52,7 @@ export function protos(): Proto[] {
 }
 export function proto(id: string): Proto {
   const item = /^\w+$/.test(id) ? readJson<Proto>(fileOf(id)) : undefined;
-  if (!item) throw new Problem('찾을 수 없음');
+  if (!item) throw new Problem('프로토타입 없음. 삭제됐거나 주소가 다름');
   return item;
 }
 

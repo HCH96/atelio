@@ -234,7 +234,7 @@ test('프로토타입: 판마다 무슨 말을 듣고 무엇이 달라졌는지 
 
 test('프로토타입: 없는 회의에서는 못 만들고, 다른 회의의 것은 넘기지 못한다', (t) => {
   const one = game(t);
-  assert.throws(() => protoMeet(one, 'm1'), /찾을 수 없음/);
+  assert.throws(() => protoMeet(one, 'm1'), /회의 없음/);
   one.put('.workflow/meets/m1.json', JSON.stringify({ id: 'm1', title: '칼 이야기', startedAt: 1, status: 'ready', said: [], decided: [], removed: [], protos: ['p1'] }));
   assert.throws(() => handProto(one, 'm1', 'p2'), /다른 회의의 프로토타입/);
 });

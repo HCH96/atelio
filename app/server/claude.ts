@@ -150,7 +150,7 @@ export function ask<T>(request: Ask): { done: Promise<Reply<T>>; stop: () => voi
     if (writing && event?.delta?.partial_json) {
       const before = Math.floor(written / 20);
       written += event.delta.partial_json.split('\\n').length - 1;
-      if (Math.floor(written / 20) > before) onProgress?.(`${written}줄 작성 중`);
+      if (Math.floor(written / 20) > before) onProgress?.(`초안 ${written}줄 작성 중`);
     }
   };
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
