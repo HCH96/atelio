@@ -17,6 +17,10 @@ export interface Proto {
   title: string;
   /** 새 기능이면 그 게임. 새 게임이면 비운다. */
   game?: string;
+  /** 회의에서 만들었으면 그 회의 */
+  meet?: string;
+  /** 처음에 만든 바탕이 된 글 전체. 화면에는 사람이 한 말만 보인다. */
+  idea?: string;
   startedAt: number;
   status: 'thinking' | 'ready' | 'failed' | 'dropped' | 'real';
   progress?: string;
@@ -89,7 +93,7 @@ async function think(id: string, message: string): Promise<void> {
   const reply = await work.done;
   jobs.delete(id);
   const now = proto(id);
-  if (now.status === 'dropped') return;
+  if (now.status !== 'thinking') return;
   const base = { progress: undefined, usage: [...now.usage, { ...reply.usage, at: Date.now() }], ...(reply.usage.session ? { session: reply.usage.session } : {}) };
   if (reply.result !== 'ok') return change({ ...base, status: 'failed', ...explain(reply) });
   if (!existsSync(join(folder(id), 'index.html'))) return change({ ...base, status: 'failed', error: 'HTML을 만들지 않고 끝났어요. 다시 해 볼게요를 눌러 주세요' });
@@ -114,14 +118,15 @@ function copyGame({ root }: Game, to: string): void {
   }
 }
 
-export function startProto(idea: string, game?: string): Proto {
+/** shown은 대화에 보일 한마디. 회의에서 만들면 바탕이 되는 글이 길어서 따로 둔다. */
+export function startProto(idea: string, game?: string, from?: { meet: string; title: string; shown: string }): Proto {
   if (!idea.trim()) throw new Problem('아이디어를 적어 주세요');
   if (game) findGame(game);
   const id = `p${Date.now().toString(36)}`;
   mkdirSync(folder(id), { recursive: true });
   const item: Proto = {
-    id, title: idea.trim().split('\n')[0].slice(0, 40), ...(game ? { game } : {}), startedAt: Date.now(), status: 'thinking', progress: '떠올리는 중',
-    said: [{ who: 'me', at: Date.now(), text: idea.trim() }], how: '', decided: [], open: [], version: 0, usage: [],
+    id, title: (from?.title ?? idea.trim().split('\n')[0]).slice(0, 40), ...(game ? { game } : {}), ...(from ? { meet: from.meet, idea: idea.trim() } : {}), startedAt: Date.now(), status: 'thinking', progress: '떠올리는 중',
+    said: [{ who: 'me', at: Date.now(), text: from?.shown ?? idea.trim() }], how: '', decided: [], open: [], version: 0, usage: [],
   };
   if (game) copyGame(findGame(game), join(folder(id), 'game'));
   save(item);
@@ -133,18 +138,19 @@ export function sayProto(id: string, text: string, image?: Buffer): void {
   if (!text.trim()) throw new Problem('한마디 적어 주세요');
   const item = proto(id);
   if (item.status === 'thinking') throw new Problem('아직 만드는 중이에요');
+  if (item.status === 'real') throw new Problem('이미 새 기능으로 넘긴 것이에요. 바꿀 것은 기획에서 말해 주세요');
   let shot: string | undefined;
   if (image) {
     shot = `shot-${item.said.length}.png`;
     writeText(join(folder(id), shot), image);
   }
   save({ ...item, said: [...item.said, { who: 'me', at: Date.now(), text: text.trim(), ...(shot ? { image: shot } : {}) }] });
-  run(id, item.session ? `해 보고 이렇게 말했다. \`index.html\`을 바로 고친다. 말한 것만 바꾸고 나머지 느낌은 그대로 둔다. \`decided\`는 지금까지 정해진 것 전부를 다시 적는다.${shot ? ` 찍은 화면은 \`${shot}\`이고 빨간 표시가 말하는 곳이다.` : ''}\n\n${text.trim()}` : [...item.said.filter(({ who }) => who === 'me').map((line) => line.text), text.trim()].join('\n'));
+  run(id, item.session ? `해 보고 이렇게 말했다. \`index.html\`을 바로 고친다. 말한 것만 바꾸고 나머지 느낌은 그대로 둔다. \`decided\`는 지금까지 정해진 것 전부를 다시 적는다.${shot ? ` 찍은 화면은 \`${shot}\`이고 빨간 표시가 말하는 곳이다.` : ''}\n\n${text.trim()}` : [item.idea ?? '', ...item.said.filter(({ who }) => who === 'me').map((line) => line.text), text.trim()].join('\n'));
 }
 
 export function retryProto(id: string): void {
   const item = proto(id);
-  run(id, item.pending ?? item.said.findLast(({ who }) => who === 'me')!.text);
+  run(id, item.pending ?? item.idea ?? item.said.findLast(({ who }) => who === 'me')!.text);
 }
 
 /** 예전 판으로 되돌린다. 다음 말부터는 그 판을 고친다. */
@@ -158,21 +164,33 @@ export function restoreProto(id: string, version: number): void {
 
 export function dropProto(id: string): void {
   jobs.get(id)?.();
-  save({ ...proto(id), status: 'dropped', progress: undefined });
+  const item = proto(id);
+  // 고치다가 멈추면 전 판은 그대로 해 볼 수 있다.
+  const kept = item.status === 'thinking' && item.version > 0;
+  if (kept) copyFileSync(join(folder(id), `v${item.version}.html`), join(folder(id), 'index.html'));
+  save({ ...item, status: kept ? 'ready' : 'dropped', progress: undefined, ...(kept ? { pending: undefined, said: [...item.said, { who: 'me', at: Date.now(), text: '고치기를 멈춤' }] } : {}) });
 }
 export function deleteProto(id: string): void {
   if (proto(id).status !== 'dropped') throw new Problem('버린 것만 지울 수 있어요');
   rmSync(folder(id), { recursive: true, force: true });
 }
 
+/** 판마다 무슨 말을 듣고 무엇이 달라졌는지 */
+export function changesOf({ said }: Proto): { version: number; asked: string; made: string }[] {
+  return said.flatMap((line, index) => {
+    if (line.who !== 'ai' || !line.version) return [];
+    const last = said.slice(0, index).findLastIndex(({ who }) => who === 'ai');
+    return [{ version: line.version, asked: said.slice(last + 1, index).map(({ text }) => text.replace(/\s+/g, ' ')).join(' / '), made: line.text.replace(/\s+/g, ' ') }];
+  });
+}
+
 /** 정해진 것과 이유를 기획으로 넘긴다. 새 게임이면 고른 엔진으로 빈 게임부터 만든다. */
-export function makeReal(id: string, name: string, made: { engine?: string; version?: string } = {}): { game: string; talk: Talk } {
+export function makeReal(id: string, name: string, made: { engine?: string; version?: string } = {}, background?: string): { game: string; talk: Talk } {
   const item = proto(id);
   if (item.status !== 'ready') throw new Problem('아직 해 볼 수 있는 상태가 아니에요');
   const game = item.game ? findGame(item.game) : createProject({ name: freeName(defaults().location, name || item.title), ...made });
-  const said = item.said.filter(({ who }) => who === 'me').map(({ text }) => `- ${text.replace(/\s+/g, ' ')}`).join('\n');
-  const summary = `해 보며 한 말:\n${said}\n\n프로토타입에서 정해진 것과 이유:\n${item.decided.map(({ what, why }) => `- ${what} (이유: ${why})`).join('\n')}\n\n아직 정하지 않은 것:\n${item.open.map((line) => `- ${line}`).join('\n') || '- 없음'}`;
-  const talk = startTalk(game, `${item.title}: 프로토타입을 해 보니 괜찮아서 진짜로 만들고 싶다.${item.game ? '' : ` 이 게임의 첫 기능이다. 지금 게임은 빈 화면뿐이다. 프로토타입은 HTML이지만 진짜 게임은 ${engineOf(game).name}로 만든다. 느낌과 규칙을 옮기고 코드는 옮기지 않는다.`}`, { id, html: readFileSync(join(folder(id), 'index.html'), 'utf8'), summary });
+  const summary = `해 보며 고친 내용:\n${changesOf(item).map(({ version, asked, made }) => `- ${version}번째 판: ${asked} → ${made}`).join('\n')}\n\n프로토타입에서 정해진 것과 이유:\n${item.decided.map(({ what, why }) => `- ${what} (이유: ${why})`).join('\n')}\n\n아직 정하지 않은 것:\n${item.open.map((line) => `- ${line}`).join('\n') || '- 없음'}`;
+  const talk = startTalk(game, `${item.title}: 프로토타입을 해 보니 괜찮아서 진짜로 만들고 싶다.${item.game ? '' : ` 이 게임의 첫 기능이다. 지금 게임은 빈 화면뿐이다. 프로토타입은 HTML이지만 진짜 게임은 ${engineOf(game).name}로 만든다. 느낌과 규칙을 옮기고 코드는 옮기지 않는다.`}`, { id, html: readFileSync(join(folder(id), 'index.html'), 'utf8'), summary }, background);
   save({ ...item, status: 'real', talk: { game: game.id, id: talk.id } });
   return { game: game.id, talk };
 }

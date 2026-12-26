@@ -1,17 +1,18 @@
-// 작업. 맨 위는 내 차례, 그 아래 슬롯마다 도는 에이전트, 다음 차례와 합치기 줄, 로그
+// 작업. 왼쪽은 작업이 기다림, 슬롯, 합치기, 메인으로 흘러가는 모습. 오른쪽은 내 차례. 내 차례가 쌓여도 슬롯은 그 자리에 있다.
 import { useEffect, useRef, useState } from './vendor/preact.js';
-import { api, Branch, Button, clock, Head, html, Icon, inGame, Left, link, Mark, span, Stages, Track, useData, Wait } from './core.js';
+import { ago, api, Branch, Button, clock, Head, html, Icon, inGame, Left, link, Mark, span, Stages, Track, useData, Wait } from './core.js';
+import { Edges, useSlide } from './draw.js';
 import { Needs } from './task.js';
 
 const Since = ({ at }) => { const [, tick] = useState(0); useEffect(() => { const beat = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(beat); }, []); return html`<span class="time">${span(Date.now() - at)}</span>`; };
 const Name = ({ game, task }) => html`<a class="name" href=${link(game, 'work', task.id)}><span class="id">${task.id}</span><b>${task.title}</b></a>`;
 
 /** 슬롯 하나: 어떤 에이전트가 어떤 기능을 어느 브랜치에서 어느 단계까지 */
-const Slot = ({ game, number, job }) => (job ? html`<li class="slot"><header><span class="nth">슬롯 ${number}</span><b class="agent">${job.agent.role}</b>${job.agent.model && html`<code>${job.agent.model}${job.agent.effort ? ` ${job.agent.effort}` : ''}</code>`}<span class="grow"></span><${Since} at=${job.from} />${job.until && html`<${Left} until=${job.until} from=${job.from} />`}</header>
+const Slot = ({ game, number, job }) => (job ? html`<li class="slot" data-node=${job.id}><header><span class="nth">슬롯 ${number}</span><b class="agent">${job.agent.role}</b>${job.agent.model && html`<code>${job.agent.model}${job.agent.effort ? ` ${job.agent.effort}` : ''}</code>`}<span class="grow"></span><${Since} at=${job.from} />${job.until && html`<${Left} until=${job.until} from=${job.from} />`}</header>
     <${Name} game=${game} task=${job} />
     <p class="slot-facts"><a href=${link(game, 'features', job.feature)}>${job.featureName}</a><${Branch} name=${job.branch} /><${Track} grade=${job.grade} />${job.attempts > 1 && html`<span class="mark stuck">${job.attempts}번째 시도</span>`}</p>
     <${Stages} stages=${job.stages} /><p class="activity"><span class="mark run"><${Icon} of="▶" /></span> ${job.activity ?? job.line}</p></li>`
-  : html`<li class="slot idle"><header><span class="nth">슬롯 ${number}</span></header><p class="quiet">비어 있음</p></li>`);
+  : html`<li class="slot idle"><span class="nth">슬롯 ${number}</span><span class="quiet">비어 있음</span></li>`);
 
 function LoopLog({ lines }) {
   const box = useRef();
@@ -24,21 +25,43 @@ function LoopState({ loop }) {
   return loop.stopping ? html`<span class="mark wait"><${Icon} of="·" /> 하던 단계만 끝내고 멈춰요</span>` : loop.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 도는 중</span>` : loop.starting ? html`<span class="mark run"><${Icon} of="▶" /> 켜는 중</span>` : html`<span class="mark wait">루프 꺼짐</span>`;
 }
 
+/** 기다림에서 슬롯, 합치기를 거쳐 메인으로. 작업 하나는 언제나 한 칸에만 있다. 선은 먼저 끝나야 하는 작업에서 나온다. */
+function Flow({ game, state, work }) {
+  const { loop, slots, queue, merge } = work;
+  const box = useSlide();
+  const [over, setOver] = useState();
+  const byId = new Map(state.tasks.map((task) => [task.id, task]));
+  const mine = state.tasks.filter(({ status }) => MINE.includes(status));
+  const done = state.tasks.filter(({ status, doneAt, helper }) => status === 'done' && doneAt && !helper).sort((a, b) => b.doneAt - a.doneAt);
+  const shown = new Set([...mine, ...queue, ...slots.filter(Boolean), ...merge, ...done.slice(0, RECENT)].map(({ id }) => id));
+  const links = [...shown].filter((id) => byId.get(id)?.status !== 'done').flatMap((id) => (byId.get(id)?.depends ?? []).filter((from) => shown.has(from)).map((from) => [from, id]));
+  const card = (task, tail, under) => html`<li key=${task.id} data-node=${task.id}><a class="ticket" href=${link(game, 'work', task.id)}><span class="node-head"><span class="id">${task.id}</span>${tail}</span><b>${task.title}</b>${under && html`<small>${under}</small>`}</a></li>`;
+  const head = (name, count, last) => html`<h2>${name} <small>${count}</small>${!last && html`<span class="grow"></span><${Icon} of="→" />`}</h2>`;
+  return html`<div class="flow" ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
+    <section class="f-wait">${head('기다림', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`))}${queue.map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>`}</section>
+    <section class="f-slots">${head('슬롯', `${slots.filter(Boolean).length}/${slots.length}`)}<ol>${slots.map((job, index) => html`<${Slot} key=${job?.id ?? `slot-${index}`} game=${game} number=${index + 1} job=${job} />`)}</ol></section>
+    <section class="f-merge">${head('합치기', merge.length)}${merge.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${merge.map((task) => card(task, task.now ? html`<span class="mark run"><${Icon} of="▶" /> 합치는 중</span>` : '', !task.now && task.reason))}</ol>`}</section>
+    <section class="f-main">${head('main', done.length, true)}${done.length === 0 ? html`<p class="quiet">아직 합친 작업이 없어요</p>` : html`<ol>${done.slice(0, RECENT).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > RECENT && html`<a class="more" href=${link(game, 'git')}>${done.length - RECENT}개 더, 깃에서 보기</a>`}`}</section></div>
+    ${!loop.running && !loop.starting && queue.length > 0 && html`<p class="quiet">루프를 시작하면 왼쪽부터 흘러가요.</p>`}`;
+}
+
+const MINE = ['ask', 'plan', 'stuck'];
+const RECENT = 5;
 export function Work({ game, state }) {
   const { data: work, error } = useData(inGame(game, 'work'));
-  const mine = state.tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status));
+  const mine = state.tasks.filter(({ status }) => MINE.includes(status));
   const plans = state.plans.filter(({ status, retryAt }) => ['asking', 'ready', 'failed'].includes(status) && !retryAt);
   if (!work) return html`<${Wait} error=${error} />`;
-  const { loop, slots, queue, merge, log } = work;
+  const { loop, log } = work;
+  const turns = mine.length + plans.length;
   return html`<div class="screen"><${Head} title="작업" note=${html`<${LoopState} loop=${loop} />`}>${loop.limit && html`<${Button} small run=${() => api(inGame(game, 'resume'), {})}>지금 다시</${Button}>`}
       ${loop.running || loop.starting ? html`<${Button} small disabled=${loop.stopping} run=${() => api(inGame(game, 'stop'), {})}>루프 멈춤</${Button}>` : html`<${Button} small kind="main" run=${() => api(inGame(game, 'start'), {})}>루프 시작</${Button}>`}</${Head}>
-    <div class="scroll work">
+    <div class="columns work"><div class="scroll">
       ${loop.stopped && html`<p class="notice mark stuck long"><${Icon} of="■" /> ${loop.stopped}</p>`}
-      ${mine.length + plans.length > 0 && html`<section class="mine"><h2>내 차례 <small>${mine.length + plans.length}</small></h2>
-        ${mine.map((task, index) => html`<details class="my-turn" key=${task.id} open=${index === 0}><summary><${Mark} status=${task.status} /><${Name} game=${game} task=${task} /></summary><${Needs} game=${game} task=${task} /></details>`)}
-        ${plans.length > 0 && html`<ul class="rows">${plans.map((plan) => html`<li key=${plan.id}><a href=${link(game, 'plan', plan.id)}><span class="mark ask"><${Icon} of="?" /> ${{ asking: '기획 질문', ready: '기획 승인', failed: '기획 멈춤' }[plan.status]}</span><b>${plan.title}</b><${Icon} of="›" /></a></li>`)}</ul>`}</section>`}
-      <section><h2>슬롯 <small>${slots.filter(Boolean).length}/${slots.length}</small></h2><ul class="slots">${slots.map((job, index) => html`<${Slot} key=${index} game=${game} number=${index + 1} job=${job} />`)}</ul></section>
-      <div class="two"><section><h2>다음 차례 <small>${queue.length}</small></h2>${queue.length === 0 ? html`<p class="quiet">기다리는 작업이 없어요.</p>` : html`<ol class="rows">${queue.map((task) => html`<li key=${task.id}><a href=${link(game, 'work', task.id)}><span class="id">${task.id}</span><b>${task.title}</b><${Track} grade=${task.grade} /><small>${task.reason}</small></a></li>`)}</ol>`}</section>
-        <section><h2>합치기 줄 <small>${merge.length}</small></h2>${merge.length === 0 ? html`<p class="quiet">합칠 것이 없어요. 한 번에 하나씩 메인에 합쳐요.</p>` : html`<ol class="rows">${merge.map((task) => html`<li key=${task.id}><a href=${link(game, 'work', task.id)}><span class="id">${task.id}</span><b>${task.title}</b>${task.now ? html`<span class="mark run"><${Icon} of="▶" /> 합치는 중</span>` : html`<small>${task.reason}</small>`}</a></li>`)}</ol>`}</section></div>
-      <section><h2>로그</h2>${log.length === 0 ? html`<p class="quiet">루프를 켜면 여기에 쌓여요.</p>` : html`<${LoopLog} lines=${log} />`}</section></div></div>`;
+      <${Flow} game=${game} state=${state} work=${work} />
+      ${log.length > 0 && html`<section><h2>로그</h2><${LoopLog} lines=${log} /></section>`}</div>
+      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}</h2>
+        ${turns === 0 && html`<p class="quiet">지금은 없어요. 질문, 승인, 실패가 생기면 여기 나와요.</p>`}
+        ${plans.length > 0 && html`<ul class="rows">${plans.map((plan) => html`<li key=${plan.id}><a href=${link(game, 'plan', plan.id)}><b>${plan.title}</b><span class="mark ask"><${Icon} of="?" /> ${{ asking: '기획 질문', ready: '기획 승인', failed: '기획 멈춤' }[plan.status]}</span><${Icon} of="›" /></a></li>`)}</ul>`}
+        ${mine.map((task, index) => html`<details class="my-turn" key=${task.id} open=${index === 0}><summary><${Mark} status=${task.status} /><${Name} game=${game} task=${task} /></summary><${Needs} game=${game} task=${task} /></details>`)}</aside></div></div>`;
 }

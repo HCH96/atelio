@@ -69,11 +69,12 @@ export function TaskSheet({ game, state, id, close, tryOut, showScene, can }) {
     ${{ now: () => now, paper: () => paper, log: () => html`<${Log} game=${game} id=${id} />`, code: () => html`<${Commit} game=${game} hash=${task.commit} />` }[tab]()}</${Sheet}>`;
 }
 
-/** 커밋 하나에서 바뀐 코드. 파일마다 접고 펼친다. */
+/** 커밋 하나에서 바뀐 코드. 파일 이름과 크기만 보이고, 누르면 코드가 나온다. */
 export function Commit({ game, hash }) {
   const { data, error } = useData(inGame(game, `commit/${hash}`));
   if (!data) return html`<p class="quiet">${error ?? '읽는 중'}</p>`;
   const { files } = data;
-  return html`<div class="changes">${data.body && html`<p class="long">${data.body}</p>`}<p class="quiet">파일 ${files.length}개, <span class="plus">+${files.reduce((all, { added }) => all + added, 0)}</span> <span class="minus">-${files.reduce((all, { cut }) => all + cut, 0)}</span></p>
-    ${files.map((file) => html`<details key=${file.path} class="file" open=${files.length <= 4 && file.lines.length < 200}><summary><code>${file.path}</code><span class="plus">+${file.added}</span><span class="minus">-${file.cut}</span></summary>${file.lines.length > 0 ? html`<${DiffLines} lines=${file.lines} />` : html`<p class="quiet">글자로 볼 수 없는 파일이에요.</p>`}${file.more > 0 && html`<p class="quiet">${file.more}줄 더 있어요.</p>`}</details>`)}</div>`;
+  const most = Math.max(...files.map(({ added, cut }) => added + cut), 1);
+  return html`<div class="changes"><p class="changed"><b>바뀐 파일 ${files.length}개</b> <span class="plus">+${files.reduce((all, { added }) => all + added, 0)}</span> <span class="minus">-${files.reduce((all, { cut }) => all + cut, 0)}</span></p>${data.body && html`<details><summary>남긴 기록</summary><p class="long quiet">${data.body}</p></details>`}
+    ${files.map((file) => html`<details key=${file.path} class="file"><summary><code title=${file.path}>${file.path}</code><span class="plus">+${file.added}</span><span class="minus">-${file.cut}</span><span class="sizes" aria-hidden="true"><i class="add" style=${{ width: `${(file.added / most) * 100}%` }}></i><i class="cut" style=${{ width: `${(file.cut / most) * 100}%` }}></i></span></summary>${file.lines.length > 0 ? html`<${DiffLines} lines=${file.lines} />` : html`<p class="quiet">글자로 볼 수 없는 파일이에요.</p>`}${file.more > 0 && html`<p class="quiet">${file.more}줄 더 있어요.</p>`}</details>`)}</div>`;
 }

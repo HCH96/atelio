@@ -25,6 +25,8 @@ export interface TaskView {
   stages: Stage[];
   /** 먼저 끝나야 하는 작업 */
   waits: string[];
+  /** 문서에 적힌 선행 작업 전부. 이미 끝난 것도 있다. */
+  depends: string[];
   /** 이 게임에서 비슷한 작업이 걸린 시간으로 어림한 끝나는 때 */
   until?: number;
   /** 처음 시작한 때 */
@@ -216,7 +218,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   return {
     id: task.id, title: task.title, category: task.category, feature: task.feature, grade: record.raised ? 'heavy' : task.grade, gradeReason: record.raised ?? task.gradeReason,
     ...(record.raised ? { raised: record.raised } : {}), ...(task.cause ? { cause: CAUSE_NAMES[task.cause] } : {}),
-    status, line: isQuitting(game, task.id) ? '그만두는 중. 하던 단계가 끝나면 없어져요' : line, waits: waiting, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), ...(done.reverted.has(task.id) ? { revertedAt: done.reverted.get(task.id)! } : {}), attempts: record.totalAttempts,
+    status, line: isQuitting(game, task.id) ? '그만두는 중. 하던 단계가 끝나면 없어져요' : line, waits: waiting, depends: task.depends, stages: stagesOf(task, record, running ? state?.step : undefined, status), ...(state ? { since: state.at } : {}), ...(merged ? { doneAt: merged.at } : {}), ...(done.reverted.has(task.id) ? { revertedAt: done.reverted.get(task.id)! } : {}), attempts: record.totalAttempts,
     shots: shotsOf(game, task.id), ...(status === 'done' && sceneOf(game, task.id) ? { scene: true } : {}),
   };
 }

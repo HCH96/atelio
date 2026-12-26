@@ -6,6 +6,7 @@ import { Problem, writeJson } from './files.ts';
 import { approveFeedback, documents, dropFeedback, feedback, feedbacks, retryFeedback, sayFeedback, type Feedback } from './fix.ts';
 import type { Game } from './games.ts';
 import { paperOf, regrade, type Paper } from './paper.ts';
+import { changesOf, proto } from './proto.ts';
 import { approveTalk, draftFiles, dropTalk, retryTalk, sayTalk, talk, talks, type Talk } from './talk.ts';
 import { headStamp, remember } from './view.ts';
 
@@ -51,6 +52,12 @@ function papers(game: Game, id: string): { docs: Paper[]; tasks: { id: string; t
   });
 }
 
+/** 넘기기 전에 해 본 프로토타입과 판마다 고친 내용 */
+function protoOf({ proto: from }: Talk) {
+  if (!from) return undefined;
+  try { const { id, title, version, cover, meet } = proto(from.id); return { id, title, version, cover, meet, changes: changesOf(proto(from.id)) }; } catch { return undefined; } // 폴더를 지웠을 수 있다. 문서에는 HTML이 남아 있다.
+}
+
 export function planDetail(game: Game, id: string) {
   const done = (item: { status: string; paper?: Paper[] }): { docs: Paper[]; tasks: ReturnType<typeof papers>['tasks'] } | undefined => (item.status !== 'approved' ? undefined : { docs: item.paper ?? paperOf(game, filesOf(game, id)).map((paper) => ({ ...paper, old: '' })), tasks: [] }); // 예전에 승인한 것은 고치기 전 글이 남아 있지 않다.
   if (!isFix(id)) {
@@ -58,7 +65,7 @@ export function planDetail(game: Game, id: string) {
     const { draft } = item;
     return {
       id, kind: 'feature', title: titleOf(item), status: item.status, at: item.startedAt, said: item.said, progress: item.progress, error: item.error, retryAt: item.retryAt, reviewed: item.reviewed,
-      review: draft?.review, changes: [], ...(done(item) ?? papers(game, id)), decided: draft?.decided ?? [], leftOut: draft?.leftOut ?? [], playCheck: draft?.playCheck ?? [], made: item.tasks,
+      review: draft?.review, changes: [], ...(done(item) ?? papers(game, id)), decided: draft?.decided ?? [], leftOut: draft?.leftOut ?? [], playCheck: draft?.playCheck ?? [], made: item.tasks, proto: protoOf(item),
     };
   }
   const item = fix(game, id);

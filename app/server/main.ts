@@ -19,7 +19,7 @@ import { branches, commit, commits, undoDoc } from './gitlog.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
-import { dropDecided, editDecided, handDecided, meet, meets, resumeMeets, retryMeet, sayMeet, startMeet, type About, type To } from './meet.ts';
+import { dropDecided, editDecided, handDecided, handProto, meet, meetProtos, meets, protoMeet, resumeMeets, retryMeet, sayMeet, startMeet, type About, type Meet, type To } from './meet.ts';
 import { noticeTurns } from './notice.ts';
 import { approvePlanItem, dropPlan, editPlan, planDetail, plans, retryPlan, sayPlan, trackPlan } from './plan.ts';
 import { profile } from './profile.ts';
@@ -53,7 +53,7 @@ function gameState(game: Game) {
     id: game.id, name: game.name, engine: { id: engineIdOf(game), name: engineOf(game).name, can: engineOf(game).can }, opening: openingOf(game), loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
     feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, talked: ___, background: ____, edits: _____, paper: ______, ...item }) => item),
     dropped: feedbacks(game).filter(({ status, droppedAt, way }) => status === 'dropped' && droppedAt && !way).sort((a, b) => b.droppedAt! - a.droppedAt!).slice(0, 8).map(({ id, text, droppedAt }) => ({ id, text, droppedAt })),
-    meets: meets(game).map(({ id, title, status, said, retryAt, decided, about }) => ({ id, title, status, at: said.at(-1)?.at, retryAt, open: decided.filter(({ to }) => !to).length, about })), plans: plans(game), notify: configOf(game).notify.type,
+    meets: meets(game).map(({ id, title, status, said, retryAt, decided, about, protos: made }) => ({ id, title, status, proto: meetProtos({ protos: made } as Meet).at(-1)?.status, at: said.at(-1)?.at, retryAt, open: decided.filter(({ to }) => !to).length, about })), plans: plans(game), notify: configOf(game).notify.type,
     toTry: trying(game, tasks), names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
   };
 }
@@ -84,7 +84,8 @@ const GET: Record<string, Handler> = {
   'game/*/task/*/log/*': inGame((game, _, [id, file]) => taskLog(game, id, file)),
   'game/*/features': inGame((game) => featureGroups(game)),
   'game/*/feature/*': inGame((game, _, [id]) => featurePage(game, id)),
-  'game/*/meet/*': inGame((game, _, [id]) => { const { session: _s, pending: _p, removed: _r, ...item } = meet(game, id); return item; }),
+  'game/*/meet/*': inGame((game, _, [id]) => { const { session: _s, pending: _p, removed: _r, ...item } = meet(game, id); return { ...item, protos: meetProtos(item as Meet).map(({ id: own, title, status, version }) => ({ id: own, title, status, version })) }; }),
+  'proto/*': ({ path: [id] }) => { const { session: _s, usage: _u, idea: _i, pending: _p, ...item } = proto(id); return item; },
   'game/*/plan/*': inGame((game, _, [id]) => planDetail(game, id)),
   'game/*/work': inGame((game) => workView(game)),
   'game/*/git': inGame((game) => branches(game)),
@@ -144,6 +145,8 @@ const POST: Record<string, Handler> = {
   'game/*/meet': inGame((game, body) => ({ id: startMeet(game, word(body, 'text'), body.about as About | undefined).id })),
   'game/*/meet/*/say': inGame((game, body, [id]) => sayMeet(game, id, word(body, 'text'))),
   'game/*/meet/*/retry': inGame((game, _, [id]) => retryMeet(game, id)),
+  'game/*/meet/*/proto': inGame((game, body, [id]) => ({ id: protoMeet(game, id, word(body, 'text')).id })),
+  'game/*/meet/*/proto/*/hand': inGame((game, _, [id, which]) => handProto(game, id, which)),
   'game/*/meet/*/decided/*': inGame((game, body, [id, which]) => editDecided(game, id, which, word(body, 'text'))),
   'game/*/meet/*/decided/*/hand': inGame((game, body, [id, which]) => handDecided(game, id, which, word(body, 'to') as To)),
   'game/*/meet/*/decided/*/drop': inGame((game, _, [id, which]) => dropDecided(game, id, which)),

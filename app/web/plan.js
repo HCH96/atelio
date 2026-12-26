@@ -1,21 +1,35 @@
 // 기획. 회의에서 넘어온 것을 AI가 평가하고, 명세를 쓰고, 작업으로 쪼개고, 트랙을 정한다. 왼쪽은 대화, 오른쪽은 문서.
 import { useEffect, useState } from './vendor/preact.js';
-import { ago, answersText, api, Ask, Button, clock, Doc, go, GRADES, Head, html, Icon, inGame, Lines, link, Mark, Say, Tabs, Track, useData, Wait } from './core.js';
+import { ago, answersText, api, Ask, Button, clock, Doc, go, GRADES, Head, html, Icon, inGame, Lines, link, Say, Tabs, Track, useData, Wait } from './core.js';
+import { TaskGraph, TaskHead } from './draw.js';
 
 const TAG = { thinking: ['▶', 'run', '쓰는 중'], asking: ['?', 'ask', '질문'], ready: ['?', 'ask', '승인 대기'], approved: ['✓', 'done', '승인함'], failed: ['■', 'stuck', '멈춤'], dropped: ['·', 'wait', '그만둠'] };
 const Tag = ({ status }) => { const [sign, tone, name] = TAG[status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${name}</span>`; };
 const KIND = { feature: '새 기능', fix: '수정' };
 
-/** 작업 표. 트랙은 그 자리에서 바꾼다. */
-function Tasks({ game, plan, open }) {
+/** 작업이 어떻게 나뉘고 이어지는지. 승인하기 전에는 트랙을 그 자리에서 바꾸고, 누르면 작업 문서가 나온다. */
+function Tasks({ game, plan, known, open }) {
   const change = plan.status === 'ready';
   const [problem, setProblem] = useState('');
   const pick = async (task, grade) => { setProblem(''); try { await api(inGame(game, `plan/${plan.id}/track`), { task, grade }); } catch (error) { setProblem(error.message); } };
-  return html`<table class="grid tasks"><thead><tr><th>작업</th><th>트랙</th><th>선행</th><th>건드릴 파일</th></tr></thead><tbody>${plan.tasks.map((task) => html`<tr key=${task.id}>
-      <td><button type="button" class="link" onClick=${() => open(task.id)}><span class="id">${task.id}</span> ${task.title}</button></td>
-      <td title=${task.gradeReason}>${change ? html`<select class="small" aria-label=${`${task.id} 트랙`} value=${GRADES[task.grade]} onChange=${(event) => pick(task.id, event.target.value)}>${['가벼움', '보통', '무거움'].map((name) => html`<option value=${name}>${name}</option>`)}</select>` : html`<${Track} grade=${task.grade} />`}</td>
-      <td class="quiet">${task.depends.join(', ') || '-'}</td><td><div class="files">${task.files.map((file) => html`<code>${file}</code>`)}</div></td></tr>`)}</tbody></table>${problem && html`<p class="problem long" role="alert">${problem}</p>`}`;
+  return html`<${TaskGraph} tasks=${plan.tasks} known=${known} card=${(task) => html`<span class="node-head"><span class="id">${task.id}</span>${change ? html`<select class="small" aria-label=${`${task.id} 트랙`} title=${task.gradeReason} value=${GRADES[task.grade]} onChange=${(event) => pick(task.id, event.target.value)}>${['가벼움', '보통', '무거움'].map((name) => html`<option value=${name}>${name}</option>`)}</select>` : html`<${Track} grade=${task.grade} reason=${task.gradeReason} />`}</span>
+      <button type="button" class="node-name" onClick=${() => open(task.id)}><b>${task.title}</b></button><small title=${task.files.join('\n')}>파일 ${task.files.length}개: ${task.files.map((file) => file.split('/').at(-1)).join(', ')}</small>`} />${problem && html`<p class="problem long" role="alert">${problem}</p>`}`;
 }
+
+/** 긴 목록은 앞의 몇 개만 보이고 나머지는 접어 둔다. */
+const Fold = ({ title, items, show = 0 }) => (items.length === 0 ? null : html`<section class="fold">${show > 0 && html`<h2>${title}</h2><ul class="bullets">${items.slice(0, show).map((line) => html`<li>${line}</li>`)}</ul>`}
+  ${items.length > show && html`<details><summary>${show > 0 ? `${items.length - show}개 더` : html`<b>${title}</b> <small>${items.length}</small>`}</summary><ul class="bullets">${items.slice(show).map((line) => html`<li>${line}</li>`)}</ul></details>`}</section>`);
+
+/** 평가는 첫 문장이 결론이다. 까닭과 살핀 것은 접어 둔다. */
+function Review({ review, reviewed }) {
+  const [, first, rest] = /^([\s\S]{20,}?[.!?])\s+([\s\S]+)$/.exec(review.verdict) ?? [undefined, review.verdict, ''];
+  const more = [...(rest ? [rest] : []), ...review.points, ...(reviewed ? ['무거움 트랙이 있어서 다른 AI가 계획을 한 번 더 검토했어요.'] : [])];
+  return html`<section class="review"><p class="verdict">${first}</p>${more.length > 0 && html`<details><summary>평가한 까닭 <small>${more.length}</small></summary><ul class="bullets">${more.map((line) => html`<li>${line}</li>`)}</ul></details>`}</section>`;
+}
+
+/** 회의에서 해 보고 넘긴 HTML과, 판마다 고친 내용 */
+const FromProto = ({ game, proto }) => html`<section class="from-proto"><a class="thumb" href=${link(game, 'meet', proto.meet ?? '', proto.id)}>${proto.cover ? html`<img src=${`/proto-file/${proto.id}/.workflow/screens/cover.png?${proto.cover}`} alt="" />` : html`<${Icon} of="play" />`}</a>
+  <div><small>해 본 프로토타입</small><b>${proto.title}</b><details><summary>고친 내용 <small>${proto.version}판</small></summary><ol class="versions">${proto.changes.map(({ version, asked, made }) => html`<li key=${version}><span class="no">${version}판</span><div><p>${asked}</p><p class="quiet">${made}</p></div></li>`)}</ol></details></div><a class="btn small" href=${link(game, 'meet', proto.meet ?? '', proto.id)}><${Icon} of="play" />해 보기</a></section>`;
 
 function Papers({ game, plan, tasks }) {
   const [tab, setTab] = useState('sum');
@@ -29,14 +43,14 @@ function Papers({ game, plan, tasks }) {
   const list = (docs) => docs.map((doc) => html`<${Doc} key=${doc.path} doc=${doc} save=${save(doc)} />`);
   return html`<${Tabs} label="문서" now=${tab} pick=${(key) => { setWanted(undefined); setTab(key); }} items=${[['sum', '요약'], ['spec', '명세', specs.length], ['task', '작업', works.length], ...(designs.length > 0 ? [['design', '정한 이유', designs.length]] : [])]} />
     <div class="papers">${tab === 'spec' ? (specs.length > 0 ? list(specs) : html`<p class="quiet">바뀌는 명세가 없어요.</p>`) : tab === 'task' ? list(works) : tab === 'design' ? list(designs) : html`
-      ${plan.review && html`<section class="review"><h2>평가</h2><p class="lead">${plan.review.verdict}</p>${plan.review.points.length > 0 && html`<ul>${plan.review.points.map((line) => html`<li>${line}</li>`)}</ul>`}</section>`}
+      ${plan.review && html`<${Review} review=${plan.review} reviewed=${plan.reviewed} />`}
+      ${plan.proto && html`<${FromProto} game=${game} proto=${plan.proto} />`}
       ${plan.changes?.length > 0 && html`<section><h2>바뀌는 것</h2><table class="grid"><tbody>${plan.changes.map(({ what, before, after }) => html`<tr><th>${what}</th><td class="quiet">${before}</td><td aria-hidden="true"><${Icon} of="→" /></td><td><b>${after}</b></td></tr>`)}</tbody></table></section>`}
-      <section><h2>${made.length > 0 ? '작업' : `작업 ${plan.tasks.length}개`}</h2>${made.length > 0 ? html`<ul class="rows">${made.map((task) => html`<li key=${task.id}><a href=${link(game, 'work', task.id)}><span class="id">${task.id}</span><b>${task.title}</b><${Track} grade=${task.grade} /><${Mark} status=${task.status} /></a></li>`)}</ul>` : html`<${Tasks} game=${game} plan=${plan} open=${(id) => { setTab('task'); setWanted(id); }} />`}
-        ${plan.reviewed && html`<p class="quiet">무거움 트랙이 있어서 다른 AI가 계획을 한 번 검토했어요.</p>`}</section>
-      ${plan.decided.length > 0 && html`<section><h2>AI가 정한 것</h2><ul class="bullets">${plan.decided.map((line) => html`<li>${line}</li>`)}</ul></section>`}
-      ${plan.leftOut.length > 0 && html`<section><h2>뺀 것</h2><ul class="bullets">${plan.leftOut.map((line) => html`<li>${line}</li>`)}</ul></section>`}
-      ${plan.playCheck.length > 0 && html`<section><h2>합쳐진 뒤 해볼 것</h2><ul class="bullets">${plan.playCheck.map((line) => html`<li>${line}</li>`)}</ul></section>`}`}</div>
-    ${change && html`<footer class="approve"><${Button} kind="main" run=${async () => { await api(inGame(game, `plan/${plan.id}/approve`), {}); go(game, 'work'); }}>승인하고 루프로</${Button}><span class="quiet">문서 ${plan.docs.length}개를 커밋하고 작업 ${plan.tasks.length}개를 넘겨요. 루프가 꺼져 있으면 켜요.</span></footer>`}`;
+      <section><h2>작업 <small>${made.length || plan.tasks.length}</small></h2>${made.length > 0 ? html`<${TaskGraph} tasks=${made} known=${tasks} card=${(task) => html`<${TaskHead} task=${task} /><a class="node-name" href=${link(game, 'work', task.id)}><b>${task.title}</b></a>`} />` : html`<${Tasks} game=${game} plan=${plan} known=${tasks} open=${(id) => { setTab('task'); setWanted(id); }} />`}</section>
+      <${Fold} title="AI가 정한 것" items=${plan.decided} show=${change ? 3 : 0} />
+      <${Fold} title="뺀 것" items=${plan.leftOut} />
+      <${Fold} title="합쳐진 뒤 해볼 것" items=${plan.playCheck} />`}</div>
+    ${change && html`<footer class="approve" data-enter><${Button} kind="main" run=${async () => { await api(inGame(game, `plan/${plan.id}/approve`), {}); go(game, 'work'); }}>승인하고 루프로</${Button}><kbd>Ctrl Enter</kbd><span class="quiet">문서 ${plan.docs.length}개를 커밋하고 작업 ${plan.tasks.length}개를 넘겨요</span></footer>`}`;
 }
 
 function One({ game, plan, tasks }) {

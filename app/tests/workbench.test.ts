@@ -12,10 +12,11 @@ import { sayOf } from '../server/claude.ts';
 import { featureGroups, featurePage, saveDoc } from '../server/feature.ts';
 import { configOf, type Game } from '../server/games.ts';
 import { branches, commit, commits, undoDoc } from '../server/gitlog.ts';
-import { dropDecided, editDecided, handDecided, meet, mergeDecided, type Decided } from '../server/meet.ts';
+import { dropDecided, editDecided, handDecided, handProto, meet, mergeDecided, protoMeet, type Decided } from '../server/meet.ts';
 import { turned } from '../server/notice.ts';
 import { edited, regrade } from '../server/paper.ts';
 import { approvePlanItem, editPlan, planDetail, plans, trackPlan } from '../server/plan.ts';
+import { changesOf, type Proto } from '../server/proto.ts';
 import { profileOf } from '../server/profile.ts';
 import { changeSettings, settingsOf } from '../server/projects.ts';
 import { asksOf, chooseTask, logLines, logOf, taskLog, workView } from '../server/work.ts';
@@ -224,4 +225,47 @@ test('설정에서 디스코드를 고르면 키트의 알림 설정으로 적�
   assert.deepEqual(configOf(one).notify, { type: 'discord', webhookEnv: 'ATELIO_DISCORD_WEBHOOK' });
   changeSettings(one, '', { ...options, notify: 'none' });
   assert.deepEqual(configOf(one).notify, { type: 'none' });
+});
+
+test('프로토타입: 판마다 무슨 말을 듣고 무엇이 달라졌는지 적는다', () => {
+  const said: Proto['said'] = [{ who: 'me', at: 1, text: '만들어 보기' }, { who: 'ai', at: 2, text: '만들었어요', version: 1 }, { who: 'me', at: 3, text: '빛을\n더 크게' }, { who: 'me', at: 4, text: '1번째 판으로 되돌림', version: 1 }, { who: 'ai', at: 5, text: '키웠어요', version: 2 }];
+  assert.deepEqual(changesOf({ said } as Proto), [{ version: 1, asked: '만들어 보기', made: '만들었어요' }, { version: 2, asked: '빛을 더 크게 / 1번째 판으로 되돌림', made: '키웠어요' }]);
+});
+
+test('프로토타입: 없는 회의에서는 못 만들고, 다른 회의의 것은 넘기지 못한다', (t) => {
+  const one = game(t);
+  assert.throws(() => protoMeet(one, 'm1'), /찾을 수 없음/);
+  one.put('.workflow/meets/m1.json', JSON.stringify({ id: 'm1', title: '칼 이야기', startedAt: 1, status: 'ready', said: [], decided: [], removed: [], protos: ['p1'] }));
+  assert.throws(() => handProto(one, 'm1', 'p2'), /이 회의의 프로토타입이 아니에요/);
+});
+
+test('깃 그래프: 합친 작업의 브랜치는 처음 돌기 시작한 때의 메인 커밋에서 갈라진다', (t) => {
+  const one = game(t);
+  const base = one.git('rev-parse', 'HEAD');
+  const start = Number(one.git('log', '-1', '--format=%ct')) * 1000 + 500;
+  const stamp = (at: number): Record<string, string> => ({ GIT_AUTHOR_DATE: `${at} +0000`, GIT_COMMITTER_DATE: `${at} +0000` });
+  const later = (seconds: number, subject: string): void => { Object.assign(process.env, stamp(Math.floor(start / 1000) + seconds)); try { one.git('commit', '--allow-empty', '-qm', subject); } finally { delete process.env.GIT_AUTHOR_DATE; delete process.env.GIT_COMMITTER_DATE; } };
+  later(60, '사이에 들어온 커밋');
+  later(120, 'F01-01 하기\n\nAtelio-Task: F01-01');
+  const state = (at: number, values: object): string => JSON.stringify({ v: 1, at: new Date(at).toISOString(), run: 'loop', type: 'state', feature: 'F01', task: 'F01-01', ...values });
+  one.put('.workflow/events.jsonl', `${[state(start - 9000, { state: 'running', step: 'split' }), state(start, { state: 'running', step: 'prepare' }), state(start + 80_000, { state: 'human' }), state(start + 90_000, { state: 'running', step: 'implement' }), state(start + 120_000, { state: 'done' })].join('\n')}\n`);
+  const [merged, between] = commits(one, 'main').commits;
+  assert.equal(merged.from, base);
+  assert.equal(between.from, undefined);
+  one.git('branch', 'atelio/F01-01', base);
+  assert.deepEqual(branches(one).branches.slice(1).map((branch) => ('base' in branch ? [branch.base, branch.ahead] : [])), [[base, 0]]);
+});
+
+test('프로파일링 그림: 날짜별 합과 시간 줄의 합이 전체와 같고, 쉰 날은 0이다', () => {
+  const at = (day: number, hour: number, minute = 0): string => new Date(2026, 0, day, hour, minute).toISOString();
+  const state = (when: string, values: object): WorkflowEvent => ({ v: 1, at: when, run: 'loop', type: 'state', feature: 'F01', task: 'F01-01', ...values }) as unknown as WorkflowEvent;
+  const found = profileOf([
+    { v: 1, at: at(1, 23, 0), run: 'loop', type: 'run', action: 'start', slots: 2 } as unknown as WorkflowEvent,
+    state(at(1, 23, 30), { state: 'running', step: 'implement' }), state(at(2, 0, 30), { state: 'human', reason: '질문' }), state(at(2, 1, 0), { state: 'running', step: 'review' }), state(at(2, 1, 10), { state: 'done' }),
+    state(at(4, 9), { task: 'F01-02', state: 'running', step: 'implement' }), state(at(4, 9, 5), { task: 'F01-02', state: 'done' }),
+  ], new Map([['F01', '베기']]), new Map(), new Set(['F01-01', 'F01-02']), Date.parse(at(4, 10)));
+  assert.ok('days' in found && found.days && found.lanes && found.total);
+  assert.deepEqual(found.days.map(({ day, time, merged }) => [day, time / 60_000, merged]), [['2026-01-01', 30, 0], ['2026-01-02', 40, 1], ['2026-01-03', 0, 0], ['2026-01-04', 5, 1]]);
+  assert.equal(found.lanes.filter(({ kind }) => kind === 'work').reduce((sum, { start, end }) => sum + end - start, 0), found.total.time);
+  assert.equal(found.lanes.filter(({ kind }) => kind === 'human').length, 1);
 });

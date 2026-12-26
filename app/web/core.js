@@ -27,6 +27,7 @@ const ICONS = {
   plus: ['M8 3v10M3 8h10'], folder: ['M1.9 12.4V3.9h4l1.5 1.8h6.7v6.7z'], '×': ['M4 4l8 8M12 4l-8 8'],
   meet: ['M2.2 3h11.6v8H8.2L5 13.6V11H2.2z'], plan: ['M3.6 1.9h6l2.8 2.8v9.4H3.6zM6 7h4M6 9.8h4'], work: ['M2.2 4h11.6M2.2 8h11.6M2.2 12h11.6', 'M5 2.6h2.4v2.8H5zM9.4 6.6h2.4v2.8H9.4zM4 10.6h2.4v2.8H4z'], play: ['M4.6 2.8l8 5.2-8 5.2z'],
   features: ['M2.4 2.6h4.4v4.2H2.4zM9.2 2.6h4.4v4.2H9.2zM2.4 9.2h4.4v4.2H2.4zM9.2 9.2h4.4v4.2H9.2z'], git: ['M4.6 5.4v5.2M4.6 5.4a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM4.6 13.8a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7c0 2.6-6.8 1.4-6.8 3.6'], profile: ['M2.6 13.4V8.6M6.2 13.4V4M9.8 13.4V6.8M13.4 13.4V2.6'],
+  proto: ['M6 2h4M6.6 2v4L3 12.4a1 1 0 0 0 .9 1.5h8.2a1 1 0 0 0 .9-1.5L9.4 6V2M4.8 10h6.4'],
   gear: ['M3 4.6h6.4M12.6 4.6H13M3 11.4h.4M6.6 11.4H13M11 6.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM5 13a1.6 1.6 0 1 0 0-3.2A1.6 1.6 0 0 0 5 13z'], edit: ['M3 13l.7-2.9 7-7 2.2 2.2-7 7z'], lock: ['M4 7.2h8v6H4zM5.6 7.2V5a2.4 2.4 0 0 1 4.8 0v2.2'],
 };
 export const Icon = ({ of }) => { const [line, solid] = ICONS[of] ?? ICONS['·']; return html`<svg class=${`ico ${of === '▶' ? 'turn' : ''}`} viewBox="0 0 16 16" aria-hidden="true">${line && html`<path d=${line} />`}${solid && html`<path class="solid" d=${solid} />`}</svg>`; };
@@ -239,7 +240,7 @@ export const Head = ({ title, note, children }) => html`<header class="head"><h1
  * 클로드가 묻는 것은 어디서든 이 선택지로 보인다. 마지막 줄에는 언제나 직접 적을 수 있다.
  * questions: { question, why, options: [{ label, result }], recommended, more }   send에는 질문마다 { question, answer, direct, option }를 넘긴다.
  */
-export function Ask({ questions, send, label = '답 보내기', keep = '', extra }) {
+export function Ask({ questions, send, label = '답 보내기', keep = '', extra, focus = true }) {
   const start = questions.map(({ recommended, options }) => (options[recommended] ? recommended : options.length > 0 ? 0 : -1));
   const [picks, setPicks] = useState(start);
   const [words, setWords] = useState(() => questions.map((_, index) => sessionStorage.getItem(`ask ${keep} ${index}`) ?? ''));
@@ -249,21 +250,32 @@ export function Ask({ questions, send, label = '답 보내기', keep = '', extra
     await send(questions.map(({ question, options }, index) => ({ question, direct: picks[index] < 0, option: options[picks[index]], answer: picks[index] < 0 ? words[index].trim() : options[picks[index]].label })));
     questions.forEach((_, index) => sessionStorage.removeItem(`ask ${keep} ${index}`));
   };
-  return html`<div class="choices">${questions.map(({ question, why, options, recommended, more }, index) => html`<fieldset key=${`${index} ${question}`}>
+  const box = useRef();
+  // 답할 것이 나오면 바로 화살표로 고르고 엔터로 보낼 수 있게 한다. 다른 것을 치는 중이면 가만히 둔다.
+  useEffect(() => { if (focus && !document.activeElement?.matches('textarea, input, select')) box.current?.querySelector('input:checked')?.focus({ preventScroll: true }); }, []);
+  const enter = (event) => { if (event.key !== 'Enter' || event.isComposing || event.shiftKey || event.target.matches('button, summary')) return; event.preventDefault(); event.stopPropagation(); if (!missing) box.current.querySelector('.ask-send .btn')?.click(); };
+  return html`<div class="choices" ref=${box} onKeyDown=${enter}>${questions.map(({ question, why, options, recommended, more }, index) => html`<fieldset key=${`${index} ${question}`}>
       <legend>${questions.length > 1 && html`<span class="nth">${index + 1}/${questions.length}</span>`}${question}</legend>${why && html`<p class="quiet">${why}</p>`}
       ${options.map(({ label: name, result }, at) => html`<label class=${picks[index] === at ? 'on' : ''}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] === at} onChange=${() => put(picks, setPicks, index, at)} /><span><b>${name}</b>${at === recommended && html`<em>추천</em>`}${result && html`<small>${result}</small>`}</span></label>`)}
       <label class=${`direct ${picks[index] < 0 ? 'on' : ''}`}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] < 0} onChange=${() => put(picks, setPicks, index, -1)} aria-label="직접 적기" /><textarea rows="1" placeholder="직접 적기" aria-label="직접 적기" value=${words[index]} onFocus=${() => put(picks, setPicks, index, -1)} onInput=${(event) => { sessionStorage.setItem(`ask ${keep} ${index}`, event.target.value); put(words, setWords, index, event.target.value); }}
-        onKeyDown=${(event) => event.stopPropagation()}></textarea></label>${more}</fieldset>`)}
-    <div class="row-buttons"><${Button} kind="main" disabled=${missing} run=${submit}>${label}</${Button}>${extra}</div></div>`;
+        ></textarea></label>${more}</fieldset>`)}
+    <div class="row-buttons ask-send"><${Button} kind="main" disabled=${missing} run=${submit}>${label} <kbd>Enter</kbd></${Button}>${extra}</div></div>`;
 }
 /** 대화로 묻고 답할 때 보내는 글 */
 export const answersText = (answers) => answers.map(({ question, answer }, index) => `${answers.length > 1 ? `${index + 1}. ` : ''}${question}\n→ ${answer}`).join('\n');
+
+/** 길게 넘어온 말은 앞부분만 보이고, 누르면 다 나온다. */
+function Told({ text }) {
+  const [open, setOpen] = useState(false);
+  if (text.length < 180) return html`<p class="long">${text}</p>`;
+  return html`<p class=${`long ${open ? '' : 'clip'}`}>${text}</p><button type="button" class="text-button quiet" onClick=${() => setOpen(!open)}>${open ? '접기' : '전부 보기'}</button>`;
+}
 
 /** 나눈 말. 내 말은 오른쪽 말풍선, 클로드의 말은 글 그대로. */
 export function Lines({ said, status, live, progress, children }) {
   const end = useRef();
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [said.length, status, live?.length]);
-  return html`<div class="lines">${said.map((line, index) => (line.who === 'me' ? html`<div class="me-said" key=${index}>${/^→ /m.test(line.text) ? line.text.split('\n').map((one) => html`<p class=${one.startsWith('→ ') ? '' : 'quiet'}>${one.replace(/^→ /, '')}</p>`) : html`<p class="long">${line.text}</p>`}</div>`
+  return html`<div class="lines">${said.map((line, index) => (line.who === 'me' ? html`<div class="me-said" key=${index}>${/^→ /m.test(line.text) ? line.text.split('\n').map((one) => html`<p class=${one.startsWith('→ ') ? '' : 'quiet'}>${one.replace(/^→ /, '')}</p>`) : html`<${Told} text=${line.text} />`}</div>`
       : html`<div class="ai-said" key=${index}><${Text} source=${line.text} />${line.questions?.length > 0 && !(index === said.length - 1 && status === 'asking') && html`<p class="quiet">질문 ${line.questions.length}개</p>`}</div>`))}
     ${status === 'thinking' && html`<div class="ai-said">${live && html`<${Text} source=${live} />`}<p class="mark run"><${Icon} of="▶" /> ${progress ?? '생각하는 중'}</p></div>`}${children}<div ref=${end}></div></div>`;
 }

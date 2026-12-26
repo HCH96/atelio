@@ -42,25 +42,26 @@ const mineIn = (state) => ({
   work: state.tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length,
   play: (state.toTry?.length ?? 0) + state.feedback.filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).length,
 });
-const busyIn = (state) => ({ meet: state.meets.some(({ status }) => status === 'thinking'), plan: state.plans.some(({ status }) => status === 'thinking'), work: state.tasks.some(({ status }) => status === 'running') });
+const busyIn = (state) => ({ meet: state.meets.some(({ status, proto }) => status === 'thinking' || proto === 'thinking'), plan: state.plans.some(({ status }) => status === 'thinking'), work: state.tasks.some(({ status }) => status === 'running') });
 
 /** 내가 할 일이 새로 생기면 알린다. 창을 보고 있으면 앱이 띄우지 않는다. 작업의 알림은 루프가 직접 보낸다. */
 function useNews(game, state) {
   const seen = useRef();
   useEffect(() => {
     if (!state) return;
-    const now = new Map([...state.feedback.filter(({ from }) => from !== 'meet').map((item) => [`feedback ${item.id}`, item.status]), ...state.plans.map((item) => [`plan ${item.id}`, item.status]), ...state.meets.map((item) => [`meet ${item.id}`, item.status])]);
+    const now = new Map([...state.feedback.filter(({ from }) => from !== 'meet').map((item) => [`feedback ${item.id}`, item.status]), ...state.plans.map((item) => [`plan ${item.id}`, item.status]), ...state.meets.flatMap((item) => [[`meet ${item.id}`, item.status], [`proto ${item.id}`, item.proto]])]);
     const old = seen.current?.game === game ? seen.current.now : undefined;
     seen.current = { game, now };
     if (!old || state.notify !== 'windows') return;
     const turned = (key, ...kinds) => old.get(key) === 'thinking' && kinds.includes(now.get(key));
     for (const item of state.feedback) if (turned(`feedback ${item.id}`, 'ready')) window.atelio?.notify({ title: '원인을 찾았어요', body: item.proposal.understood, to: link(game, 'play') });
+    for (const item of state.meets) if (turned(`proto ${item.id}`, 'ready', 'failed')) window.atelio?.notify({ title: item.proto === 'ready' ? '프로토타입을 해 볼 수 있어요' : '프로토타입을 만들다가 멈췄어요', body: item.title, to: link(game, 'meet', item.id) });
     for (const item of state.plans) if (turned(`plan ${item.id}`, 'asking', 'ready', 'failed')) window.atelio?.notify({ title: { asking: '기획에서 물어볼 것이 있어요', ready: '기획을 승인해 주세요', failed: '기획이 멈췄어요' }[item.status], body: item.title, to: link(game, 'plan', item.id) });
     for (const item of state.meets) if (turned(`meet ${item.id}`, 'asking', 'ready')) window.atelio?.notify({ title: item.status === 'asking' ? '회의에서 물어볼 것이 있어요' : '회의에 답이 왔어요', body: item.title, to: link(game, 'meet', item.id) });
   }, [state]);
 }
 
-function Game({ game, page, id, state, error }) {
+function Game({ game, page, id, more, state, error }) {
   const [task, setTask] = useState();
   const [replays, setReplays] = useState(0);
   const [past, setPast] = useState();
@@ -98,9 +99,33 @@ function Game({ game, page, id, state, error }) {
   };
   const sheet = task ?? (page === 'work' ? id : undefined);
   return html`${(played || page === 'play') && html`<div class="keep" key="play" hidden=${page !== 'play'}><${Play} game=${game} state=${state} open=${setTask} trying=${trying} stopTrying=${() => setTrying(undefined)} replays=${replays} replay=${replay} past=${past} setPast=${setPast} trip=${trip} tryOut=${tryOut} scene=${scene} showScene=${showScene} tapeOf=${tapeOf} away=${page !== 'play'} /></div>`}${{
-    play: () => null, meet: () => html`<${Meet} game=${game} state=${state} id=${id} />`, plan: () => html`<${Plan} game=${game} state=${state} id=${id} />`, work: () => html`<${Work} game=${game} state=${state} />`,
+    play: () => null, meet: () => html`<${Meet} game=${game} state=${state} id=${id} more=${more} />`, plan: () => html`<${Plan} game=${game} state=${state} id=${id} />`, work: () => html`<${Work} game=${game} state=${state} />`,
     features: () => html`<${Features} game=${game} state=${state} id=${id} />`, git: () => html`<${GitLog} game=${game} id=${id} />`, profile: () => html`<${Profile} game=${game} />`, settings: () => html`<${Settings} game=${game} />`,
   }[page]()}${sheet && html`<${TaskSheet} key=${sheet} game=${game} state=${state} id=${sheet} close=${() => { if (task) setTask(undefined); else if (read()[1] === 'work') go(game, 'work'); }} tryOut=${tryOut} showScene=${showScene} can=${state.engine.can} />`}`;
+}
+
+/** 손을 옮기지 않고 하는 것. Ctrl+1~7 화면, Ctrl+N 새 회의, Ctrl+Enter 그 화면의 가장 중요한 단추, 위아래 화살표로 목록 옮기기 */
+function useKeys(game) {
+  useEffect(() => {
+    const key = (event) => {
+      if (document.querySelector('dialog[open]') || event.altKey || event.isComposing) return;
+      const typing = event.target.matches?.('input, textarea, select');
+      const page = event.ctrlKey && Object.keys(PAGES)[Number(event.key) - 1];
+      if (page && game) go(game, page);
+      else if (event.ctrlKey && event.key.toLowerCase() === 'n' && game) go(game, 'meet', 'new');
+      else if (event.ctrlKey && event.key === 'Enter') { const main = document.querySelector('main > :not([hidden]) [data-enter] .btn.main:not(:disabled)'); if (!main) return; main.click(); }
+      else if (!typing && !event.ctrlKey && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+        const all = [...document.querySelectorAll('.columns > .list li > a')].filter((one) => one.offsetParent);
+        const next = all[all.findIndex((one) => one.classList.contains('on')) + (event.key === 'ArrowDown' ? 1 : -1)];
+        if (!next) return;
+        location.hash = next.getAttribute('href');
+        next.scrollIntoView({ block: 'nearest' });
+      } else return;
+      event.preventDefault();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [game]);
 }
 
 function Menu({ home, game, page, state, linked }) {
@@ -108,14 +133,15 @@ function Menu({ home, game, page, state, linked }) {
   const busy = state ? busyIn(state) : {};
   return html`<nav class="menu" aria-label="메뉴"><a class="logo" href="#/" title="프로젝트 목록">Atelio</a>
     <select aria-label="프로젝트" value=${game ?? ''} onChange=${(event) => { if (event.target.value) go(event.target.value, PAGES[page] ? page : 'meet'); else location.hash = '#/'; }}>${!game && html`<option value="">프로젝트 고르기</option>`}${home.games.map((one) => html`<option value=${one.id}>${one.name}${one.id !== game && home.games.some((other) => other.id !== one.id && other.name === one.name) ? ` (${one.id})` : ''}</option>`)}${game && html`<option value="">모든 프로젝트…</option>`}</select>
-    ${game && html`<ul>${Object.entries(PAGES).map(([name, title]) => html`<li key=${name}><a class=${name === page ? 'on' : ''} aria-current=${name === page ? 'page' : undefined} href=${link(game, name)}><${Icon} of=${name} /><span>${title}</span>${busy[name] && html`<span class="mark run"><${Icon} of="▶" /><span class="sr">도는 중</span></span>`}${mine[name] > 0 && html`<b class="badge" title=${`내가 할 것 ${mine[name]}개`}>${mine[name]}</b>`}</a></li>`)}</ul>`}
+    ${game && html`<ul>${Object.entries(PAGES).map(([name, title]) => html`<li key=${name}><a class=${name === page ? 'on' : ''} aria-current=${name === page ? 'page' : undefined} href=${link(game, name)} title=${`Ctrl+${Object.keys(PAGES).indexOf(name) + 1}`}><${Icon} of=${name} /><span>${title}</span>${busy[name] && html`<span class="mark run"><${Icon} of="▶" /><span class="sr">도는 중</span></span>`}${mine[name] > 0 && html`<b class="badge" title=${`내가 할 것 ${mine[name]}개`}>${mine[name]}</b>`}</a></li>`)}</ul>`}
     <div class="menu-foot">${!linked && html`<p class="mark stuck" role="alert"><${Icon} of="■" /> 서버와 다시 잇는 중</p>`}<${Usage} usage=${home.usage} />${game && html`<a class=${page === 'settings' ? 'on' : ''} href=${link(game, 'settings')}><${Icon} of="gear" />설정</a>`}</div></nav>`;
 }
 
 function App() {
-  const [game, asked = 'meet', id] = useRoute();
+  const [game, asked = 'meet', id, more] = useRoute();
   const [linked, setLinked] = useState(true);
   const { data: home } = useData('home');
+  useKeys(home?.games.some((one) => one.id === game) ? game : undefined);
   const { data: state, error } = useData(home?.games.some((one) => one.id === game) ? inGame(game) : undefined);
   useEffect(() => { listen(setLinked); window.atelio?.onGo((to) => { location.hash = to; }); }, []);
   // 막 만든 게임은 목록이 새로 올 때까지 잠깐 없다. 그동안 첫 화면을 번쩍 보이지 않는다.
@@ -126,7 +152,7 @@ function App() {
   const page = OLD[asked] ?? (PAGES[asked] || asked === 'settings' ? asked : 'meet');
   const Page = { new: NewProject, open: OpenProject }[asked];
   return html`<${Menu} home=${home} game=${real?.id} page=${page} state=${state} linked=${linked} /><div class="strip" aria-hidden="true"></div>
-    <main class=${window.atelio ? 'windowed' : ''}>${real ? html`<${Game} key=${game} game=${game} page=${page} id=${OLD[asked] ? undefined : id} state=${state} error=${error} />` : Page && game === '-' ? html`<${Page} />` : game && game !== '-' && fresh ? html`<${Wait} text="여는 중" />` : html`<${Home} home=${home} />`}</main>`;
+    <main class=${window.atelio ? 'windowed' : ''}>${real ? html`<${Game} key=${game} game=${game} page=${page} id=${OLD[asked] ? undefined : id} more=${more} state=${state} error=${error} />` : Page && game === '-' ? html`<${Page} />` : game && game !== '-' && fresh ? html`<${Wait} text="여는 중" />` : html`<${Home} home=${home} />`}</main>`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

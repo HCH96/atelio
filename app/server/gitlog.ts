@@ -3,12 +3,16 @@ import { spawnSync } from 'node:child_process';
 import { features } from './docs.ts';
 import { git, Problem } from './files.ts';
 import { configOf, type Game } from './games.ts';
-import { headStamp, remember, taskViews } from './view.ts';
+import { eventsOf, headStamp, remember, taskViews } from './view.ts';
 
 const UNDO = 'Atelio-Undo';
 export interface CommitView {
   hash: string; short: string; at: number; kind: 'task' | 'revert' | 'doc' | 'other'; task?: string; title: string; subject: string; feature?: string; featureName?: string;
   can?: boolean; cannot?: string; undone?: boolean;
+  /** 바뀐 파일 수 */
+  files: number;
+  /** 이 작업의 브랜치가 갈라진 메인의 커밋 */
+  from?: string;
 }
 
 export function branches(game: Game) {
@@ -18,7 +22,8 @@ export function branches(game: Game) {
   return {
     branches: [{ name: mainBranch, main: true, title: game.name }, ...names.map((name) => {
       const task = tasks.get(/^atelio\/(F\d+-\d+)$/.exec(name)?.[1] ?? '');
-      return { name, title: task?.title ?? name, ...(task ? { task: task.id, status: task.status } : {}) };
+      const base = git(game.root, 'merge-base', `refs/heads/${mainBranch}`, `refs/heads/${name}`).trim();
+      return { name, title: task?.title ?? name, base, ahead: Number(git(game.root, 'rev-list', '--count', `${base}..refs/heads/${name}`)), ...(task ? { task: task.id, status: task.status } : {}) };
     })],
   };
 }
@@ -39,6 +44,19 @@ function docOnly(game: Game, files: string[]): { doc: boolean; tasks: boolean } 
   return { doc: files.length > 0 && files.every((file) => folders.some((folder) => file.startsWith(folder))), tasks: files.some((file) => file.startsWith(`${docs.tasks}/`)) };
 }
 
+/** 작업마다 브랜치를 만든 때. 합치면 브랜치가 지워지고 커밋은 하나로 모여서, 루프의 기록에서 찾는다. */
+function begun(game: Game): Map<string, number[]> {
+  const found = new Map<string, number[]>();
+  const open = new Set<string>();
+  for (const event of eventsOf(game)) {
+    if (event.type !== 'state' || !event.task) continue;
+    if (event.state === 'done') open.delete(event.task);
+    // 처음 도는 때에 브랜치를 만든다. 답을 기다렸다가 이어서 도는 것은 같은 브랜치다.
+    else if (event.state === 'running' && !['design', 'spec', 'split'].includes(event.step ?? '') && !open.has(event.task)) { open.add(event.task); found.set(event.task, [...found.get(event.task) ?? [], Date.parse(event.at)]); }
+  }
+  return found;
+}
+
 export function commits(game: Game, branch: string): { commits: CommitView[] } {
   const { mainBranch } = configOf(game);
   const known = git(game.root, 'for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads').split('\n').map((line) => line.split(' ')).find(([name]) => name === branch);
@@ -49,19 +67,23 @@ export function commits(game: Game, branch: string): { commits: CommitView[] } {
   const names = new Map(features(game).map(({ id, name }) => [id, name]));
   const undone = new Set(raw.map(({ undo }) => undo).filter(Boolean));
   const seen = new Set<string>();
+  const starts = begun(game);
+  // 커밋 시각은 초 단위라, 같은 초에 시작한 것은 그 커밋에서 갈라진 것으로 본다.
+  const baseOf = (task: string, index: number): string | undefined => { const start = starts.get(task)?.findLast((at) => at < raw[index].at + 1000); return start === undefined ? undefined : raw.slice(index + 1).find(({ at }) => at <= start)?.hash; };
   return {
-    commits: raw.map(({ hash, at, subject, task, revert, undo, parents, files }) => {
+    commits: raw.map(({ hash, at, subject, task, revert, undo, parents, files }, index) => {
       const { doc, tasks: makes } = docOnly(game, files);
       const id = task || revert;
       const feature = id.split('-')[0] || (/^(F\d+)\b/.exec(subject)?.[1] ?? '');
-      const base = { hash, short: hash.slice(0, 7), at, subject, ...(id ? { task: id } : {}), ...(names.has(feature) ? { feature, featureName: names.get(feature)! } : {}) };
+      const base = { hash, short: hash.slice(0, 7), at, subject, files: files.length, ...(id ? { task: id } : {}), ...(names.has(feature) ? { feature, featureName: names.get(feature)! } : {}) };
       if (branch !== mainBranch) return { ...base, kind: 'other', title: subject, cannot: '아직 메인에 합쳐지지 않은 커밋이에요. 그만두려면 작업에서 해요' };
       if (revert || undo) return { ...base, kind: 'revert', title: subject.replace(/^되돌림: (?:F\d+-\d+ )?/, ''), cannot: undo ? '문서를 되돌린 커밋이에요. 다시 고치려면 기능에서 문서를 열어요' : '되돌린 커밋이에요. 다시 넣으려면 작업을 열어 다시 넣기를 눌러요' };
       if (task) {
         const again = seen.has(task); // 한 작업이 두 번 합쳐졌으면 마지막 것만 되돌린다.
         seen.add(task);
         const off = tasks.get(task)?.status === 'reverted';
-        return { ...base, kind: 'task', title: tasks.get(task)?.title ?? subject.replace(/^F\d+-\d+ /, ''), ...(off ? { undone: true } : again ? { cannot: '같은 작업의 더 새로운 커밋이 있어요' } : { can: true }) };
+        const from = baseOf(task, index);
+        return { ...base, kind: 'task', ...(from ? { from } : {}), title: tasks.get(task)?.title ?? subject.replace(/^F\d+-\d+ /, ''), ...(off ? { undone: true } : again ? { cannot: '같은 작업의 더 새로운 커밋이 있어요' } : { can: true }) };
       }
       const title = subject.replace(/^F\d+(?:-\d+)? (기획|고치기로 함|기록): (.+)$/, (_, kind: string, rest: string) => `${rest} ${kind === '고치기로 함' ? '수정 승인' : kind}`);
       if (!doc) return { ...base, kind: 'other', title, cannot: 'Atelio 작업이 아닌 커밋이라 여기서 되돌리지 않아요' };

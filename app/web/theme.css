@@ -34,6 +34,14 @@
   --add-soft: #5ecf971a;
   --stuck: #ff8a70;
   --cut-soft: #ff8a701a;
+
+  /* 그림. 한 색을 밝기로만 나눈다. 큰 것부터 밝다. */
+  --w1: #6fb1ff;
+  --w2: #528dd2;
+  --w3: #3d6fa9;
+  --w4: #2d5483;
+  --w5: #223f62;
+  --line: #4b545b;
   --pencil: #ff4133;
   --on-pencil: #ffffff;
 

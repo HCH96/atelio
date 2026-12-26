@@ -52,7 +52,7 @@ export interface Talk {
   /** 한도나 오류로 못 보낸 말. 다시 할 때 쓴다. */
   pending?: string;
   /** 프로토타입에서 넘어왔으면 그 번호와 HTML */
-  proto?: { id: string; file: string; html: string };
+  proto?: { id: string; file: string; html: string; summary?: string };
   usage: (Usage & { at: number })[];
   waits: { from: number; to: number; reason: string }[];
   waitingSince?: number;
@@ -98,7 +98,7 @@ function firstPrompt(game: Game, item: Talk, idea: string): string {
 
 # 하고 싶은 말
 ${idea}
-${item.background ? `\n# 회의에서 여기까지 나눈 말\n${item.background}\n` : ''}${item.proto ? `\n# 해 본 프로토타입\n\`${item.proto.html}\` 에 있다. 꼭 읽는다. 여기서 이미 정해진 것은 다시 묻지 않고, 정해진 것과 이유를 기획 문서에 옮긴다. 이 파일은 승인하면 \`${item.proto.file}\` 로 커밋되므로, 작업의 범위에서 이 경로를 가리켜 구현하는 AI가 느낌과 값을 따라 하게 한다. 프로토타입 코드를 그대로 옮기라고 하지는 않는다.\n` : ''}
+${item.background ? `\n# 회의에서 여기까지 나눈 말\n${item.background}\n` : ''}${item.proto ? `\n# 해 본 프로토타입\n\`${item.proto.html}\` 에 있다. 꼭 읽는다. 여기서 이미 정해진 것은 다시 묻지 않고, 정해진 것과 이유를 기획 문서에 옮긴다. 이 파일은 승인하면 \`${item.proto.file}\` 로 커밋되므로, 작업의 범위에서 이 경로를 가리켜 구현하는 AI가 느낌과 값을 따라 하게 한다. 프로토타입 코드를 그대로 옮기라고 하지는 않는다.\n${item.proto.summary ? `\n${item.proto.summary}\n` : ''}` : ''}
 ${gameBrief(game)}
 
 새 기능이면 번호는 ${item.feature}부터 이어서 쓴다. 이미 있는 기능을 고치는 것이면 그 번호를 쓰고, 끝난 작업 다음 번호로 작업을 만든다.
@@ -270,11 +270,11 @@ export function startTalk(game: Game, idea: string, proto?: { id: string; html: 
   const feature = nextFeature(game, open);
   const item: Talk = {
     id, title: idea.trim().split('\n')[0].slice(0, 60), startedAt: Date.now(), status: 'thinking', progress: '읽어 보는 중', said: [{ who: 'me', at: Date.now(), text: idea.trim() }], feature, usage: [], waits: [], ...(background ? { background } : {}),
-    ...(proto ? { proto: { id: proto.id, file: `${configOf(game).docs.design}/prototypes/${proto.id}.html`, html: `.workflow/talks/${id}.html` } } : {}),
+    ...(proto ? { proto: { id: proto.id, file: `${configOf(game).docs.design}/prototypes/${proto.id}.html`, html: `.workflow/talks/${id}.html`, summary: proto.summary } } : {}),
   };
   if (proto) writeText(join(folder(game), `${id}.html`), proto.html);
   save(game, item);
-  run(game, id, firstPrompt(game, item, `${idea.trim()}${proto ? `\n\n${proto.summary}` : ''}`));
+  run(game, id, firstPrompt(game, item, idea.trim()));
   return item;
 }
 

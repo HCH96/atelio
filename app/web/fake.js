@@ -3,15 +3,15 @@ const MIN = 60_000;
 const now = Date.now();
 const before = (minutes) => now - minutes * MIN;
 const stages = (at, wait) => ['테스트 작성', '테스트 점검', '구현', '자동 검사', '검토', '합치기'].map((name, index) => ({ step: name, name, state: index < at ? 'done' : index === at ? (wait ? 'wait' : 'now') : 'todo' }));
-const task = (id, title, category, grade, status, more = {}) => ({ id, title, category, feature: id.split('-')[0], grade, gradeReason: '한 기능 안에서 새 규칙을 더함', status, line: '', stages: stages(status === 'done' ? 6 : more.at ?? 2, status !== 'running'), waits: [], attempts: 1, shots: [], ...more });
+const task = (id, title, category, grade, status, more = {}) => ({ id, title, category, feature: id.split('-')[0], grade, gradeReason: '한 기능 안에서 새 규칙을 더함', status, line: '', stages: stages(status === 'done' ? 6 : more.at ?? 2, status !== 'running'), waits: [], depends: [], attempts: 1, shots: [], ...more });
 
 const tasks = [
   task('F14-01', '등대지기 의뢰 세 개를 게시판에 띄우기', '퀘스트', 'normal', 'running', { at: 2, from: before(4), until: now + 3 * MIN }),
   task('F09-04', '쓰러질 때 뒤로 밀리는 거리 줄이기', '전투', 'light', 'running', { at: 4, from: before(2), cause: '처음에 생각하지 못함' }),
-  task('F14-02', '의뢰를 끝내면 기름 보상 주기', '퀘스트', 'normal', 'ask', { at: 2 }),
+  task('F14-02', '의뢰를 끝내면 기름 보상 주기', '퀘스트', 'normal', 'ask', { at: 2, depends: ['F14-01'] }),
   task('F14-03', '의뢰 진행을 저장하고 다시 불러오기', '퀘스트', 'heavy', 'plan', { at: 0 }),
   task('F11-02', '안개 낀 밤에 등불 반경 줄이기', '여정', 'normal', 'stuck', { at: 3, attempts: 3 }),
-  task('F14-04', '의뢰 완료 소리와 짧은 연출', '퀘스트', 'light', 'queued', { waits: ['F14-02'] }),
+  task('F14-04', '의뢰 완료 소리와 짧은 연출', '퀘스트', 'light', 'queued', { waits: ['F14-02'], depends: ['F14-02'] }),
   task('F12-03', '상인이 파는 물건을 하루마다 바꾸기', '성장', 'normal', 'queued'),
   task('F03-01', '기름이 다 닳으면 느려지기', '여정', 'normal', 'done', { doneAt: before(35) }),
   task('F09-03', '구르기로 피한 직후 반격 세기 올리기', '전투', 'light', 'done', { doneAt: before(140) }),
@@ -70,9 +70,9 @@ const detail = (id) => {
 };
 const lines = ['@@ js/run.js', ' function speed(player) {', '-  return player.oil > 0 ? WALK : WALK;', '+  return player.oil > 0 ? WALK : WALK * TIRED;', ' }', '@@', '+export const TIRED = 0.6;'];
 const commits = [
-  { hash: 'a1', short: '3f2c9d1', at: before(35), kind: 'task', task: 'F03-01', title: '기름이 다 닳으면 느려지기', subject: 'F03-01 기름이 다 닳으면 느려지기', feature: 'F03', featureName: '낮과 밤', can: true },
+  { hash: 'a1', short: '3f2c9d1', at: before(35), kind: 'task', task: 'F03-01', title: '기름이 다 닳으면 느려지기', subject: 'F03-01 기름이 다 닳으면 느려지기', feature: 'F03', featureName: '낮과 밤', can: true, from: 'a3' },
   { hash: 'a2', short: '88b01aa', at: before(62), kind: 'doc', title: '등대지기 의뢰 게시판 기획', subject: 'F14 기획: 등대지기 의뢰 게시판', feature: 'F14', featureName: '의뢰 게시판', can: true },
-  { hash: 'a3', short: 'c0de771', at: before(140), kind: 'task', task: 'F09-03', title: '구르기로 피한 직후 반격 세기 올리기', subject: 'F09-03 구르기로 피한 직후 반격 세기 올리기', feature: 'F09', featureName: '구르기와 반격', can: true },
+  { hash: 'a3', short: 'c0de771', at: before(140), kind: 'task', task: 'F09-03', title: '구르기로 피한 직후 반격 세기 올리기', subject: 'F09-03 구르기로 피한 직후 반격 세기 올리기', feature: 'F09', featureName: '구르기와 반격', can: true, from: 'a5' },
   { hash: 'a4', short: '19aa3e0', at: before(300), kind: 'revert', task: 'F09-02', title: '반격할 때 화면 흔들기 되돌림', subject: 'Revert F09-02', cannot: '되돌린 커밋이에요. 다시 넣기는 작업에서 해요' },
   { hash: 'a5', short: '7d410cc', at: before(420), kind: 'task', task: 'F09-02', title: '반격할 때 화면 흔들기', subject: 'F09-02 반격할 때 화면 흔들기', undone: true },
   { hash: 'a6', short: 'e55f2b8', at: before(1600), kind: 'other', title: '첫 커밋', subject: '첫 커밋', cannot: 'Atelio가 만든 커밋이 아니라 여기서 되돌리지 않아요' }];
@@ -90,8 +90,8 @@ const ANSWERS = {
     { ...tasks[1], featureName: '구르기와 반격', branch: 'atelio/F09-04', agent: { role: '검토', model: 'sonnet', effort: 'high' }, activity: '바뀐 코드를 읽는 중', attempts: 2 }],
   queue: [{ ...tasks[6], reason: '슬롯이 비면 시작' }, { ...tasks[5], reason: 'F14-02 다음' }], merge: [{ id: 'F12-02', title: '상인에게 등불 기름 팔기', reason: '앞의 합치기를 기다림' }],
   log: [['F14-01 구현 시작 (opus medium)', ''], ['F09-04 자동 검사 통과', 'good'], ['F11-02 검토 반려: 안개와 심지가 겹칠 때 값이 명세와 다름', 'bad'], ['F09-04 검토 시작 (sonnet high)', ''], ['F03-01 메인에 합침', 'good']].map(([text, kind], index) => ({ at: before(9 - index), text, kind })) }),
-  'game/lamp/features': () => ({ groups }), 'game/lamp/git': () => ({ branches: [{ name: 'main', main: true, title: '등대지기' }, { name: 'atelio/F14-01', task: 'F14-01', title: tasks[0].title, status: 'running' }, { name: 'atelio/F09-04', task: 'F09-04', title: tasks[1].title, status: 'running' }, { name: 'atelio/F11-02', task: 'F11-02', title: tasks[4].title, status: 'stuck' }] }),
-  'game/lamp/profile': () => ({ since: '최근 7일', headline: { text: '구현이 전체 시간의 46%를 써요', why: '작업 하나에 평균 3분 40초. 그중 28%는 검사에 걸려 다시 한 시간이에요.' }, total: { time: 262 * MIN, tokens: 8_420_000, merged: 23 },
+  'game/lamp/features': () => ({ groups }), 'game/lamp/git': () => ({ branches: [{ name: 'main', main: true, title: '등대지기' }, { name: 'atelio/F14-01', task: 'F14-01', title: tasks[0].title, status: 'running', base: 'a1', ahead: 1 }, { name: 'atelio/F09-04', task: 'F09-04', title: tasks[1].title, status: 'running', base: 'a2', ahead: 1 }, { name: 'atelio/F11-02', task: 'F11-02', title: tasks[4].title, status: 'stuck', base: 'a5', ahead: 1 }] }),
+  'game/lamp/profile': () => ({ since: '최근 7일', headline: { text: '구현이 전체 시간의 46%를 써요', why: '작업 하나에 평균 3분 40초. 그중 28%는 검사에 걸려 다시 한 시간이에요.' }, lanes: tasks.slice(0, 5).flatMap(({ id, title, feature }, index) => ['테스트 작성', '구현', '검토'].map((what, at) => ({ id, title, feature, kind: at === 1 && index === 2 ? 'human' : 'work', what, start: before(40 - index * 5 - at * 6), end: before(35 - index * 5 - at * 6) }))), days: [[4, 40, 6], [3, 96, 8], [2, 0, 0], [1, 74, 5], [0, 52, 4]].map(([back, time, merged]) => { const one = new Date(now - back * 1440 * MIN); return { day: `${one.getFullYear()}-${String(one.getMonth() + 1).padStart(2, '0')}-${String(one.getDate()).padStart(2, '0')}`, time: time * MIN, tokens: time * 32_000, merged }; }), total: { time: 262 * MIN, tokens: 8_420_000, merged: 23 },
     steps: [['implement', '구현', 121, 4_100_000, 31], ['review', '검토', 48, 1_300_000, 27], ['write-tests', '테스트 작성', 41, 1_500_000, 19], ['plan', '계획', 22, 900_000, 4], ['check-tests', '테스트 점검', 18, 600_000, 19], ['checks', '자동 검사', 9, 0, 44], ['merge', '합치기', 3, 20_000, 23]].map(([id, name, time, tokens, count]) => ({ id, name, time: time * MIN, tokens, count })),
     features: [['F09', '구르기와 반격', 88, 2_900_000, 7], ['F03', '낮과 밤', 74, 2_300_000, 6], ['F12', '떠돌이 상인', 51, 1_700_000, 3], ['F11', '안개', 49, 1_520_000, 2]].map(([id, name, time, tokens, count]) => ({ id, name, time: time * MIN, tokens, count })), tasks: tasks.slice(0, 6).map((one, index) => ({ id: one.id, name: one.title, note: one.id, time: (30 - index * 4) * MIN, tokens: 900_000 - index * 120_000, count: 5 - (index % 3) })),
     redo: [{ task: 'F11-02', title: tasks[4].title, step: '검토', time: 6 * MIN, reason: '안개와 심지가 겹칠 때의 반경이 F02 R4와 F11 R2에서 다르다.' }, { task: 'F14-02', title: tasks[2].title, step: '자동 검사', time: 2 * MIN, reason: 'quest.test.mjs: 기대 40, 실제 30' }], human: { total: 96 * MIN, items: [{ what: '루프 질문', title: tasks[2].title, time: 52 * MIN }, { what: '계획 승인', title: tasks[3].title, time: 31 * MIN }, { what: '기획 승인', title: '의뢰 게시판', time: 13 * MIN }] } }),
@@ -104,7 +104,7 @@ export async function fake(path, body) {
   if (kind === 'plan') return { p1: plan, p2: asking, p3: thinking }[id] ?? { ...plan, id, title: plans.find((one) => one.id === id).title, status: 'approved', made: ['F14-01', 'F14-02', 'F14-03', 'F14-04'] };
   if (kind === 'task') return more === 'log' ? { file: 'a', files: [{ file: 'a', name: '구현 1번째', at: before(4) }], lines: [{ kind: 'said', text: '의뢰 상태를 먼저 읽겠습니다.' }, { kind: '', text: 'js/quest.js 읽음' }, { kind: '', text: 'js/quest.js 고침' }] } : detail(id);
   if (kind === 'feature') { const one = groups.flatMap(({ features }) => features).find((item) => item.id === id); return { ...one, docs: [{ path: `docs/specs/${one.category}/${id}_${one.name.replaceAll(' ', '_')}.md`, kind: 'spec', title: one.name, text: spec.replace('F15 날씨와 적', `${id} ${one.name}`) }, plan.docs[2]], tasks: tasks.filter((item) => item.feature === id), changes: [{ at: before(600), what: '밤마다 나오는 적의 수를 줄임', why: '초반에 기름이 모자라 버틸 수 없었다.' }] }; }
-  if (kind === 'git') return { commits: id === 'main' ? commits : [] };
+  if (kind === 'git') return { commits: id === 'main' ? commits.map((one, index) => ({ files: index + 1, ...one })) : [{ ...commits[0], files: 2, title: '의뢰 상태를 저장 칸에 더하기' }] };
   if (kind === 'commit') return { body: '기름이 0이 되면 걸음이 60%가 된다.', files: [{ path: 'js/run.js', added: 2, cut: 1, lines }, { path: 'tests/oil.test.mjs', added: 1, cut: 0, lines: ["+test('기름이 없으면 느려진다', () => {});"] }] };
   if (kind === 'settings') return { name: '등대지기', root: 'D:\\games\\lampkeeper', running: true, setup: { done: true, checks: [] }, options: { slots: 2, heavy: ['js/save.js'], notify: 'discord', webhookEnv: 'ATELIO_DISCORD_WEBHOOK', roles: Object.fromEntries(['implement', 'writeTests', 'checkTests', 'review', 'answer'].map((role) => [role, { model: role === 'implement' ? 'opus' : 'sonnet' }])) } };
   return {};
