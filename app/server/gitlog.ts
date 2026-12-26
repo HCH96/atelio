@@ -77,7 +77,7 @@ export function commits(game: Game, branch: string): { commits: CommitView[] } {
       const feature = id.split('-')[0] || (/^(F\d+)\b/.exec(subject)?.[1] ?? '');
       const base = { hash, short: hash.slice(0, 7), at, subject, files: files.length, ...(id ? { task: id } : {}), ...(names.has(feature) ? { feature, featureName: names.get(feature)! } : {}) };
       if (branch !== mainBranch) return { ...base, kind: 'other', title: subject, cannot: '병합 전 커밋. 취소는 작업에서' };
-      if (revert || undo) return { ...base, kind: 'revert', title: subject.replace(/^되돌림: (?:F\d+-\d+ )?/, ''), cannot: undo ? '문서를 되돌린 커밋. 재수정은 기능에서' : '되돌린 커밋. 복구는 작업의 다시 넣기' };
+      if (revert || undo) return { ...base, kind: 'revert', title: subject.replace(/^되돌림: (?:F\d+-\d+ )?/, ''), cannot: undo ? '문서를 되돌린 커밋. 재수정은 기능에서' : '되돌린 커밋. 복구는 작업의 다시 적용' };
       if (task) {
         const again = seen.has(task); // 한 작업이 두 번 합쳐졌으면 마지막 것만 되돌린다.
         seen.add(task);

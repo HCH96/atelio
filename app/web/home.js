@@ -5,19 +5,19 @@ import { ago, api, Button, go, Head, html, Icon, inGame, link, useData, Wait } f
 const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?${cover}`;
 /** 긴 위치는 앞을 줄인다. 중요한 것은 끝이다. */
 const tail = (path) => { const parts = path.split(/[\\/]/); return path.length > 48 && parts.length > 4 ? `… \\ ${parts.slice(-3).join(' \\ ')}` : path; };
-const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정을 읽지 못함</span>` : game.needs > 0 ? html`<span class="mark ask">내 차례 <b class="badge">${game.needs}</b></span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : game.left > 0 ? html`<small>남은 작업 ${game.left}개</small>` : '');
+const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정 읽기 실패</span>` : game.needs > 0 ? html`<span class="mark ask">내 차례 <b class="badge">${game.needs}</b></span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : game.left > 0 ? html`<small>남은 작업 ${game.left}개</small>` : '');
 
 const Project = ({ item, game, twin }) => (item.found ? html`<a title=${item.root} class="project" href=${link(item.id, 'meet')}>
     <span class="cover">${item.cover ? html`<img src=${flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
     <span class="about"><b>${item.name}${twin && html` <small>${item.root.split(/[\\/]/).at(-1)}</small>`}</b><${State} game=${game} /><small>${tail(item.root)}</small>${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}</span></a>`
-  : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><${Icon} of="■" /> 폴더 없음</span><small>${item.root}</small><${Button} small run=${() => api('projects/forget', { id: item.id })}>목록에서 빼기</${Button}></span></div>`);
+  : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><${Icon} of="■" /> 폴더 없음</span><small>${item.root}</small><${Button} small title="폴더와 파일은 유지" run=${() => api('projects/forget', { id: item.id })}>목록에서 제거</${Button}></span></div>`);
 
 /** 무엇으로 만들지. 버전이 여럿이면 버전도 고른다. */
 export function Engines({ engines, engine, version, pick }) {
   const one = engines.find(({ id }) => id === engine);
   const now = one.versions.find(({ id }) => id === version);
   return html`<div class="engines">${engines.length > 1 && html`<span class="flip" role="group" aria-label="엔진">${engines.map(({ id, name, versions }) => html`<button type="button" class=${id === engine ? 'on' : ''} aria-pressed=${id === engine} onClick=${() => pick(id, versions[0]?.id)}>${name}</button>`)}</span>`}
-    ${one.versions.length > 0 && html`<label><span>버전</span><select value=${version} onChange=${(event) => pick(engine, event.target.value)}>${one.versions.map(({ id, name, tested }) => html`<option value=${id}>${name}${tested ? '' : ' (확인 안 함)'}</option>`)}</select></label>`}
+    ${one.versions.length > 0 && html`<label><span>버전</span><select value=${version} onChange=${(event) => pick(engine, event.target.value)}>${one.versions.map(({ id, name, tested }) => html`<option value=${id}>${name}${tested ? '' : ' (미확인)'}</option>`)}</select></label>`}
     ${now && !now.tested && html`<p class="quiet">동작 확인이 안 된 버전</p>`}${one.missing && one.versions.length === 0 && html`<p class="mark stuck long"><${Icon} of="■" /> ${one.missing}</p>`}${one.note && html`<p class="quiet">${one.note}</p>`}</div>`;
 }
 
@@ -30,7 +30,7 @@ export function Home({ home }) {
 // ---- 자세히: 새 프로젝트와 프로젝트 설정이 함께 쓴다 ----
 
 const ROLES = { implement: '구현', writeTests: '테스트 작성', checkTests: '테스트 점검', review: '리뷰', answer: '질문 답변' };
-const MODELS = [['opus', 'Opus: 꼼꼼함'], ['sonnet', 'Sonnet: 빠름'], ['haiku', 'Haiku: 아주 빠름, 간단한 일']];
+const MODELS = [['opus', 'Opus · 정밀'], ['sonnet', 'Sonnet · 빠름'], ['haiku', 'Haiku · 매우 빠름']];
 
 function Options({ value, change }) {
   const set = (part) => change({ ...value, ...part });
@@ -57,9 +57,9 @@ export function NewProject() {
     <fieldset class="templates"><legend class="sr">시작 템플릿</legend>${engine.templates.map(({ id, name, about, cover }) => html`<label class=${form.template === id ? 'on' : ''}><input type="radio" class="sr" name="template" checked=${form.template === id} onChange=${() => set({ template: id })} />
       <span class="cover">${id === 'empty' ? html`<${Icon} of="plus" />` : cover && html`<img src=${`/template/${form.engine}/${id}`} alt="" />`}</span><span class="about"><b>${name}</b><small>${about}</small></span></label>`)}</fieldset>
     <div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onFocus=${(event) => event.target.select()} onInput=${(event) => set({ name: event.target.value })} /></label>
-      <${Folder} label="만들 위치" title="프로젝트를 만들 위치" value=${form.location} change=${(location) => set({ location })} />
+      <${Folder} label="위치" title="프로젝트 위치" value=${form.location} change=${(location) => set({ location })} />
       <details><summary>자세히</summary><${Options} value=${form.options} change=${(options) => set({ options })} /></details>
-      <div class="row-buttons"><${Button} kind="main big" run=${make}>만들기</${Button}></div></div></form></div>`;
+      <div class="row-buttons"><${Button} kind="main big" run=${make}>생성</${Button}></div></div></form></div>`;
 }
 
 export function OpenProject() {
@@ -81,7 +81,7 @@ export function OpenProject() {
   return html`<div class="screen"><${Head} title="기존 게임 열기"><a class="btn small" href="#/">취소</a></${Head}><div class="page"><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 선택" kind=${folder ? '' : 'main'} value=${folder} change=${setFolder} />
       ${problem && html`<p class="mark stuck long" role="alert"><${Icon} of="■" /> ${problem}</p>`}
       ${!folder && html`<p class="quiet">추가할 파일을 먼저 표시. 승인 전에는 변경 없음</p>`}
-      ${!plan && data && html`<section class="kinds"><h2>열 수 있는 폴더</h2><ul>${data.engines.map(({ id, name, hint, templates }) => html`<li key=${id}><span class="cover"><img src=${`/template/${id}/${templates[0].id}`} alt="" /></span><span class="about"><b>${name}</b><small>${hint}${/[가-힣]$/.test(hint) && (hint.charCodeAt(hint.length - 1) - 0xac00) % 28 === 0 ? '가' : '이'} 있는 폴더</small></span></li>`)}</ul></section>`}
+      ${!plan && data && html`<section class="kinds"><h2>지원 형식</h2><ul>${data.engines.map(({ id, name, hint }) => html`<li key=${id}><b>${name}</b><small>${hint}</small></li>`)}</ul></section>`}
       ${plan?.ready && html`<p><b>${plan.name}</b> · 준비됨, 추가할 파일 없음</p>`}
       ${plan && !plan.ready && html`<h2>${plan.name}</h2><p>파일 ${plan.add.length}개 추가 · 기존 파일 변경 없음</p>
         <ul class="adds">${groups.map(([why, files]) => html`<li><b>${why}</b><span>${files.map(({ file }) => file).filter((file) => !file.endsWith('.gitkeep')).join(', ')}</span></li>`)}</ul>
@@ -90,7 +90,7 @@ export function OpenProject() {
         ${plan.changed > 0 && html`<p class="mark ask"><${Icon} of="?" /> 커밋 안 된 변경 ${plan.changed}개. 그대로 유지되지만 AI는 커밋된 내용만 읽음</p>`}
         ${plan.kept.length > 0 && html`<p class="quiet">유지되는 기존 파일: ${plan.kept.join(', ')}</p>`}
         ${data && html`<details><summary>자세히</summary><${Options} value=${options ?? data.options} change=${setOptions} /></details>`}`}
-      ${plan && html`<div class="row-buttons"><${Button} kind="main big" run=${open}>${plan.ready ? '열기' : '추가하고 열기'}</${Button}></div>`}</div></div></div>`;
+      ${plan && html`<div class="row-buttons"><${Button} kind="main big" run=${open}>${plan.ready ? '열기' : '추가 후 열기'}</${Button}></div>`}</div></div></div>`;
 }
 
 /** 세팅이 끝나면 제대로 됐는지 하나씩 확인한 결과 */
@@ -101,7 +101,7 @@ export function Setup({ game, setup, always }) {
   const SIGN = { wait: ['·', 'wait'], now: ['▶', 'run'], ok: ['✓', 'done'], bad: ['■', 'stuck'] };
   return html`<section class="setup" aria-live="polite"><h2>점검 <small>${!setup.done ? '진행 중' : bad.length > 0 ? `문제 ${bad.length}개` : setup.checks.length > 0 ? '모두 정상' : '기록 없음'}</small></h2>
     <ul>${setup.checks.map(({ name, state, problem }) => html`<li><span class=${`mark ${SIGN[state][1]}`}><${Icon} of=${SIGN[state][0]} /> ${name}</span>${problem && html`<p class="long">${problem.split('\n')[0]}</p>${problem.includes('\n') && html`<details><summary>자세한 내용</summary><pre>${problem.split('\n').slice(1).join('\n')}</pre></details>`}`}</li>`)}</ul>
-    ${setup.done && html`<${Button} small run=${() => api(inGame(game, 'verify'), {})}>${setup.checks.length > 0 ? '다시 점검하기' : '점검하기'}</${Button}>`}</section>`;
+    ${setup.done && html`<${Button} small run=${() => api(inGame(game, 'verify'), {})}>${setup.checks.length > 0 ? '다시 점검' : '점검'}</${Button}>`}</section>`;
 }
 
 export function Settings({ game }) {
@@ -114,6 +114,6 @@ export function Settings({ game }) {
   const change = (part) => { setForm({ ...form, ...part }); setSaved(false); setTouched(true); };
   return html`<div class="screen"><${Head} title="설정" /><div class="page settings"><div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onInput=${(event) => change({ name: event.target.value })} /></label>
       <${Options} value=${form.options} change=${(options) => change({ options })} />
-      <div class="row-buttons"><${Button} kind="main" disabled=${!touched} run=${async () => { await api(inGame(game, 'settings'), { ...form, options: clean(form.options) }); setSaved(true); setTouched(false); }}>저장하기</${Button}>${saved && html`<span class="mark done"><${Icon} of="✓" /> 저장됨${data.running ? '. 실행 중인 루프는 다음 시작부터 적용' : ''}</span>`}</div></div>
+      <div class="row-buttons"><${Button} kind="main" disabled=${!touched} run=${async () => { await api(inGame(game, 'settings'), { ...form, options: clean(form.options) }); setSaved(true); setTouched(false); }}>저장</${Button}>${saved && html`<span class="mark done"><${Icon} of="✓" /> 저장됨${data.running ? '. 실행 중인 루프는 다음 시작부터 적용' : ''}</span>`}</div></div>
     <div class="paper make"><${Setup} game=${game} setup=${data.setup ?? { done: true, checks: [] }} always /><section><h2>게임 폴더</h2><p class="quiet long">${data.root.split(/(?<=[\\/])/).map((part) => html`${part}<wbr />`)}</p></section></div></div></div>`;
 }

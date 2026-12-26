@@ -32,7 +32,7 @@ const meets = [
 ];
 const state = {
   id: 'lamp', name: '등대지기', tasks, plans, meets, feedback: [], dropped: [], talks: [], notify: 'windows',
-  toTry: [{ id: 'f03', name: '기름이 다 닳으면 느려지기', tasks: ['F03-01'], items: [{ text: '기름이 0이 될 때까지 걷기. 걸음이 눈에 띄게 느려지는지', state: null }] }],
+  toTry: [{ id: 'f03', name: '기름이 다 닳으면 느려지기', tasks: ['F03-01'], items: [{ text: '기름 0에서 걸음 느려짐', state: null }] }],
   engine: { id: 'web', can: { scene: true, past: true, numbers: true } }, setup: { done: true, checks: [] }, loop: { running: true }, slots: 2, names: {},
 };
 const home = { games: [{ id: 'lamp', name: '등대지기', needs: 5, running: true, left: 7 }, { id: 'puzzle', name: '칸 퍼즐', needs: 0, running: false, left: 0 }], projects: [{ id: 'lamp', name: '등대지기', root: 'D:\\games\\lampkeeper', found: true, openedAt: before(2) }, { id: 'puzzle', name: '칸 퍼즐', root: 'D:\\games\\tile-puzzle', found: true, openedAt: before(3000) }], protos: [], usage: { fiveHour: { used: .74, resetsAt: now + 80 * MIN }, week: { used: .41, resetsAt: now + 5000 * MIN } } };
@@ -57,7 +57,7 @@ const plan = { id: 'p1', kind: 'feature', title: '날씨에 따라 달라지는 
   docs: [{ path: 'docs/specs/여정/F15_날씨와_적.md', kind: 'spec', title: '날씨와 적', text: spec, old: '' }, { path: 'docs/specs/여정/F03_낮과_밤.md', kind: 'spec', title: '낮과 밤', text: '# F03 낮과 밤\n\n## 규칙\n- R1 하루는 6분이다.\n- R2 해가 질 때 날씨를 정한다. 자세한 것은 F15를 따른다.\n- R3 밤에는 적이 나온다.\n', old: '# F03 낮과 밤\n\n## 규칙\n- R1 하루는 6분이다.\n- R2 날씨는 매시간 바뀐다.\n- R3 밤에는 적이 나온다.\n' },
     { path: 'docs/design/여정/F15_날씨와_적.md', kind: 'design', title: '날씨와 적', text: '# F15 날씨와 적\n\n## 왜\n4일째부터 새로 배우는 것이 없어 늘어진다.\n\n## 고른 것\n- 새 적을 그리지 않고 있는 적의 수를 바꾼다.\n', old: '' },
     ...['01_해_질_때_날씨를_정하고_저장하기', '02_안개_낀_밤에_날개_달린_적_늘리기', '03_비_오는_밤에_등불과_적_움직임_줄이기'].map((name) => ({ path: `docs/tasks/여정/F15-${name}.md`, kind: 'task', title: name.slice(3).replaceAll('_', ' '), text: '# 작업\n\n## 범위\n날씨를 정하는 곳을 한 군데로 모은다.\n\n## 완료 조건\n- C1 [테스트] 해가 질 때 날씨가 한 번만 정해진다.\n- C2 [유지] 전에 저장한 판도 그대로 열린다.\n', old: '' }))],
-  decided: ['날개 달린 적은 한 화면에 최대 12마리', '비 오는 밤의 숫자는 해 보며 맞춘다'], leftOut: ['날씨마다 다른 음악'], playCheck: ['안개 낀 밤에 날개 달린 적이 확실히 많아졌는지', '비 오는 밤에 등불이 좁아지는 것이 보이는지'] };
+  decided: ['날개 달린 적은 한 화면에 최대 12마리', '비 오는 밤의 숫자는 해 보며 맞춘다'], leftOut: ['날씨마다 다른 음악'], playCheck: ['안개 낀 밤 날개 달린 적 2배', '비 오는 밤 등불 반경 감소'] };
 const asking = { id: 'p2', kind: 'fix', title: '구르기 뒤 반격이 너무 늦게 나감', status: 'asking', at: before(12), tasks: [], docs: [], decided: [], leftOut: [], playCheck: [], said: [{ who: 'me', text: '반격 입력을 구르기가 끝나기 0.1초 전부터 받는다' }, { who: 'ai', text: '`js/player.js`에서 구르기가 끝난 뒤에만 입력을 받는 것이 원인. 결정할 것 1개', questions: [{ question: '미리 누른 반격의 발동 시점', why: '무적 시간이 겹치는지에 영향', options: [{ label: '구르기가 끝나는 순간', result: '현재 균형 유지' }, { label: '누른 즉시 구르기를 끊고', result: '더 빠름, 무적 시간 감소' }], recommended: 0 }] }] };
 const thinking = { ...asking, id: 'p3', kind: 'feature', title: '낚시로 기름 물고기 잡기', status: 'thinking', progress: '명세 42줄 작성 중', said: [{ who: 'me', text: '강가에서 낚시로 기름 물고기를 잡는다' }] };
 
@@ -74,7 +74,7 @@ const commits = [
   { hash: 'a1', short: '3f2c9d1', at: before(35), kind: 'task', task: 'F03-01', title: '기름이 다 닳으면 느려지기', subject: 'F03-01 기름이 다 닳으면 느려지기', feature: 'F03', featureName: '낮과 밤', can: true, from: 'a3' },
   { hash: 'a2', short: '88b01aa', at: before(62), kind: 'doc', title: '등대지기 의뢰 게시판 기획', subject: 'F14 기획: 등대지기 의뢰 게시판', feature: 'F14', featureName: '의뢰 게시판', can: true },
   { hash: 'a3', short: 'c0de771', at: before(140), kind: 'task', task: 'F09-03', title: '구르기로 피한 직후 반격 세기 올리기', subject: 'F09-03 구르기로 피한 직후 반격 세기 올리기', feature: 'F09', featureName: '구르기와 반격', can: true, from: 'a5' },
-  { hash: 'a4', short: '19aa3e0', at: before(300), kind: 'revert', task: 'F09-02', title: '반격할 때 화면 흔들기 되돌림', subject: 'Revert F09-02', cannot: '되돌린 커밋. 복구는 작업의 다시 넣기' },
+  { hash: 'a4', short: '19aa3e0', at: before(300), kind: 'revert', task: 'F09-02', title: '반격할 때 화면 흔들기 되돌림', subject: 'Revert F09-02', cannot: '되돌린 커밋. 복구는 작업의 다시 적용' },
   { hash: 'a5', short: '7d410cc', at: before(420), kind: 'task', task: 'F09-02', title: '반격할 때 화면 흔들기', subject: 'F09-02 반격할 때 화면 흔들기', undone: true },
   { hash: 'a6', short: 'e55f2b8', at: before(1600), kind: 'other', title: '첫 커밋', subject: '첫 커밋', cannot: '작업과 문서 커밋만 되돌리기 가능' }];
 const feature = (id, name, category, stateOf, done, total, needs = 0) => ({ id, name, category, state: stateOf, done, total, needs });

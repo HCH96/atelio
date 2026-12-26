@@ -43,7 +43,7 @@ export async function openGame({ game: { id }, root, config: { screen }, port, l
         response.writeHead(answer.statusCode ?? 502, { ...rest, 'cache-control': 'no-store' }).end(page ? inject(text, now ? tuningScript(id) : '') : text);
       });
     });
-    upstream.on('error', () => { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end('게임 서버 종료됨. 다시 켜기'); });
+    upstream.on('error', () => { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end('게임 서버 종료됨. ‘재시작’으로 다시 실행'); });
     request.pipe(upstream);
   });
   try {

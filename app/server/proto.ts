@@ -96,7 +96,7 @@ async function think(id: string, message: string): Promise<void> {
   if (now.status !== 'thinking') return;
   const base = { progress: undefined, usage: [...now.usage, { ...reply.usage, at: Date.now() }], ...(reply.usage.session ? { session: reply.usage.session } : {}) };
   if (reply.result !== 'ok') return change({ ...base, status: 'failed', ...explain(reply) });
-  if (!existsSync(join(folder(id), 'index.html'))) return change({ ...base, status: 'failed', error: 'HTML 생성 안 됨. 다시 하기로 재시도' });
+  if (!existsSync(join(folder(id), 'index.html'))) return change({ ...base, status: 'failed', error: 'HTML 생성 안 됨. ‘재시도’로 다시 생성' });
   const version = now.version + 1;
   copyFileSync(join(folder(id), 'index.html'), join(folder(id), `v${version}.html`));
   const { title, say, how, decided, open } = reply.data;
@@ -159,7 +159,7 @@ export function restoreProto(id: string, version: number): void {
   if (!existsSync(from)) throw new Problem('없는 판');
   copyFileSync(from, join(folder(id), 'index.html'));
   const item = proto(id);
-  save({ ...item, said: [...item.said, { who: 'me', at: Date.now(), text: `${version}번째 판으로 되돌림`, version }] });
+  save({ ...item, said: [...item.said, { who: 'me', at: Date.now(), text: `${version}판으로 복원`, version }] });
 }
 
 export function dropProto(id: string): void {
@@ -168,10 +168,10 @@ export function dropProto(id: string): void {
   // 고치다가 멈추면 전 판은 그대로 해 볼 수 있다.
   const kept = item.status === 'thinking' && item.version > 0;
   if (kept) copyFileSync(join(folder(id), `v${item.version}.html`), join(folder(id), 'index.html'));
-  save({ ...item, status: kept ? 'ready' : 'dropped', progress: undefined, ...(kept ? { pending: undefined, said: [...item.said, { who: 'me', at: Date.now(), text: '고치기를 멈춤' }] } : {}) });
+  save({ ...item, status: kept ? 'ready' : 'dropped', progress: undefined, ...(kept ? { pending: undefined, said: [...item.said, { who: 'me', at: Date.now(), text: '수정 중지' }] } : {}) });
 }
 export function deleteProto(id: string): void {
-  if (proto(id).status !== 'dropped') throw new Problem('버린 것만 삭제 가능');
+  if (proto(id).status !== 'dropped') throw new Problem('삭제하지 않은 프로토타입은 파일 제거 불가');
   rmSync(folder(id), { recursive: true, force: true });
 }
 

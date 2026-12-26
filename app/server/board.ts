@@ -83,7 +83,7 @@ export async function settleBoard(game: Game, held: Held[]): Promise<void> {
   // 연 뒤에 게임이 바뀌었을 수 있으니 순서가 아니라 코드 조각으로 짝짓는다.
   const moved = held.filter(({ now, value }) => value !== now).map((one) => {
     const item = numbers.find((number) => same(one, number));
-    if (!item || !Number.isFinite(one.value)) throw new Problem('게임이 바뀌어 값의 위치를 찾지 못함. 직접 맞추기를 닫고 다시 열기');
+    if (!item || !Number.isFinite(one.value)) throw new Problem('게임이 바뀌어 값의 위치를 찾지 못함. 값 조정을 닫고 다시 열기');
     return { ...item, value: Math.min(item.max, Math.max(item.min, one.value)) };
   });
   if (moved.length === 0) throw new Problem('바꾼 값 없음');

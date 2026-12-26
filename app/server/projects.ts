@@ -314,9 +314,9 @@ function shell(command: string, cwd: string, minutes = 3): Promise<{ ok: boolean
 const tail = (text: string): string => text.split('\n').filter(Boolean).slice(-6).join('\n');
 
 const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] = [
-  { name: '게임 폴더와 기록', run: ({ root }) => (same(realpathSync(root), realpathSync(git(root, 'rev-parse', '--show-toplevel').trim())) && git(root, 'log', '-1', '--format=%h').trim() ? '' : '깃 기록을 읽을 수 없음') },
+  { name: '폴더와 깃 기록', run: ({ root }) => (same(realpathSync(root), realpathSync(git(root, 'rev-parse', '--show-toplevel').trim())) && git(root, 'log', '-1', '--format=%h').trim() ? '' : '깃 기록을 읽을 수 없음') },
   {
-    name: '설정과 문서 자리', run: ({ root }) => {
+    name: '설정과 문서', run: ({ root }) => {
       const config = loadConfig(root);
       const branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
       if (branch !== config.mainBranch) return `지금 브랜치(${branch})가 설정의 브랜치(${config.mainBranch})와 다름. 루프는 ${config.mainBranch}에 병합`;
@@ -326,7 +326,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
     },
   },
   {
-    name: '게임 자동 검사', run: async ({ root }) => {
+    name: '자동 검사', run: async ({ root }) => {
       const { commands } = loadConfig(root);
       if (commands.setup && !engineFor(root)!.prepared(root)) {
         const { ok, text } = await shell(commands.setup.run, root, commands.setup.timeoutMinutes);
@@ -340,7 +340,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
     },
   },
   {
-    name: '게임 화면 캡처', run: async (game) => {
+    name: '화면 캡처', run: async (game) => {
       const config = loadConfig(game.root);
       if (!config.screen) return '화면 실행 설정 없음';
       const opened = await startScreen(config, game.root, join(game.root, '.workflow/logs/setup-screen.log'));
@@ -378,7 +378,7 @@ export function verify(game: Game): void {
       try {
         problem = await step.run(game);
       } catch (error) {
-        problem = `${{ '게임 화면 캡처': '게임 화면 실행 실패. ', '설정과 문서 자리': '설정 파일 오류. ' }[step.name] ?? '점검 중 오류. '}\n${(error as Error).message.slice(0, 500)}`;
+        problem = `${{ '화면 캡처': '게임 화면 실행 실패. ', '설정과 문서': '설정 파일 오류. ' }[step.name] ?? '점검 중 오류. '}\n${(error as Error).message.slice(0, 500)}`;
       }
       setup.checks[index] = { name: step.name, state: problem ? 'bad' : 'ok', ...(problem ? { problem } : {}) };
       save();

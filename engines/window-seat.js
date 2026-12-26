@@ -69,7 +69,7 @@ export function Seat({ seat, game, opening, url, version, hear }) {
     (async () => {
       setGone('');
       if (now.version !== undefined && now.version !== version) {
-        setBusy('다시 켜는 중');
+        setBusy('재시작 중');
         await hide().catch(() => {});
         try { const { url: next } = await api(inGame(game, 'play'), { again: true }); now.url = next; } catch (error) { if (mine) { setBusy(''); setGone(error.message); } return; }
         if (!mine) return;
@@ -106,7 +106,7 @@ export function Seat({ seat, game, opening, url, version, hear }) {
     return () => { now.live = false; clearInterval(timer); off(); ask('freeze').then(() => ask('hide')).catch(() => {}); };
   }, []);
 
-  const again = async () => { now.dead = false; setGone(''); setBusy('다시 켜는 중'); try { const { url: next } = await api(inGame(game, 'play'), {}); now.url = next; now.sat = undefined; now.lost = 0; now.hidden = true; setBusy(''); await wake(); now.hear({ atelio: 'loaded' }); } catch (error) { setBusy(''); setGone(error.message); } };
-  return html`<div class="window-seat" ref=${place} onClick=${() => seat.current.focus()}>${still && html`<img src=${still} alt="" />`}${busy && html`<p class="mark run"><${Icon} of="▶" /> ${opening ?? busy}</p>`}${gone && html`<div class="lost"><p class="mark stuck long" role="alert"><${Icon} of="■" /> ${gone}</p><button type="button" class="btn main" onClick=${again}>다시 켜기</button></div>`}</div>`;
+  const again = async () => { now.dead = false; setGone(''); setBusy('재시작 중'); try { const { url: next } = await api(inGame(game, 'play'), {}); now.url = next; now.sat = undefined; now.lost = 0; now.hidden = true; setBusy(''); await wake(); now.hear({ atelio: 'loaded' }); } catch (error) { setBusy(''); setGone(error.message); } };
+  return html`<div class="window-seat" ref=${place} onClick=${() => seat.current.focus()}>${still && html`<img src=${still} alt="" />`}${busy && html`<p class="mark run"><${Icon} of="▶" /> ${opening ?? busy}</p>`}${gone && html`<div class="lost"><p class="mark stuck long" role="alert"><${Icon} of="■" /> ${gone}</p><button type="button" class="btn main" onClick=${again}>재시작</button></div>`}</div>`;
 }
 const sizeOf = async (image) => { if (!image) return { width: 1280, height: 720 }; const one = new Image(); one.src = image; await one.decode(); return one; };

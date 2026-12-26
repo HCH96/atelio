@@ -82,7 +82,7 @@ export function TaskGraph({ tasks, known = [], card }) {
     return () => watch.disconnect();
   }, [count]);
   return html`<div class=${`graph ${wide ? '' : 'down'} ${layers.every(({ length }) => length === 1) ? 'even' : ''} ${tasks.some(({ id, depends }) => depends.some((one) => all.has(one) && deep(id) - deep(one) > 1)) ? 'skip' : ''}`} ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${tasks.flatMap(({ id, depends }) => depends.map((from) => [from, id]))} lit=${over} down=${!wide} />
-    ${layers.map((layer, index) => html`<ol key=${index} class="layer">${layer.map((task) => html`<li key=${task.id} data-node=${task.id} class=${`node ${task.outside ? 'outside' : ''}`}>${task.outside ? html`<span class="node-head"><span class="id">${task.id}</span><span class="kind">선행 작업</span></span><b>${task.title || '이미 있는 작업'}</b>${task.status && html`<${Mark} status=${task.status} />`}` : card(task)}</li>`)}</ol>`)}</div>`;
+    ${layers.map((layer, index) => html`<ol key=${index} class="layer">${layer.map((task) => html`<li key=${task.id} data-node=${task.id} class=${`node ${task.outside ? 'outside' : ''}`}>${task.outside ? html`<span class="node-head"><span class="id">${task.id}</span><span class="kind">선행 작업</span></span><b>${task.title || '기존 작업'}</b>${task.status && html`<${Mark} status=${task.status} />`}` : card(task)}</li>`)}</ol>`)}</div>`;
 }
 
 // ---- 브랜치가 갈라지고 합쳐지는 모양 ----
@@ -112,7 +112,7 @@ export function BranchLines({ rows, height, chosen }) {
 
 // ---- 시간 ----
 
-const KINDS = { work: '실행', human: '내 답 대기', wait: '대기 (끊긴 구간은 루프 꺼짐)' };
+const KINDS = { work: '실행', human: '내 답변 대기', wait: '대기 (끊긴 구간은 루프 꺼짐)' };
 const RANGE = 10 * 60_000;
 /** 쉬지 않고 이어진 때끼리 묶는다. */
 export function sessionsOf(lanes) {

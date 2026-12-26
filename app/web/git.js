@@ -12,11 +12,11 @@ function Undo({ game, commit }) {
   const [overlap, setOverlap] = useState();
   const [done, setDone] = useState('');
   if (done) return html`<p class="mark run"><${Icon} of="▶" /> ${done}</p>`;
-  if (commit.undone) return html`<span class="mark wait"><${Icon} of="↩" /> 되돌려짐</span>`;
-  if (overlap !== undefined) return html`<div class="notice"><p>이후 병합된 작업과 충돌. 바로 되돌릴 수 없음. 이 작업만 빼는 수정 작업으로 처리 가능</p><div class="row-buttons"><${Button} small kind="main" run=${async () => { await api(inGame(game, `task/${commit.task}/handle`), { way: 'out', reason: overlap }); setDone('이 작업만 빼는 중'); }}>AI로 이 작업만 빼기</${Button}><${Button} small run=${() => setOverlap(undefined)}>취소</${Button}></div></div>`;
+  if (commit.undone) return html`<span class="mark wait"><${Icon} of="↩" /> 되돌림</span>`;
+  if (overlap !== undefined) return html`<div class="notice"><p>이후 병합된 작업과 충돌. 바로 되돌릴 수 없음. AI가 이 작업만 빼는 수정 작업 추가 가능</p><div class="row-buttons"><${Button} small kind="main" run=${async () => { await api(inGame(game, `task/${commit.task}/handle`), { way: 'out', reason: overlap }); setDone('AI로 되돌리는 중'); }}>AI로 되돌리기</${Button}><${Button} small run=${() => setOverlap(undefined)}>취소</${Button}></div></div>`;
   if (!commit.can) return html`<small>${commit.cannot}</small>`;
-  return asking ? html`<${Say} kind="main" rows=${1} focus empty placeholder="되돌리는 이유 (선택)" label="되돌리기" cancel=${() => setAsking(false)} send=${async (reason) => { const { overlaps } = await api(inGame(game, `commit/${commit.hash}/revert`), { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} />`
-    : html`<button type="button" class="btn small" onClick=${() => setAsking(true)}><${Icon} of="↩" />되돌리기</button>`;
+  return asking ? html`<div class="undo"><p class="quiet">이 커밋의 변경만 main에서 제거. 기록은 유지</p><${Say} kind="main" rows=${1} focus empty placeholder="이유 (선택)" label="되돌리기" cancel=${() => setAsking(false)} send=${async (reason) => { const { overlaps } = await api(inGame(game, `commit/${commit.hash}/revert`), { reason }); setAsking(false); if (overlaps) setOverlap(reason); }} /></div>`
+    : html`<button type="button" class="btn small" title="이 커밋의 변경만 main에서 제거" onClick=${() => setAsking(true)}><${Icon} of="↩" />되돌리기</button>`;
 }
 
 const Files = ({ count }) => html`<span class="files-count"><${Icon} of="plan" />파일 ${count}개</span>`;

@@ -133,7 +133,7 @@ function Menu({ home, game, page, state, linked }) {
   const mine = state ? mineIn(state) : {};
   const busy = state ? busyIn(state) : {};
   return html`<nav class="menu" aria-label="메뉴"><a class="logo" href="#/" title="프로젝트 목록">Atelio</a>
-    <select aria-label="프로젝트" value=${game ?? ''} onChange=${(event) => { if (event.target.value) go(event.target.value, PAGES[page] ? page : 'meet'); else location.hash = '#/'; }}>${!game && html`<option value="">프로젝트 고르기</option>`}${home.games.map((one) => html`<option value=${one.id}>${one.name}${one.id !== game && home.games.some((other) => other.id !== one.id && other.name === one.name) ? ` (${one.id})` : ''}</option>`)}${game && html`<option value="">모든 프로젝트…</option>`}</select>
+    <select aria-label="프로젝트" value=${game ?? ''} onChange=${(event) => { if (event.target.value) go(event.target.value, PAGES[page] ? page : 'meet'); else location.hash = '#/'; }}>${!game && html`<option value="">프로젝트 선택</option>`}${home.games.map((one) => html`<option value=${one.id}>${one.name}${one.id !== game && home.games.some((other) => other.id !== one.id && other.name === one.name) ? ` (${one.id})` : ''}</option>`)}${game && html`<option value="">모든 프로젝트…</option>`}</select>
     ${game && html`<ul>${Object.entries(PAGES).map(([name, title]) => html`<li key=${name}><a class=${name === page ? 'on' : ''} aria-current=${name === page ? 'page' : undefined} href=${link(game, name)} title=${`Ctrl+${Object.keys(PAGES).indexOf(name) + 1}`}><${Icon} of=${name} /><span>${title}</span>${busy[name] && html`<span class="mark run"><${Icon} of="▶" /><span class="sr">실행 중</span></span>`}${mine[name] > 0 && html`<b class="badge" title=${`내 차례 ${mine[name]}개`}>${mine[name]}</b>`}</a></li>`)}</ul>`}
     <div class="menu-foot">${!linked && html`<p class="mark stuck" role="alert"><${Icon} of="■" /> 서버에 다시 연결 중</p>`}<${Usage} usage=${home.usage} />${game && html`<a class=${page === 'settings' ? 'on' : ''} href=${link(game, 'settings')}><${Icon} of="gear" />설정</a>`}</div></nav>`;
 }
@@ -148,7 +148,7 @@ function App() {
   // 막 만든 게임은 목록이 새로 올 때까지 잠깐 없다. 그동안 첫 화면을 번쩍 보이지 않는다.
   const [fresh, setFresh] = useState(true);
   useEffect(() => { setFresh(true); const wait = setTimeout(() => setFresh(false), 2500); return () => clearTimeout(wait); }, [game]);
-  if (!home) return html`<div class="strip"></div><${Wait} text=${linked ? '여는 중' : '서버 연결 끊김. 다시 켜는 중'} />`;
+  if (!home) return html`<div class="strip"></div><${Wait} text=${linked ? '여는 중' : '서버 연결 끊김. 재시작 중'} />`;
   const real = home.games.find((one) => one.id === game);
   const page = OLD[asked] ?? (PAGES[asked] || asked === 'settings' ? asked : 'meet');
   const Page = { new: NewProject, open: OpenProject }[asked];

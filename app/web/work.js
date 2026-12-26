@@ -22,7 +22,7 @@ function LoopLog({ lines }) {
 
 function LoopState({ loop, none }) {
   if (loop.limit) return html`<span class="mark ask"><${Icon} of="·" /> 사용 한도. ${loop.limit.known ? `${clock(loop.limit.until)}에 재개` : '해제되면 재개'}</span>`;
-  return loop.stopping ? html`<span class="mark wait"><${Icon} of="·" /> 현재 단계 완료 후 중지</span>` : loop.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : loop.starting ? html`<span class="mark run"><${Icon} of="▶" /> 켜는 중</span>` : html`<span class="mark wait">루프 꺼짐${none ? ', 대기 작업 없음' : ''}</span>`;
+  return loop.stopping ? html`<span class="mark wait"><${Icon} of="·" /> 현재 단계 완료 후 중지</span>` : loop.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : loop.starting ? html`<span class="mark run"><${Icon} of="▶" /> 시작 중</span>` : html`<span class="mark wait">루프 꺼짐${none ? ', 대기 작업 없음' : ''}</span>`;
 }
 
 /** 기다림에서 슬롯, 합치기를 거쳐 메인으로. 작업 하나는 언제나 한 칸에만 있다. 선은 먼저 끝나야 하는 작업에서 나온다. */
@@ -41,7 +41,7 @@ function Flow({ game, state, work, still }) {
   const head = (name, count, last) => html`<h2>${name} <small>${count}</small>${!last && html`<span class="grow"></span><${Icon} of="→" />`}</h2>`;
   // 도는 것도 기다리는 것도 없으면 빈 칸 셋 대신 한 줄만 둔다.
   if (still) return html`<section class="still-flow"><h2>${[['대기', 0], ['슬롯', `0/${slots.length}`], ['병합', 0], ['main', done.length]].map(([name, count], index) => html`${index > 0 && html`<${Icon} of="→" />`}<span>${name} <small>${count}</small></span>`)}</h2>
-    <ol>${done.slice(0, RECENT).map((task) => card(task, html`<small>${ago(task.doneAt)}</small>`))}</ol>${done.length > RECENT && html`<a class="more" href=${link(game, 'git')}>${done.length - RECENT}개 더 보기</a>`}</section>`;
+    <ol>${done.slice(0, RECENT).map((task) => card(task, html`<${Mark} status="done" /><small>${ago(task.doneAt)}</small>`))}</ol>${done.length > RECENT && html`<a class="more" href=${link(game, 'git')}>${done.length - RECENT}개 더 보기</a>`}</section>`;
   return html`<div class="flow" ref=${box} onMouseOver=${(event) => setOver(event.target.closest('[data-node]')?.dataset.node)} onMouseLeave=${() => setOver()}><${Edges} links=${links} lit=${over} />
     <section class="f-wait">${head('대기', mine.length + queue.length)}${mine.length + queue.length === 0 ? html`<p class="quiet">없음</p>` : html`<ol>${mine.map((task) => card(task, html`<${Mark} status=${task.status} />`, html`<${Track} grade=${task.grade} />`))}${queue.slice(0, all ? undefined : few).map((task) => card(task, html`<${Track} grade=${task.grade} />`, task.reason))}</ol>${queue.length > few && html`<button type="button" class="text-button quiet" onClick=${() => setAll(!all)}>${all ? '접기' : `${queue.length - few}개 더`}</button>`}`}</section>
     <section class="f-slots">${head('슬롯', `${slots.filter(Boolean).length}/${slots.length}`)}<ol>${slots.map((job, index) => html`<${Slot} key=${job?.id ?? `slot-${index}`} game=${game} number=${index + 1} job=${job} off=${index === 0 && queue.length > 0 && !loop.running && !loop.starting} />`)}</ol></section>
@@ -65,9 +65,9 @@ export function Work({ game, state }) {
   const turns = mine.length + away.length;
   const nothing = state.tasks.length === 0;
   const still = !nothing && work.queue.length + mine.length + work.merge.length + work.slots.filter(Boolean).length === 0; // 도는 것도 기다리는 것도 없다.
-  return html`<div class="screen"><${Head} title="작업" note=${html`<${LoopState} loop=${loop} none=${work.queue.length + mine.length === 0} />`}>${loop.limit && html`<${Button} small run=${() => api(inGame(game, 'resume'), {})}>지금 다시</${Button}>`}
-      ${loop.running || loop.starting ? html`<${Button} small disabled=${loop.stopping} run=${() => api(inGame(game, 'stop'), {})}>루프 멈춤</${Button}>` : html`<${Button} small kind=${mine.length > 0 || work.queue.length === 0 ? '' : 'main'} disabled=${nothing || work.queue.length + mine.length === 0} title=${work.queue.length + mine.length === 0 ? '대기 작업 없음' : undefined} run=${() => api(inGame(game, 'start'), {})}>루프 시작</${Button}>`}</${Head}>
-    ${nothing && turns === 0 ? html`<div class="empty"><h2>작업 없음</h2><p>승인한 기획의 작업이 대기, 슬롯, 병합을 거쳐 main으로 이동</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>` : html`<div class=${`columns work ${still ? 'still' : ''}`}><div class="scroll">
+  return html`<div class="screen"><${Head} title="작업" note=${html`<${LoopState} loop=${loop} none=${work.queue.length + mine.length === 0} />`}>${loop.limit && html`<${Button} small run=${() => api(inGame(game, 'resume'), {})}>지금 재개</${Button}>`}
+      ${loop.running || loop.starting ? html`<${Button} small disabled=${loop.stopping} run=${() => api(inGame(game, 'stop'), {})}>루프 중지</${Button}>` : html`<${Button} small kind=${mine.length > 0 || work.queue.length === 0 ? '' : 'main'} disabled=${nothing || work.queue.length + mine.length === 0} title=${work.queue.length + mine.length === 0 ? '대기 작업 없음' : undefined} run=${() => api(inGame(game, 'start'), {})}>루프 시작</${Button}>`}</${Head}>
+    ${nothing && turns === 0 ? html`<div class="empty"><h2>작업 없음</h2><p>승인한 기획의 작업이 대기, 슬롯, 병합을 거쳐 main으로 이동</p><a class="btn main" href=${link(game, 'meet')}>회의 열기</a></div>` : html`<div class=${`columns work ${still ? 'still' : ''}`}><div class="scroll">
       ${loop.stopped && html`<p class="notice mark stuck long"><${Icon} of="■" /> ${loop.stopped}</p>`}
       <${Flow} game=${game} state=${state} work=${work} still=${still} />
       ${log.length > 0 && html`<section><h2>로그</h2><${LoopLog} lines=${log} /></section>`}</div>

@@ -193,10 +193,10 @@ function Pair({ game, name, before, after }) {
   const [whole, setWhole] = useState(false);
   const found = useDiff(before && flow(game, before), flow(game, after));
   if (!before) return html`<figure class="pair"><div><figcaption>수정 후 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
-  if (found?.same && !whole) return html`<p class="quiet">그림 차이 거의 없음. 위의 <b>해 보기</b>로 직접 확인 <button type="button" class="text-button" onClick=${() => setWhole(true)}>그래도 보기</button></p>`;
+  if (found?.same && !whole) return html`<p class="quiet">화면 차이 거의 없음. <b>플레이</b>로 확인 <button type="button" class="text-button" onClick=${() => setWhole(true)}>표시</button></p>`;
   const box = whole ? undefined : found?.box;
   return html`<figure class="pair">${[['수정 전', before], ['수정 후', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} hit=${path === after ? found?.hit : undefined} alt=${`${name} ${title}`} /></div>`)}</figure>
-    ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '달라진 부분 확대' : '전체 화면으로 보기'}</button>`}`;
+    ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '변경 부분 확대' : '전체 화면'}</button>`}`;
 }
 export const Shots = ({ game, shots, conditions = [] }) => shots.map((shot, index) => { const said = conditions.find(({ id }) => shot.name.startsWith(`${id}-`))?.text.replaceAll('`', '').replace(/\s*\(R\d[^)]*\)/g, '');
   // 조건에는 찍는 방법이 섞여 있다. 사람이 읽을 수 있는 문장일 때만 제목으로 쓴다.
@@ -230,7 +230,7 @@ export const Usage = ({ usage }) => {
   const parts = [['5시간 한도', usage?.fiveHour], ['7일 한도', usage?.week]].filter(([, value]) => value);
   // 넉넉할 때는 볼 까닭이 없다. 많이 썼을 때만 알려 준다.
   if (!parts.some(([, { used }]) => used >= .7)) return null;
-  return html`<span class="usage" title=${parts.map(([name, { used, resetsAt }]) => `${name} ${Math.round(used * 100)}% 씀, ${ago(resetsAt).includes('.') ? ago(resetsAt) : clock(resetsAt)}에 풀림`).join('\n')}>${parts.map(([name, { used }]) => html`<span>${name} ${Math.round(used * 100)}% 씀</span>`)}</span>`;
+  return html`<span class="usage" title=${parts.map(([name, { used, resetsAt }]) => `${name} ${Math.round(used * 100)}% 사용, ${ago(resetsAt).includes('.') ? ago(resetsAt) : clock(resetsAt)}에 초기화`).join('\n')}>${parts.map(([name, { used }]) => html`<span>${name} ${Math.round(used * 100)}% 사용</span>`)}</span>`;
 };
 
 // ---- 작업대의 부품 ----
@@ -248,7 +248,7 @@ export const Head = ({ title, note, children }) => html`<header class="head"><h1
  * 클로드가 묻는 것은 어디서든 이 선택지로 보인다. 마지막 줄에는 언제나 직접 적을 수 있다.
  * questions: { question, why, options: [{ label, result }], recommended, more }   send에는 질문마다 { question, answer, direct, option }를 넘긴다.
  */
-export function Ask({ questions, send, label = '답 보내기', keep = '', extra, focus = true }) {
+export function Ask({ questions, send, label = '답변', keep = '', extra, focus = true }) {
   const start = questions.map(({ recommended, options }) => (options[recommended] ? recommended : options.length > 0 ? 0 : -1));
   const [picks, setPicks] = useState(start);
   const [words, setWords] = useState(() => questions.map((_, index) => sessionStorage.getItem(`ask ${keep} ${index}`) ?? ''));
@@ -265,10 +265,17 @@ export function Ask({ questions, send, label = '답 보내기', keep = '', extra
   return html`<div class="choices" ref=${box} onKeyDown=${enter}>${questions.map(({ question, why, options, recommended, more }, index) => html`<fieldset key=${`${index} ${question}`}>
       <legend>${questions.length > 1 && html`<span class="nth">${index + 1}/${questions.length}</span>`}${question}</legend>${why && html`<div class="asked-why quiet"><${Told} text=${why} limit=${90} /></div>`}
       ${options.map(({ label: name, result }, at) => html`<label class=${picks[index] === at ? 'on' : ''}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] === at} onChange=${() => put(picks, setPicks, index, at)} /><span><b>${name}</b>${at === recommended && html`<em>추천</em>`}${result && html`<small>${result}</small>`}</span></label>`)}
-      <label class=${`direct ${picks[index] < 0 ? 'on' : ''}`}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] < 0} onChange=${() => put(picks, setPicks, index, -1)} aria-label="직접 적기" /><textarea rows="1" placeholder="직접 적기" aria-label="직접 적기" value=${words[index]} onFocus=${() => put(picks, setPicks, index, -1)} onInput=${(event) => { sessionStorage.setItem(`ask ${keep} ${index}`, event.target.value); put(words, setWords, index, event.target.value); }}
+      <label class=${`direct ${picks[index] < 0 ? 'on' : ''}`}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] < 0} onChange=${() => put(picks, setPicks, index, -1)} aria-label="직접 입력" /><textarea rows="1" placeholder="직접 입력" aria-label="직접 입력" value=${words[index]} onFocus=${() => put(picks, setPicks, index, -1)} onInput=${(event) => { sessionStorage.setItem(`ask ${keep} ${index}`, event.target.value); put(words, setWords, index, event.target.value); }}
         ></textarea></label>${more}</fieldset>`)}
     <div class="row-buttons ask-send"><${Button} kind="main" disabled=${missing} run=${submit}>${label} <kbd>Enter</kbd></${Button}>${extra}</div></div>`;
 }
+/** 되돌릴 수 없는 것. 한 번 누르면 무엇이 없어지는지 보이고, 한 번 더 눌러야 없앤다. */
+export function Erase({ name, gone, run }) {
+  const [sure, setSure] = useState(false);
+  return sure ? html`<span class="erase" role="group"><span>${gone}</span><${Button} small run=${run}>${name}</${Button}><button type="button" class="btn small" onClick=${() => setSure(false)}>닫기</button></span>`
+    : html`<button type="button" class="btn small plain" title=${gone} onClick=${() => setSure(true)}>${name}</button>`;
+}
+
 /** 대화로 묻고 답할 때 보내는 글 */
 export const answersText = (answers) => answers.map(({ question, answer }, index) => `${answers.length > 1 ? `${index + 1}. ` : ''}${question}\n→ ${answer}`).join('\n');
 
@@ -276,7 +283,7 @@ export const answersText = (answers) => answers.map(({ question, answer }, index
 export function Told({ text, limit = 180 }) {
   const [open, setOpen] = useState(false);
   if (text.length < limit) return html`<p class="long">${text}</p>`;
-  return html`<p class=${`long ${open ? '' : 'clip'}`}>${text}</p><button type="button" class="text-button quiet" onClick=${() => setOpen(!open)}>${open ? '접기' : '전부 보기'}</button>`;
+  return html`<p class=${`long ${open ? '' : 'clip'}`}>${text}</p><button type="button" class="text-button quiet" onClick=${() => setOpen(!open)}>${open ? '접기' : '전체 보기'}</button>`;
 }
 
 /** 나눈 말. 내 말은 오른쪽 말풍선, 클로드의 말은 글 그대로. */
@@ -312,10 +319,10 @@ export function Doc({ doc: given, save, locked, open: opened = true }) {
   const fresh = doc.old !== undefined && doc.old !== '' && doc.old !== doc.text;
   const was = useRef();
   return html`<article class="doc" data-path=${doc.path}><header><b>${doc.title}</b><code title=${doc.path}>${doc.path}</code><span class="grow"></span>
-      ${fresh && text === undefined && html`<span class="seg" role="group" aria-label="보기">${[['now', '전체'], ['diff', '바뀐 줄']].map(([key, name]) => html`<button type="button" class=${view === key ? 'on' : ''} aria-pressed=${view === key} onClick=${() => setView(key)}>${name}</button>`)}</span>`}
-      ${save && (text === undefined ? html`<button type="button" class="btn small" disabled=${locked} onClick=${() => { was.current = doc.text; setText(doc.text); }}><${Icon} of="edit" />고치기</button>`
+      ${fresh && text === undefined && html`<span class="seg" role="group" aria-label="보기">${[['now', '전체'], ['diff', '변경 줄']].map(([key, name]) => html`<button type="button" class=${view === key ? 'on' : ''} aria-pressed=${view === key} onClick=${() => setView(key)}>${name}</button>`)}</span>`}
+      ${save && (text === undefined ? html`<button type="button" class="btn small" disabled=${locked} onClick=${() => { was.current = doc.text; setText(doc.text); }}><${Icon} of="edit" />편집</button>`
         : html`<button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button><${Button} small kind="main" disabled=${text === was.current} run=${async () => { await save(text, was.current); setSaved({ was: was.current, text }); setText(undefined); }}>저장</${Button}>`)}</header>
-    ${text !== undefined ? html`<textarea class="code" aria-label=${`${doc.title} 고치기`} spellcheck="false" rows=${Math.min(40, Math.max(10, text.split('\n').length + 1))} value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`
+    ${text !== undefined ? html`<textarea class="code" aria-label=${`${doc.title} 편집`} spellcheck="false" rows=${Math.min(40, Math.max(10, text.split('\n').length + 1))} value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`
       : opened && (view === 'diff' && fresh ? html`<${DiffLines} lines=${lineDiff(doc.old, doc.text)} />` : html`<${Text} source=${doc.text.replace(/^---\n[\s\S]*?\n---\n/, '')} skipTitle />`)}</article>`;
 }
 

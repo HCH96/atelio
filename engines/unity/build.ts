@@ -24,7 +24,7 @@ export function projectOf(root: string): Project {
   return { root, engine };
 }
 
-export const LICENSE = '유니티 라이선스 없음. 유니티 허브 로그인 > 톱니바퀴 > 라이선스 > 추가에서 무료 개인용 라이선스를 받은 뒤 다시 켜기';
+export const LICENSE = '유니티 라이선스 없음. 유니티 허브 로그인 > 톱니바퀴 > 라이선스 > 추가에서 무료 개인용 라이선스를 받은 뒤 재시작';
 
 /** 유니티의 기록에서 사람이 볼 이유만 고른다. */
 const NO_LICENSE = /No valid Unity Editor license|License is not active|return code 198/i;
