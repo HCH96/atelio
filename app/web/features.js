@@ -1,0 +1,41 @@
+// 기능. 카테고리별로 어디까지 됐는지 보고, 누르면 지금 규칙과 작업과 정한 이유가 나온다. 문서도 여기서 고친다.
+import { useEffect, useState } from './vendor/preact.js';
+import { api, Doc, go, Head, html, Icon, inGame, link, Mark, Tabs, Text, Track, useData, Wait, when } from './core.js';
+import { SideTalk } from './meet.js';
+
+const STATE = { planned: ['기획됨', 'wait', '·'], making: ['구현 중', 'run', '▶'], done: ['완료', 'done', '✓'] };
+const Tag = ({ state }) => { const [name, tone, sign] = STATE[state]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${name}</span>`; };
+
+function Detail({ game, id, state }) {
+  const { data: feature, error } = useData(inGame(game, `feature/${id}`));
+  const [tab, setTab] = useState('rules');
+  const [talking, setTalking] = useState(false);
+  if (!feature) return html`<section class="main-pane"><${Wait} error=${error} /></section>`;
+  if (feature.missing) return html`<section class="main-pane"><div class="empty"><p>이 기능은 지금 없어요.</p></div></section>`;
+  const save = (doc) => (text, was) => api(inGame(game, 'doc'), { path: doc.path, text, was });
+  const of = (kind) => feature.docs.filter((doc) => doc.kind === kind);
+  const [specs, designs] = [of('spec'), of('design')];
+  return html`<section class="main-pane feature"><header class="feature-head"><div><h2>${feature.name}</h2><p><span class="id">${feature.id}</span><span class="quiet">${feature.category}</span><${Tag} state=${feature.state} />${feature.total > 0 && html`<span class="quiet">작업 ${feature.done}/${feature.total}</span>`}</p></div>
+        ${!talking && html`<button type="button" class="btn small" onClick=${() => setTalking(true)}><${Icon} of="meet" />이야기하기</button>`}</header>
+      <${Tabs} label="기능" now=${tab} pick=${setTab} items=${[['rules', '지금 규칙'], ['tasks', '작업', feature.tasks.length], ['why', '정한 이유', designs.length + feature.changes.length]]} />
+      <div class="papers">${tab === 'rules' ? (specs.length > 0 ? specs.map((doc) => html`<${Doc} key=${doc.path} doc=${doc} save=${save(doc)} />`) : html`<p class="quiet">아직 명세가 없어요. 기획 문서만 있어요.</p>`)
+        : tab === 'tasks' ? (feature.tasks.length > 0 ? html`<ul class="rows">${feature.tasks.map((task) => html`<li key=${task.id}><a href=${link(game, 'work', task.id)}><span class="id">${task.id}</span><b>${task.title}</b>${task.cause && html`<small>수정</small>`}<${Track} grade=${task.grade} /><${Mark} status=${task.status} /></a></li>`)}</ul>` : html`<p class="quiet">이 기능으로 만든 작업이 없어요.</p>`)
+          : html`${designs.map((doc) => html`<${Doc} key=${doc.path} doc=${doc} save=${save(doc)} />`)}${feature.changes.length > 0 && html`<section><h3>규칙이 바뀐 기록</h3><ol class="story">${feature.changes.map(({ at, what, why }) => html`<li><time>${when(at)}</time><div><b>${what}</b>${why && html`<${Text} source=${why} />`}</div></li>`)}</ol></section>`}${designs.length + feature.changes.length === 0 && html`<p class="quiet">남긴 이유가 없어요.</p>`}`}</div></section>
+    ${talking && html`<${SideTalk} key=${id} game=${game} state=${state} about=${{ kind: 'feature', id: feature.id, title: feature.name }} close=${() => setTalking(false)} />`}`;
+}
+
+export function Features({ game, state, id }) {
+  const { data, error } = useData(inGame(game, 'features'));
+  const [only, setOnly] = useState('');
+  const all = data?.groups.flatMap(({ features }) => features) ?? [];
+  const first = all[0]?.id;
+  useEffect(() => { if (!id && first) go(game, 'features', first); }, [id, first]);
+  if (!data) return html`<${Wait} error=${error} />`;
+  const numbers = Object.fromEntries(Object.keys(STATE).map((key) => [key, all.filter((one) => one.state === key).length]));
+  const groups = data.groups.map((group) => ({ ...group, features: group.features.filter((one) => !only || one.state === only) })).filter(({ features }) => features.length > 0);
+  const pick = html`<select class="narrow" aria-label="기능 고르기" value=${id} onChange=${(event) => go(game, 'features', event.target.value)}>${data.groups.map(({ category, features }) => html`<optgroup label=${category}>${features.map((one) => html`<option value=${one.id}>${one.name}</option>`)}</optgroup>`)}</select>`;
+  return html`<div class="screen"><${Head} title="기능">${pick}<span class="seg" role="group" aria-label="상태로 거르기">${[['', '전체', all.length], ...Object.entries(STATE).map(([key, [name]]) => [key, name, numbers[key]])].map(([key, name, count]) => html`<button type="button" class=${only === key ? 'on' : ''} aria-pressed=${only === key} onClick=${() => setOnly(key)}>${name} <small>${count}</small></button>`)}</span></${Head}>
+    ${all.length === 0 ? html`<div class="empty"><h2>아직 문서로 적은 기능이 없어요</h2><p>회의에서 새 기능을 넘겨 기획하면 여기에 카테고리별로 쌓여요.</p><a class="btn main" href=${link(game, 'meet')}>회의로 가기</a></div>`
+      : html`<div class="columns features"><nav class="list" aria-label="기능 목록">${groups.map(({ category, features }) => html`<h2>${category} <small>${features.length}</small></h2><ul>${features.map((one) => html`<li key=${one.id}><a href=${link(game, 'features', one.id)} class=${one.id === id ? 'on' : ''}><b>${one.name}</b><small>${one.id.startsWith('F') && html`<span class="id">${one.id}</span>`}${one.needs > 0 && html`<span class="mark ask">내 차례 ${one.needs}</span>`}</small><${Tag} state=${one.state} /></a></li>`)}</ul>`)}${groups.length === 0 && html`<p class="quiet">없어요</p>`}</nav>
+        ${id && html`<${Detail} key=${id} game=${game} id=${id} state=${state} />`}</div>`}</div>`;
+}

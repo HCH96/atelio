@@ -32,7 +32,7 @@ export function Board({ game, item, said, numbers: held, at, values, start, chan
   const missing = item && applied && applied.length < numbers.length;
   const groups = Object.entries(Object.groupBy(numbers.map((one, index) => ({ ...one, index })), ({ group }) => group ?? ''));
   return html`<header class="board-head"><h2>직접 맞추기</h2><${Button} small run=${close}>그만 맞추기</${Button}></header>
-    ${said && html`<div class="pad"><p class="mine">${said}</p></div>`}
+    ${said && html`<div class="pad"><p class="mine-said">${said}</p></div>`}
     ${numbers.length === 0 && (data?.status === 'failed' ? html`<div class="pad"><p class="mark stuck"><${Icon} of="■" /> ${data.error}</p><${Button} run=${scan}>다시 찾기</${Button}></div>`
       : html`<div class="pad"><p class="mark run"><${Icon} of="▶" /> 이 게임의 숫자를 찾는 중</p><p class="quiet">처음 한 번만 1분쯤 걸려요. 게임은 계속해도 돼요</p></div>`)}
     ${values && groups.map(([group, items]) => html`<section class="numbers" key=${group}>${group && html`<h3>${group}</h3>`}${items.map(({ name, unit, now, next, min, max, step, index }) => html`<div class=${`one ${values[index] === now ? '' : 'moved'}`} key=${index}>

@@ -1,51 +1,53 @@
-/* 화면의 모든 값. 갈아입힐 때는 이 파일만 고친다. style.css와 화면 코드에는 색을 직접 적지 않는다(app/tests/theme.test.ts가 확인).
-   바탕은 꺼진 방, 가장 밝은 것은 게임 그림. 노란색은 "나"에게만 쓴다: 내가 누를 것, 내 답을 기다리는 것, 내가 한 말. */
+/* 화면의 모든 색, 글자, 간격, 모서리. 갈아입힐 때는 이 파일만 고친다. style.css와 화면 코드에는 색을 직접 적지 않는다(app/tests/theme.test.ts가 확인).
+   바탕은 검정, 나눌 때는 가는 선. 색은 뜻이 있을 때만 쓴다: 호박색은 내 차례, 파랑은 도는 중, 초록은 끝남, 주홍은 막힘. */
 :root {
   color-scheme: dark;
 
-  /* 바닥에서 위로 올라올수록 밝다. 나눌 때는 선보다 밝기를 먼저 쓴다. */
-  --bg: #0a0a0b;
-  --s1: #151517;
-  --s2: #1f1f22;
-  --s3: #2c2c31;
-  --s4: #3b3b42;
-  --edge: #2a2a2e;
-  --edge2: #63636d;
-  --veil: #000000b3;
+  /* 바닥에서 위로 올라올수록 조금씩 밝다. */
+  --bg: #08090a;
+  --s1: #0e1011;
+  --s2: #15181a;
+  --s3: #1f2326;
+  --s4: #2c3135;
+  --edge: #1d2124;
+  --edge2: #353b40;
+  --hover: #ffffff0a;
+  --veil: #000000a6;
   --veil2: #00000059;
-  --scrim: linear-gradient(to top, #0a0a0bf5, #0a0a0bdb 40%, #0a0a0b00 82%);
 
-  --text: #f6f5f1;
-  --text2: #acaba6;
+  --text: #eceef0;
+  --text2: #9ca4ac;
 
-  /* 나 */
-  --me: #ffd43b;
-  --me-hover: #ffe06e;
-  --me-lip: #b98f00;
-  --on-me: #181302;
-  --mine: #323238;
-  --mine-text: #ffffff;
+  /* 가장 중요한 단추 하나 */
+  --go: #eceef0;
+  --go-hover: #ffffff;
+  --on-go: #0b0c0d;
 
-  /* 뜻이 있을 때만. 언제나 기호와 글자를 함께 쓴다. */
-  --run: #74c0ff;
-  --run2: #2f6da3;
-  --done: #69dfa0;
-  --stuck: #ff9166;
-  --idle: #6f7a76;
+  /* 뜻이 있을 때만. 언제나 기호나 글자를 함께 쓴다. */
+  --me: #f2c14e;
+  --me-soft: #f2c14e17;
+  --me-edge: #f2c14e59;
+  --on-me: #171102;
+  --run: #6fb1ff;
+  --run2: #2a5d92;
+  --done: #5ecf97;
+  --add-soft: #5ecf971a;
+  --stuck: #ff8a70;
+  --cut-soft: #ff8a701a;
   --pencil: #ff4133;
   --on-pencil: #ffffff;
+  --human: #c79bff;
 
-  /* 게임 둘레. 어두운 게임도 밝은 게임도 여기서 끝난다는 것이 보인다. */
-  --bezel-edge: #6b6b76;
+  /* 게임 둘레. 어두운 게임도 어디서 끝나는지 보인다. */
+  --bezel: #353b40;
   --screen: #000000;
 
   --font: Pretendard, 'Malgun Gothic', sans-serif;
-  --mono: Consolas, monospace;
-  --t1: 13px;
-  --t2: 15px;
-  --t3: 18px;
-  --t4: 26px;
-  --t5: 40px;
+  --mono: Consolas, 'Malgun Gothic', monospace;
+  --t1: 12px;
+  --t2: 14px;
+  --t3: 16px;
+  --t4: 22px;
 
   --g1: 4px;
   --g2: 8px;
@@ -53,21 +55,20 @@
   --g4: 16px;
   --g5: 24px;
   --g6: 32px;
-  --g7: 48px;
 
-  --r1: 6px;
-  --r2: 10px;
-  --r3: 16px;
+  --r1: 5px;
+  --r2: 8px;
 
-  --key: inset 0 -3px 0 #00000059, inset 0 1px 0 #ffffff14;
-  --key-main: inset 0 -3px 0 var(--me-lip), inset 0 1px 0 #ffffff80;
-  --keycap: #0000002e;
-  --key-down: inset 0 2px 0 #00000059;
-  --float: 0 24px 64px #000000cc, 0 0 0 1px var(--s3);
+  /* 화면의 뼈대 */
+  --menu: 208px;
+  --bar: 52px;
+  --list: 248px;
+  --side: 380px;
 
+  --float: 0 20px 60px #000000d9, 0 0 0 1px var(--edge2);
   --fast: 90ms ease-out;
-  --move: 240ms cubic-bezier(.2, .8, .2, 1);
+  --move: 180ms cubic-bezier(.2, .8, .2, 1);
 
-  --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23acaba6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239ca4ac' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
   --pencil-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M2 30l3-9L23 3l6 6L11 27z' fill='%23ff4133' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") 2 30, crosshair;
 }

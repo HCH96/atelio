@@ -7,7 +7,11 @@ export { html };
 const watchers = new Set();
 export const refresh = () => { for (const watch of watchers) watch(); };
 
+/** 주소에 ?fake가 있으면 서버 대신 지어낸 내용으로 그린다. 화면의 흐름과 크기를 볼 때 쓴다. */
+const fake = new URLSearchParams(location.search).has('fake') ? (await import('./fake.js')).fake : undefined;
+
 export async function api(path, body) {
+  if (fake && path !== 'start') { const value = await fake(path, body); if (body !== undefined) refresh(); return value; }
   const answer = await fetch(`/api/${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', 'x-atelio': '1' }, body: JSON.stringify(body) });
   const value = await answer.json();
   if (!answer.ok) throw new Error(value.error ?? '알 수 없는 오류');
@@ -20,7 +24,10 @@ export const inGame = (game, path = '') => `game/${encodeURIComponent(game)}${pa
 const ICONS = {
   '▶': ['M8 2.2A5.8 5.8 0 1 1 2.2 8'], '✓': ['M2.8 8.6l3.4 3.4 7-7.6'], '?': ['M5.2 5.6a2.9 2.9 0 1 1 4.2 2.7c-.9.5-1.4 1-1.4 2', 'M8 11.9a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3z'], '■': ['', 'M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z'],
   '·': ['M8 4.6V8l2.2 1.6M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0z'], '↩': ['M5.6 3L2.6 6l3 3M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6'], '←': ['M9.8 3.2L5 8l4.8 4.8'], '›': ['M6.2 3.2L11 8l-4.8 4.8'], '→': ['M3 8h10M9.2 4.2L13 8l-3.8 3.8'],
-  ideas: ['M5.8 10.6a4.2 4.2 0 1 1 4.4 0v1.2H5.8zM6.4 14h3.2'], plus: ['M8 3v10M3 8h10'], folder: ['M1.9 12.4V3.9h4l1.5 1.8h6.7v6.7z'],
+  plus: ['M8 3v10M3 8h10'], folder: ['M1.9 12.4V3.9h4l1.5 1.8h6.7v6.7z'], '×': ['M4 4l8 8M12 4l-8 8'],
+  meet: ['M2.2 3h11.6v8H8.2L5 13.6V11H2.2z'], plan: ['M3.6 1.9h6l2.8 2.8v9.4H3.6zM6 7h4M6 9.8h4'], work: ['M2.2 4h11.6M2.2 8h11.6M2.2 12h11.6', 'M5 2.6h2.4v2.8H5zM9.4 6.6h2.4v2.8H9.4zM4 10.6h2.4v2.8H4z'], play: ['M4.6 2.8l8 5.2-8 5.2z'],
+  features: ['M2.4 2.6h4.4v4.2H2.4zM9.2 2.6h4.4v4.2H9.2zM2.4 9.2h4.4v4.2H2.4zM9.2 9.2h4.4v4.2H9.2z'], git: ['M4.6 5.4v5.2M4.6 5.4a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM4.6 13.8a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7c0 2.6-6.8 1.4-6.8 3.6'], profile: ['M2.6 13.4V8.6M6.2 13.4V4M9.8 13.4V6.8M13.4 13.4V2.6'],
+  gear: ['M3 4.6h6.4M12.6 4.6H13M3 11.4h.4M6.6 11.4H13M11 6.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM5 13a1.6 1.6 0 1 0 0-3.2A1.6 1.6 0 0 0 5 13z'], edit: ['M3 13l.7-2.9 7-7 2.2 2.2-7 7z'], lock: ['M4 7.2h8v6H4zM5.6 7.2V5a2.4 2.4 0 0 1 4.8 0v2.2'],
 };
 export const Icon = ({ of }) => { const [line, solid] = ICONS[of] ?? ICONS['·']; return html`<svg class=${`ico ${of === '▶' ? 'turn' : ''}`} viewBox="0 0 16 16" aria-hidden="true">${line && html`<path d=${line} />`}${solid && html`<path class="solid" d=${solid} />`}</svg>`; };
 /** 불러오는 동안. 오래 걸려도 멈춘 것처럼 보이지 않게 칸이 차례로 켜진다. */
@@ -50,6 +57,7 @@ export function useData(path) {
 let source;
 let onLink = () => {};
 export function listen(link) {
+  if (fake) return;
   onLink = link;
   source?.close();
   source = new EventSource('/api/changes');
@@ -104,7 +112,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
 }
 
 export const STATUS = {
-  running: ['▶', '만드는 중', 'run'], queued: ['·', '기다림', 'wait'], ask: ['?', '답 필요', 'ask'], plan: ['?', '승인 필요', 'ask'], stuck: ['■', '막힘', 'stuck'], done: ['✓', '끝남', 'done'], reverted: ['↩', '되돌림', 'wait'],
+  running: ['▶', '도는 중', 'run'], queued: ['·', '대기', 'wait'], ask: ['?', '질문', 'ask'], plan: ['?', '계획 승인', 'ask'], stuck: ['■', '실패', 'stuck'], done: ['✓', '합쳐짐', 'done'], reverted: ['↩', '되돌림', 'wait'],
 };
 export const Mark = ({ status, text }) => { const [sign, name, tone] = STATUS[status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${text ?? name}</span>`; };
 export const GRADES = Object.fromEntries([['light', '가벼움'], ['normal', '보통'], ['heavy', '무거움']].flatMap(([key, name]) => [[key, name], [name, name]]));
@@ -158,18 +166,18 @@ export function Text({ source: text = '', skipTitle }) {
   })[kind]())}</div>`;
 }
 
-export const flow = (game, path) => `/flow/${encodeURIComponent(game)}/${path.replace(/^\.workflow\//, '').split('/').map(encodeURIComponent).join('/')}`;
+export const flow = (game, path) => (fake ? '/template/web/topdown' : `/flow/${encodeURIComponent(game)}/${path.replace(/^\.workflow\//, '').split('/').map(encodeURIComponent).join('/')}`);
 
 /** 화면 위에 겹쳐 여는 종이. Esc나 바깥을 누르면 닫힌다. */
-export function Sheet({ close, wide, title, children }) {
+export function Sheet({ close, title, note, actions, beside, children }) {
   const box = useRef();
   useEffect(() => {
     const before = document.activeElement;
     box.current.showModal();
     return () => before?.focus?.();
   }, []);
-  return html`<dialog ref=${box} class=${wide ? 'wide' : 'side'} aria-label=${title} onClose=${close} onMouseDown=${(event) => { if (event.target === box.current) close(); }}>
-    <div class="sheet"><header><h2>${title}</h2><button type="button" class="btn small" onClick=${close}>닫기</button></header><div class="sheet-body">${children}</div></div></dialog>`;
+  return html`<dialog ref=${box} class=${`side ${beside ? 'talking-side' : ''}`} aria-label=${title} onClose=${close} onMouseDown=${(event) => { if (event.target === box.current) close(); }}>
+    ${beside}<div class="sheet"><header><div><h2>${title}</h2>${note && html`<p class="sheet-note">${note}</p>`}</div>${actions}<button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></header><div class="sheet-body">${children}</div></div></dialog>`;
 }
 
 /** 고치기 전과 뒤를 나란히. 한 곳만 달라졌으면 그곳을 크게 보여 주고, 달라진 것이 없으면 접어 둔다. */
@@ -216,3 +224,78 @@ export const Usage = ({ usage }) => {
   if (!parts.some(([, { used }]) => used >= .7)) return null;
   return html`<span class="usage" title=${parts.map(([name, { used, resetsAt }]) => `${name} ${Math.round(used * 100)}% 씀, ${ago(resetsAt).includes('월') ? ago(resetsAt) : clock(resetsAt)}에 풀림`).join('\n')}>${parts.map(([name, { used }]) => html`<span>${name} ${Math.round(used * 100)}% 씀</span>`)}</span>`;
 };
+
+// ---- 작업대의 부품 ----
+
+/** 3트랙. 무거울수록 칸이 많다. */
+export const Track = ({ grade, reason }) => { const name = GRADES[grade] ?? grade; const level = ['가벼움', '보통', '무거움'].indexOf(name); return html`<span class="track" title=${reason}><span class="weight" aria-hidden="true">${[0, 1, 2].map((at) => html`<i class=${at <= level ? 'on' : ''}></i>`)}</span>${name}</span>`; };
+export const Branch = ({ name }) => html`<code class="branch"><${Icon} of="git" />${name}</code>`;
+
+/** 화면의 제목 줄. 단추는 오른쪽에 모은다. */
+export const Head = ({ title, note, children }) => html`<header class="head"><h1>${title}</h1>${note && html`<span class="quiet">${note}</span>`}<span class="grow"></span>${children}</header>`;
+
+/**
+ * 클로드가 묻는 것은 어디서든 이 선택지로 보인다. 마지막 줄에는 언제나 직접 적을 수 있다.
+ * questions: { question, why, options: [{ label, result }], recommended, more }   send에는 질문마다 { question, answer, direct, option }를 넘긴다.
+ */
+export function Ask({ questions, send, label = '답 보내기', keep = '', extra }) {
+  const start = questions.map(({ recommended, options }) => (options[recommended] ? recommended : options.length > 0 ? 0 : -1));
+  const [picks, setPicks] = useState(start);
+  const [words, setWords] = useState(() => questions.map((_, index) => sessionStorage.getItem(`ask ${keep} ${index}`) ?? ''));
+  const put = (list, set, index, value) => set(list.map((old, at) => (at === index ? value : old)));
+  const missing = questions.some((_, index) => picks[index] < 0 && !words[index].trim());
+  const submit = async () => {
+    await send(questions.map(({ question, options }, index) => ({ question, direct: picks[index] < 0, option: options[picks[index]], answer: picks[index] < 0 ? words[index].trim() : options[picks[index]].label })));
+    questions.forEach((_, index) => sessionStorage.removeItem(`ask ${keep} ${index}`));
+  };
+  return html`<div class="choices">${questions.map(({ question, why, options, recommended, more }, index) => html`<fieldset key=${`${index} ${question}`}>
+      <legend>${questions.length > 1 && html`<span class="nth">${index + 1}/${questions.length}</span>`}${question}</legend>${why && html`<p class="quiet">${why}</p>`}
+      ${options.map(({ label: name, result }, at) => html`<label class=${picks[index] === at ? 'on' : ''}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] === at} onChange=${() => put(picks, setPicks, index, at)} /><span><b>${name}</b>${at === recommended && html`<em>추천</em>`}${result && html`<small>${result}</small>`}</span></label>`)}
+      <label class=${`direct ${picks[index] < 0 ? 'on' : ''}`}><input type="radio" name=${`ask-${keep}-${index}`} checked=${picks[index] < 0} onChange=${() => put(picks, setPicks, index, -1)} aria-label="직접 적기" /><textarea rows="1" placeholder="직접 적기" aria-label="직접 적기" value=${words[index]} onFocus=${() => put(picks, setPicks, index, -1)} onInput=${(event) => { sessionStorage.setItem(`ask ${keep} ${index}`, event.target.value); put(words, setWords, index, event.target.value); }}
+        onKeyDown=${(event) => event.stopPropagation()}></textarea></label>${more}</fieldset>`)}
+    <div class="row-buttons"><${Button} kind="main" disabled=${missing} run=${submit}>${label}</${Button}>${extra}</div></div>`;
+}
+/** 대화로 묻고 답할 때 보내는 글 */
+export const answersText = (answers) => answers.map(({ question, answer }, index) => `${answers.length > 1 ? `${index + 1}. ` : ''}${question}\n→ ${answer}`).join('\n');
+
+/** 나눈 말. 내 말은 오른쪽 말풍선, 클로드의 말은 글 그대로. */
+export function Lines({ said, status, live, progress, children }) {
+  const end = useRef();
+  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [said.length, status, live?.length]);
+  return html`<div class="lines">${said.map((line, index) => (line.who === 'me' ? html`<div class="me-said" key=${index}>${/^→ /m.test(line.text) ? line.text.split('\n').map((one) => html`<p class=${one.startsWith('→ ') ? '' : 'quiet'}>${one.replace(/^→ /, '')}</p>`) : html`<p class="long">${line.text}</p>`}</div>`
+      : html`<div class="ai-said" key=${index}><${Text} source=${line.text} />${line.questions?.length > 0 && !(index === said.length - 1 && status === 'asking') && html`<p class="quiet">질문 ${line.questions.length}개</p>`}</div>`))}
+    ${status === 'thinking' && html`<div class="ai-said">${live && html`<${Text} source=${live} />`}<p class="mark run"><${Icon} of="▶" /> ${progress ?? '생각하는 중'}</p></div>`}${children}<div ref=${end}></div></div>`;
+}
+
+/** 줄 단위로 견준다. 바뀌지 않은 줄은 앞뒤 두 줄만 남긴다. */
+export function lineDiff(before = '', after = '') {
+  const [a, b] = [before.trimEnd().split('\n'), after.trimEnd().split('\n')];
+  const long = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i -= 1) for (let j = b.length - 1; j >= 0; j -= 1) long[i][j] = a[i] === b[j] ? long[i + 1][j + 1] + 1 : Math.max(long[i + 1][j], long[i][j + 1]);
+  const all = [];
+  let [i, j] = [0, 0];
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { all.push(` ${a[i]}`); i += 1; j += 1; } else if (j >= b.length || (i < a.length && long[i + 1][j] >= long[i][j + 1])) { all.push(`-${a[i]}`); i += 1; } else { all.push(`+${b[j]}`); j += 1; }
+  }
+  const near = all.map((_, at) => all.slice(Math.max(0, at - 2), at + 3).some((line) => line[0] !== ' '));
+  return all.flatMap((line, at) => (near[at] ? [line] : near[at - 1] ? ['@'] : []));
+}
+export const DiffLines = ({ lines }) => html`<pre class="diff">${lines.map((line) => html`<span class=${line[0] === '+' ? 'add' : line[0] === '-' ? 'cut' : line[0] === '@' ? 'at' : ''}>${line[0] === '@' ? line.replace(/^@+[^@]*@*/, '') || '⋯' : line || ' '}</span>`)}</pre>`;
+
+/** 문서 하나. 읽다가 그 자리에서 고친다. 고치는 동안 바뀐 것을 덮지 않게 처음 글을 함께 보낸다. */
+export function Doc({ doc, save, locked, open: opened = true }) {
+  const [text, setText] = useState();
+  const [view, setView] = useState('now');
+  const fresh = doc.old !== undefined && doc.old !== '' && doc.old !== doc.text;
+  const was = useRef();
+  return html`<article class="doc" data-path=${doc.path}><header><b>${doc.title}</b><code title=${doc.path}>${doc.path}</code><span class="grow"></span>
+      ${fresh && text === undefined && html`<span class="seg" role="group" aria-label="보기">${[['now', '전체'], ['diff', '바뀐 줄']].map(([key, name]) => html`<button type="button" class=${view === key ? 'on' : ''} aria-pressed=${view === key} onClick=${() => setView(key)}>${name}</button>`)}</span>`}
+      ${save && (text === undefined ? html`<button type="button" class="btn small" disabled=${locked} onClick=${() => { was.current = doc.text; setText(doc.text); }}><${Icon} of="edit" />고치기</button>`
+        : html`<button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button><${Button} small kind="main" disabled=${text === was.current} run=${async () => { await save(text, was.current); setText(undefined); }}>저장</${Button}>`)}</header>
+    ${text !== undefined ? html`<textarea class="code" aria-label=${`${doc.title} 고치기`} spellcheck="false" rows=${Math.min(40, Math.max(10, text.split('\n').length + 1))} value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`
+      : opened && (view === 'diff' && fresh ? html`<${DiffLines} lines=${lineDiff(doc.old, doc.text)} />` : html`<${Text} source=${doc.text.replace(/^---\n[\s\S]*?\n---\n/, '')} skipTitle />`)}</article>`;
+}
+
+/** 여러 가지를 한 번에 보지 않게 하나씩 고르는 줄 */
+export const Tabs = ({ items, now, pick, label }) => html`<div class="tabs" role="tablist" aria-label=${label}>${items.map(([key, name, count]) => html`<button type="button" role="tab" aria-selected=${now === key} class=${now === key ? 'on' : ''} onClick=${() => pick(key)}>${name}${count !== undefined && html`<small>${count}</small>`}</button>`)}</div>`;
+export const when = (at) => { const date = new Date(at); const today = new Date().toDateString() === date.toDateString(); return today ? clock(at) : `${date.getMonth() + 1}.${date.getDate()} ${clock(at)}`; };
