@@ -265,7 +265,7 @@ export function Ask({ questions, send, label = '답 보내기', keep = '', extra
 export const answersText = (answers) => answers.map(({ question, answer }, index) => `${answers.length > 1 ? `${index + 1}. ` : ''}${question}\n→ ${answer}`).join('\n');
 
 /** 길게 넘어온 말은 앞부분만 보이고, 누르면 다 나온다. */
-function Told({ text }) {
+export function Told({ text }) {
   const [open, setOpen] = useState(false);
   if (text.length < 180) return html`<p class="long">${text}</p>`;
   return html`<p class=${`long ${open ? '' : 'clip'}`}>${text}</p><button type="button" class="text-button quiet" onClick=${() => setOpen(!open)}>${open ? '접기' : '전부 보기'}</button>`;
