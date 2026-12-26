@@ -67,7 +67,7 @@ export function Work({ game, state }) {
       ${loop.stopped && html`<p class="notice mark stuck long"><${Icon} of="■" /> ${loop.stopped}</p>`}
       <${Flow} game=${game} state=${state} work=${work} />
       ${log.length > 0 && html`<section><h2>로그</h2><${LoopLog} lines=${log} /></section>`}</div>
-      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}<small>모든 화면</small></h2>
+      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}<small>모든 화면에서 모음</small></h2>
         ${turns === 0 && html`<p class="quiet">지금은 없어요. 질문, 승인, 실패가 생기면 여기 나와요.</p>`}
         ${mine.map((task, index) => html`<details class="my-turn" key=${task.id} open=${index === 0}><summary><b>${task.title}</b><span><${Mark} status=${task.status} /><span class="id">${task.id}</span></span></summary><${Needs} game=${game} task=${task} /></details>`)}
         ${mine.length > 0 && !loop.running && !loop.starting && html`<p class="quiet">루프가 꺼져 있어요. 답한 뒤 루프를 시작하면 이어서 돌아요.</p>`}
