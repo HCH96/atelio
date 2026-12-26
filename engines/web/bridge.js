@@ -301,6 +301,16 @@
   }
   /** 멈춰 있는 동안은 세지 않는다. */
   async function pass(ms) { for (let left = ms, last = now(); left > 0;) { await frame(); const at = now(); if (!frozen) left -= at - last; last = at; } }
+  /** 키트는 글자로도 누른다(text=시작, button:has-text("시작")). 그 글자가 든 것 가운데 가장 안쪽을 고르고, 아직 없으면 잠깐 기다린다. */
+  async function find(selector) {
+    const [, tag = '*', quoted, plain] = /^(?:(.*):has-text\(["']([\s\S]*)["']\)|text=["']?([\s\S]*?)["']?)$/.exec(selector) ?? [];
+    const want = (quoted ?? plain)?.trim().toLowerCase();
+    for (let left = 60; ; left -= 1) {
+      const found = want ? [...document.querySelectorAll(tag || '*')].filter((one) => one.closest('body') && !/^(?:SCRIPT|STYLE)$/.test(one.tagName) && one.getClientRects().length > 0 && one.textContent.toLowerCase().includes(want)).find((one, _, all) => !all.some((other) => other !== one && one.contains(other))) : document.querySelector(selector);
+      if (found || left <= 0) return found;
+      await rest(50);
+    }
+  }
   async function stage(steps) {
     let missed = false;
     for (const step of steps) {
@@ -310,7 +320,7 @@
         else if (name === 'run') await (0, eval)(value);
         else if (name === 'press') { send('keydown', keyOf(value)); await pass(40); send('keyup', keyOf(value)); }
         else if (name === 'hold') { const [key, time] = value.split('=>'); send('keydown', keyOf(key)); await pass(Math.min(Number(time) || 0, 10_000)); send('keyup', keyOf(key)); }
-        else if (name === 'click') document.querySelector(value).click();
+        else if (name === 'click') (await find(value)).click();
         else if (name === 'point') {
           const [x, y] = value.split(',').map(Number);
           const spot = { clientX: x * innerWidth / 1280, clientY: y * innerHeight / 720, pointerId: 1, pointerType: 'mouse', isPrimary: true };

@@ -109,3 +109,14 @@ test('고친 값은 그 장면부터 들어가고, 켤 때만 읽는 값이면 �
   await desk.hear('stale');
   assert.equal(await desk.heard('showing'), false);
 });
+
+test('달라진 장면을 만들 때 글자로 누르는 조작도 알아듣고, 없으면 못 만들었다고 한다', async () => {
+  const desk = await new Desk().start();
+  const page = '<div id="menu" style="position:fixed"><p>기록실 안내</p><button onclick="this.textContent=\'열림\'">전투 기록실</button></div>';
+  const game = await open('platformer', undefined, page);
+  const missed = async (steps: string[]): Promise<boolean> => { await desk.open(game, `atelio-scene ${JSON.stringify(steps)}`); await desk.hear('staged'); return desk.page.evaluate(() => (globalThis as any).got.staged.missed); };
+  assert.equal(await missed(['store:save=>{}', 'click:text=전투 기록실']), false);
+  assert.equal(await desk.page.frameLocator('iframe').locator('#menu button').textContent(), '열림');
+  assert.equal(await missed(['click:button:has-text("전투 기록실")']), false);
+  assert.equal(await missed(['click:text=없는 글자']), true);
+});
