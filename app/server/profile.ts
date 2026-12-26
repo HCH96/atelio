@@ -19,7 +19,7 @@ const span = (ms: number): string => { const seconds = Math.round(ms / 1000); if
 const waitName = (event: WorkflowEvent | undefined): string => {
   if (event?.type !== 'state') return '루프 질문';
   const { reason = '', step } = event;
-  return step === 'plan' ? '계획 승인' : step === 'merge' ? '합치기에서 막힘' : /모두 실패|오류/.test(reason) ? '실패 확인' : ['기획 승인', '기획 질문에 답', '고칠 내용 승인', '값 맞추기'].includes(reason) ? { '기획 질문에 답': '기획 질문', '고칠 내용 승인': '수정 승인' }[reason] ?? reason : '루프 질문';
+  return step === 'plan' ? '계획 승인' : step === 'merge' ? '병합 중단' : /모두 실패|오류/.test(reason) ? '실패 확인' : ['기획 승인', '기획 질문에 답', '고칠 내용 승인', '값 맞추기'].includes(reason) ? { '기획 질문에 답': '기획 질문', '고칠 내용 승인': '수정 승인' }[reason] ?? reason : '루프 질문';
 };
 
 const day = (at: number): string => { const one = new Date(at); return `${one.getFullYear()}-${String(one.getMonth() + 1).padStart(2, '0')}-${String(one.getDate()).padStart(2, '0')}`; };

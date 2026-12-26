@@ -14,7 +14,7 @@ const inject = (html: string, more = ''): string => (/<head[^>]*>/i.test(html) ?
 
 function listen(server: Server, port: number): Promise<void> {
   return new Promise((done, fail) => {
-    server.once('error', (error: NodeJS.ErrnoException) => fail(error.code === 'EADDRINUSE' ? new EngineProblem(`${port}번 포트를 다른 프로그램이 쓰고 있어 게임을 켤 수 없음`) : error));
+    server.once('error', (error: NodeJS.ErrnoException) => fail(error.code === 'EADDRINUSE' ? new EngineProblem(`${port}번 포트를 다른 프로그램이 쓰고 있어 게임 시작 불가`) : error));
     server.listen(port, '127.0.0.1', done);
   });
 }

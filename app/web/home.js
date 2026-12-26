@@ -1,4 +1,4 @@
-// 앱을 켜면 처음 보는 화면: 최근 프로젝트, 새 프로젝트, 기존 게임 열기, 프로젝트 설정
+// 앱을 켜면 처음 보는 화면: 최근 프로젝트, 새 프로젝트, 프로젝트 열기, 프로젝트 설정
 import { useEffect, useState } from './vendor/preact.js';
 import { ago, api, Button, go, Head, html, Icon, inGame, link, useData, Wait } from './core.js';
 
@@ -9,7 +9,7 @@ const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark 
 
 const Project = ({ item, game, twin }) => (item.found ? html`<a title=${item.root} class="project" href=${link(item.id, 'meet')}>
     <span class="cover">${item.cover ? html`<img src=${flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
-    <span class="about"><b>${item.name}${twin && html` <small>${item.root.split(/[\\/]/).at(-1)}</small>`}</b><${State} game=${game} /><small>${tail(item.root)}</small>${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}</span></a>`
+    <span class="about"><b>${item.name}${twin && html` <small>${item.root.split(/[\\/]/).at(-1)}</small>`}</b><${State} game=${game} /><small class="where">${tail(item.root)}</small>${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}</span></a>`
   : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><${Icon} of="■" /> 폴더 없음</span><small>${item.root}</small><${Button} small title="폴더와 파일은 유지" run=${() => api('projects/forget', { id: item.id })}>목록에서 제거</${Button}></span></div>`);
 
 /** 무엇으로 만들지. 버전이 여럿이면 버전도 고른다. */
@@ -23,7 +23,7 @@ export function Engines({ engines, engine, version, pick }) {
 
 export function Home({ home }) {
   const games = new Map(home.games.map((game) => [game.id, game]));
-  return html`<div class="screen"><${Head} title="프로젝트"><a class="btn small" href=${link('-', 'open')}><${Icon} of="folder" />기존 게임 열기</a><a class="btn small main" href=${link('-', 'new')}><${Icon} of="plus" />새 프로젝트</a></${Head}>
+  return html`<div class="screen"><${Head} title="프로젝트"><a class="btn small" href=${link('-', 'open')}><${Icon} of="folder" />프로젝트 열기</a><a class="btn small main" href=${link('-', 'new')}><${Icon} of="plus" />새 프로젝트</a></${Head}>
     <div class="scroll">${home.projects.length === 0 ? html`<div class="empty"><h2>프로젝트 없음</h2><p>새로 만들거나 기존 게임 폴더 열기</p></div>` : html`<div class="projects">${home.projects.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} twin=${home.projects.filter(({ name }) => name === item.name).length > 1} />`)}</div>`}</div></div>`;
 }
 
@@ -78,7 +78,7 @@ export function OpenProject() {
   }, [folder]);
   const open = async () => { const made = await api('projects/open', { folder, options: options ? clean(options) : {} }); go(made.id, 'meet'); };
   const groups = plan && !plan.ready ? [...Map.groupBy(plan.add, ({ why }) => why)] : [];
-  return html`<div class="screen"><${Head} title="기존 게임 열기"><a class="btn small" href="#/">취소</a></${Head}><div class="page"><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 선택" kind=${folder ? '' : 'main'} value=${folder} change=${setFolder} />
+  return html`<div class="screen"><${Head} title="프로젝트 열기"><a class="btn small" href="#/">취소</a></${Head}><div class="page"><div class="paper make"><${Folder} label="게임 폴더" title="게임 폴더 선택" kind=${folder ? '' : 'main'} value=${folder} change=${setFolder} />
       ${problem && html`<p class="mark stuck long" role="alert"><${Icon} of="■" /> ${problem}</p>`}
       ${!folder && html`<p class="quiet">추가할 파일을 먼저 표시. 승인 전에는 변경 없음</p>`}
       ${!plan && data && html`<section class="kinds"><h2>지원 형식</h2><ul>${data.engines.map(({ id, name, hint }) => html`<li key=${id}><b>${name}</b><small>${hint}</small></li>`)}</ul></section>`}

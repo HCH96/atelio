@@ -66,7 +66,7 @@ test('정해진 것을 고치고, 빼고, 기록만 하면 그 기능의 기획 
   editDecided(one, 'm1', 'd1', '칼은 끝까지 하나만 둔다');
   dropDecided(one, 'm1', 'd2');
   assert.deepEqual(handDecided(one, 'm1', 'd1', 'note'), { to: 'note', target: 'F01' });
-  assert.throws(() => handDecided(one, 'm1', 'd1', 'fix'), /이미 넘긴/);
+  assert.throws(() => handDecided(one, 'm1', 'd1', 'fix'), /이미 전달한/);
   assert.equal(handDecided(one, 'm1', 'd3', 'note').target, 'notes');
   assert.match(readFileSync(join(one.root, 'docs/design/전투/F01_베기.md'), 'utf8'), /## 회의에서 정한 것\n\n- \d{4}-\d\d-\d\d 칼은 끝까지 하나만 둔다 \(고르는 재미보다 익히는 재미라서\)\n$/);
   assert.deepEqual(meet(one, 'm1').removed, ['뺄 것']);

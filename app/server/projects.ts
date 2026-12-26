@@ -165,7 +165,7 @@ export function createProject({ name, location = defaults().location, engine: en
   const from = join(templatesOf(engineId), template);
   if ( !/^\w+$/.test(template) || !existsSync(join(from, 'template.json'))) throw new Problem('없는 템플릿');
   const root = join(location, folder);
-  if (existsSync(root) && readdirSync(root).length > 0) throw new Problem(`"${folder}" 폴더가 이미 있음. 이름을 바꾸거나 "기존 게임 열기" 사용`);
+  if (existsSync(root) && readdirSync(root).length > 0) throw new Problem(`"${folder}" 폴더가 이미 있음. 이름을 바꾸거나 "프로젝트 열기" 사용`);
   const parent = existsSync(root);
   try {
     mkdirSync(root, { recursive: true });

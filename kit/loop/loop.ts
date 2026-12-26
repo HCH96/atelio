@@ -160,7 +160,7 @@ class Loop {
         this.stopped = '한도가 풀리기를 기다리다가 사람이 멈춤. 다시 시작하면 이어서 한다';
         break;
       }
-      this.tools.log('사용 한도가 풀릴 때가 되어 이어서 함');
+      this.tools.log('사용 한도 초기화. 재개');
       this.exhausted.clear();
       this.limited = undefined;
       this.stopped = undefined;
@@ -216,7 +216,7 @@ class Loop {
   private stop(error: unknown): void {
     const reason = error instanceof StopLoop ? error.message : `루프 오류: ${error instanceof Error ? error.stack ?? error.message : String(error)}`;
     if (this.stopped && this.stopped !== reason) this.tools.log(`멈추는 중에 생긴 다른 문제: ${reason}`);
-    if (!this.stopped && this.running.size > 1) this.tools.log('루프를 멈춤. 다른 작업은 하던 단계까지만 끝냄');
+    if (!this.stopped && this.running.size > 1) this.tools.log('루프 중지. 다른 작업은 현재 단계까지만 진행');
     if (!this.stopped && error instanceof LimitStop) this.limited = error;
     this.stopped ??= reason;
   }
@@ -245,7 +245,7 @@ class Loop {
       return this.readTasks();
     } catch (error) {
       if (!(error instanceof StartError)) throw error;
-      this.tools.log(`새로 커밋된 작업 문서에 틀린 곳이 있어 이전 목록으로 계속함\n${error.message}`);
+      this.tools.log(`새로 커밋된 작업 문서에 오류가 있어 이전 목록으로 계속\n${error.message}`);
       return before;
     }
   }
@@ -426,7 +426,7 @@ class Loop {
     const source = taskHash(task, specs);
     if (record.source === source) return specs;
     if (record.source) {
-      this.tools.log(`${task.id} 작업 문서나 명세가 바뀌어 처음부터 다시 함`);
+      this.tools.log(`${task.id} 작업 문서나 명세가 바뀌어 재시작`);
       Object.assign(record, {
         plan: undefined, raised: undefined, approved: false, feedback: [], attempts: 0, mergeFailures: 0, history: [], failure: '', decisions: [],
         aiAnswers: 0, questions: record.questions.filter(({ by }) => by !== 'ai'), // 예전 문서를 보고 한 답이다.
@@ -447,7 +447,7 @@ class Loop {
     const path = join(this.worktrees, task.id);
     const existing = record.prepared ? this.git.openWorktree(path, branchOf(task.id)) : undefined;
     if (existing) {
-      if (!isFinished(record)) this.tools.log(`${task.id} ${task.title}: 이어서 함 (${record.phase})`);
+      if (!isFinished(record)) this.tools.log(`${task.id} ${task.title}: 재개 (${record.phase})`);
       if (existing.changedFiles().length > 0) {
         existing.savePatch(join(this.root, '.workflow/interrupted', `${task.id}.patch`));
         existing.discard(); // 중간에 끊긴 코드는 믿을 수 없다.
@@ -823,7 +823,7 @@ class Loop {
       if (this.git.mainHead() !== made.base) { // 검사하는 동안 메인이 또 바뀌었다.
         this.followDocument(task, record);
         if (isFinished(record)) continue;
-        this.state(task, 'ready', undefined, '명세가 바뀌어 처음부터 다시 함');
+        this.state(task, 'ready', undefined, '명세가 바뀌어 재시작');
         return undefined;
       }
       const problem = this.git.advanceMain(made.commit, made.base);

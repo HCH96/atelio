@@ -66,7 +66,7 @@ export const engine: Engine = {
     const stamp = codeStamp(root);
     await build(project, say);
     const plugin = await bridgeFor(project.engine, say);
-    say('언리얼 켜는 중');
+    say('언리얼 시작 중');
     const file = log.replace(/\.log$/, '-unreal.log');
     const restore = keepConfig(root);
     const { url, stop } = await launch({

@@ -199,8 +199,8 @@ export const meetProtos = (item: Meet): Proto[] => (item.protos ?? []).flatMap((
 export function protoMeet(game: Game, id: string, words = ''): Proto {
   const item = meet(game, id);
   const now = current(item);
-  if (now?.status === 'thinking') throw new Problem('이미 만드는 중');
-  if (now && ['ready', 'failed'].includes(now.status)) throw new Problem('이 회의에 프로토타입이 있음. 수정하거나 버린 뒤 새로 만들기');
+  if (now?.status === 'thinking') throw new Problem('이미 생성 중');
+  if (now && ['ready', 'failed'].includes(now.status)) throw new Problem('이 회의에 프로토타입이 있음. 수정하거나 삭제 후 새로 생성');
   const open = item.decided.map(({ text, why }) => `- ${text}${why ? ` (${why})` : ''}`).join('\n');
   const idea = `회의에서 나눈 말이다. 여기서 해 보면 답이 나올 핵심 하나를 골라 만든다.\n\n${wordsOf(item).slice(-10_000)}${open ? `\n\n정해진 것:\n${open}` : ''}${words.trim() ? `\n\n이번에 꼭 느껴 볼 것: ${words.trim()}` : ''}`;
   const made = startProto(idea, game.id, { meet: id, title: item.title, shown: words.trim() || '지금까지 얘기한 것으로 만들어 보기' });
@@ -235,13 +235,13 @@ function one(game: Game, id: string, which: string): { item: Meet; decided: Deci
   const item = meet(game, id);
   const decided = item.decided.find((entry) => entry.id === which);
   if (!decided) throw new Problem('목록에 없는 항목');
-  if (decided.to) throw new Problem('이미 넘긴 항목');
+  if (decided.to) throw new Problem('이미 전달한 항목');
   return { item, decided };
 }
 const put = (game: Game, item: Meet, which: string, values: Partial<Decided>): void => save(game, { ...item, decided: item.decided.map((entry) => (entry.id === which ? { ...entry, ...values } : entry)) });
 
 export function editDecided(game: Game, id: string, which: string, text: string): void {
-  if (!text.trim()) throw new Problem('빈 내용으로 저장할 수 없음. 삭제는 빼기');
+  if (!text.trim()) throw new Problem('빈 내용으로 저장할 수 없음. 지우려면 × 사용');
   put(game, one(game, id, which).item, which, { text: text.trim() });
 }
 export function dropDecided(game: Game, id: string, which: string): void {
@@ -251,7 +251,7 @@ export function dropDecided(game: Game, id: string, which: string): void {
 
 export function handDecided(game: Game, id: string, which: string, to: To): { to: To; target: string } {
   const { item, decided } = one(game, id, which);
-  if (!['feature', 'fix', 'note'].includes(to)) throw new Problem('새 기능, 수정, 기록만 중에서만 선택 가능');
+  if (!['feature', 'fix', 'note'].includes(to)) throw new Problem('새 기능, 수정, 기록 중에서만 선택 가능');
   const words = `${decided.text}${decided.why ? `\n이유: ${decided.why}` : ''}`;
   const background = wordsOf(item).slice(-8000);
   const target = to === 'feature' ? startTalk(game, words, undefined, background, item.decided.length === 1 ? item.title : decided.text).id : to === 'fix' ? addFeedback(game, words, undefined, undefined, { from: 'meet', background }).id : note(game, item, decided);

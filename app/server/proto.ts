@@ -137,8 +137,8 @@ export function startProto(idea: string, game?: string, from?: { meet: string; t
 export function sayProto(id: string, text: string, image?: Buffer): void {
   if (!text.trim()) throw new Problem('내용이 비어 있음');
   const item = proto(id);
-  if (item.status === 'thinking') throw new Problem('만드는 중. 끝난 뒤 전송 가능');
-  if (item.status === 'real') throw new Problem('이미 새 기능으로 넘김. 변경은 기획에서');
+  if (item.status === 'thinking') throw new Problem('생성 중. 끝난 뒤 전송 가능');
+  if (item.status === 'real') throw new Problem('이미 새 기능으로 전달됨. 변경은 기획에서');
   let shot: string | undefined;
   if (image) {
     shot = `shot-${item.said.length}.png`;

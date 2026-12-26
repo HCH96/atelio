@@ -85,7 +85,7 @@ test('한쪽이 한도에 걸리면 다른 쪽은 하던 단계까지만 끝내�
     if (id === 'F01-01') return { result: 'limit', message: '' };
     await limited;
     return undefined;
-  }, (message) => { if (message.includes('루프를 멈춤')) release(); });
+  }, (message) => { if (message.includes('루프 중지')) release(); });
   assert.match(first.summary.stopped!, /사용 한도/);
   assert.deepEqual(roles(first.requests).sort(), ['F01-01 implement', 'F01-02 implement']);
   const second = await loop(root);

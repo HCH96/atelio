@@ -28,7 +28,7 @@ export function startLoop(game: Game): Promise<void> {
   if (known) return known;
   const work = kit(game, 'start', '--background').then(({ code, text }) => {
     // 할 일이 금방 끝나 이미 꺼졌으면 문제가 아니다.
-    if (code !== 0 && !/이미 실행 중/.test(text) && !/병합: |대기: |답변 대기: /.test(text)) throw new Problem(`루프를 켜지 못함: ${text.split('\n').slice(0, 6).join('\n')}`);
+    if (code !== 0 && !/이미 실행 중/.test(text) && !/병합: |대기: |답변 대기: /.test(text)) throw new Problem(`루프 시작 실패: ${text.split('\n').slice(0, 6).join('\n')}`);
   }).finally(() => starting.delete(game.id));
   starting.set(game.id, work);
   return work;
