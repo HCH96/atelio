@@ -348,7 +348,7 @@ export function Play({ game, state, open, trying, stopTrying, scene, showScene, 
       ${ended.length > 0 && html`<header><h2>합쳐진 작업 <small>${ended.length}</small></h2></header><ul class="ended">${old.map((task) => { return html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status=${task.status} text=${task.title} /><small>${ago(task.revertedAt ?? task.doneAt)}</small></button></li>`; })}</ul>`}
       ${all && removed.length > 0 && html`<header><h2>되돌린 것</h2></header><ul class="ended">${removed.map((task) => html`<li key=${task.id}><button type="button" onClick=${() => open(task.id)}><${Mark} status="reverted" text=${task.title} /><small>${ago(task.revertedAt)}</small></button></li>`)}</ul>`}
       ${all && state.dropped.length > 0 && html`<header><h2>안 하기로 한 것</h2></header><ul class="ended gone">${state.dropped.map((item) => html`<li key=${item.id}><p>${saidOf(item)} <small>${ago(item.droppedAt)}</small></p><${Button} small run=${() => api(inGame(game, `feedback/${item.id}/retry`), {})}>되살리기</${Button}></li>`)}</ul>`}
-      ${hidden > 0 && html`<div class="row-buttons pad"><${Button} small run=${() => setAll(!all)}>${all ? '접기' : `지난 것 ${hidden}개 더 보기`}</${Button}></div>`}`}
+      ${hidden > 0 && html`<div class="row-buttons more"><${Button} small run=${() => setAll(!all)}>${all ? '접기' : `지난 것 ${hidden}개 더 보기`}</${Button}></div>`}`}
     </aside></div>`;
 }
 const playing = new Map();

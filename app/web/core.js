@@ -134,6 +134,7 @@ export const clock = (at) => { const date = new Date(at); return `${two(date.get
 export function span(ms) {
   if (ms === undefined) return '기록 없음';
   if (ms < 60_000) return `${Math.max(ms > 0 ? 1 : 0, Math.round(ms / 1000))}초`;
+  if (ms < 600_000) { const seconds = Math.round(ms / 1000); return `${Math.floor(seconds / 60)}분${seconds % 60 ? ` ${seconds % 60}초` : ''}`; }
   const minutes = Math.round(ms / 60_000);
   return minutes < 60 ? `${minutes}분` : `${Math.floor(minutes / 60)}시간${minutes % 60 ? ` ${minutes % 60}분` : ''}`;
 }
@@ -283,7 +284,9 @@ export function lineDiff(before = '', after = '') {
 export const DiffLines = ({ lines }) => html`<pre class="diff">${lines.map((line) => html`<span class=${line[0] === '+' ? 'add' : line[0] === '-' ? 'cut' : line[0] === '@' ? 'at' : ''}>${line[0] === '@' ? line.replace(/^@+[^@]*@*/, '') || '⋯' : line || ' '}</span>`)}</pre>`;
 
 /** 문서 하나. 읽다가 그 자리에서 고친다. 고치는 동안 바뀐 것을 덮지 않게 처음 글을 함께 보낸다. */
-export function Doc({ doc, save, locked, open: opened = true }) {
+export function Doc({ doc: given, save, locked, open: opened = true }) {
+  const [saved, setSaved] = useState(); // 저장한 글. 서버에서 다시 읽어 올 때까지 옛 글이 비치지 않게 한다.
+  const doc = saved?.was === given.text ? { ...given, text: saved.text } : given;
   const [text, setText] = useState();
   const [view, setView] = useState('now');
   const fresh = doc.old !== undefined && doc.old !== '' && doc.old !== doc.text;
@@ -291,7 +294,7 @@ export function Doc({ doc, save, locked, open: opened = true }) {
   return html`<article class="doc" data-path=${doc.path}><header><b>${doc.title}</b><code title=${doc.path}>${doc.path}</code><span class="grow"></span>
       ${fresh && text === undefined && html`<span class="seg" role="group" aria-label="보기">${[['now', '전체'], ['diff', '바뀐 줄']].map(([key, name]) => html`<button type="button" class=${view === key ? 'on' : ''} aria-pressed=${view === key} onClick=${() => setView(key)}>${name}</button>`)}</span>`}
       ${save && (text === undefined ? html`<button type="button" class="btn small" disabled=${locked} onClick=${() => { was.current = doc.text; setText(doc.text); }}><${Icon} of="edit" />고치기</button>`
-        : html`<button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button><${Button} small kind="main" disabled=${text === was.current} run=${async () => { await save(text, was.current); setText(undefined); }}>저장</${Button}>`)}</header>
+        : html`<button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button><${Button} small kind="main" disabled=${text === was.current} run=${async () => { await save(text, was.current); setSaved({ was: was.current, text }); setText(undefined); }}>저장</${Button}>`)}</header>
     ${text !== undefined ? html`<textarea class="code" aria-label=${`${doc.title} 고치기`} spellcheck="false" rows=${Math.min(40, Math.max(10, text.split('\n').length + 1))} value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`
       : opened && (view === 'diff' && fresh ? html`<${DiffLines} lines=${lineDiff(doc.old, doc.text)} />` : html`<${Text} source=${doc.text.replace(/^---\n[\s\S]*?\n---\n/, '')} skipTitle />`)}</article>`;
 }

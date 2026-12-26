@@ -247,8 +247,9 @@ p.notice { display: block; }
 .decided { display: grid; gap: var(--g2); padding: var(--g3); border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--s1); }
 .decided.sent { border-color: var(--edge); background: none; }
 .decided.sent > p { color: var(--text2); }
-.hand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--g1); }
-.hand .btn { padding-inline: 8px; }
+.hand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin-top: var(--g1); }
+.hand .btn { padding-inline: 7px; }
+.hand > button { width: 24px; }
 .sent-to { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--g3); font-size: var(--t1); }
 .sent-to:hover .quiet { color: var(--text); }
 
@@ -272,7 +273,7 @@ p.notice { display: block; }
 .review ul { display: grid; gap: var(--g1); color: var(--text2); }
 .approve { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--g2) var(--g3); padding: var(--g3) var(--g5); border-top: 1px solid var(--edge); background: var(--s1); }
 .approve .quiet { flex: 1 1 200px; font-size: var(--t1); }
-.doc { display: grid; gap: var(--g3); scroll-margin-top: var(--g3); }
+.doc { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g3); scroll-margin-top: var(--g3); }
 .doc + .doc { padding-top: var(--g5); border-top: 1px solid var(--edge); }
 .doc > header { display: flex; align-items: center; gap: var(--g2); }
 .doc > header b { flex: none; max-width: 60%; }
@@ -330,7 +331,7 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 /* ---- 기능, 깃, 프로파일링 ---- */
 .feature-head, .commit > header { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--g2) var(--g4); padding: var(--g4) var(--g5) var(--g2); }
 .feature-head h2, .commit h2 { font-size: 18px; }
-.feature-head p { display: flex; flex-wrap: wrap; gap: 0 var(--g3); }
+.feature-head p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--g3); }
 .commits > ul { padding: var(--g2); }
 .commits { border-left: 0; }
 .commits li a { display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--r1); }
@@ -365,7 +366,7 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 .measure .wide { width: 28%; vertical-align: middle; }
 .bar { display: block; height: 10px; }
 .bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
-.time-bar { background: var(--run); } .token-bar { background: var(--human); }
+.time-bar { background: var(--run); } .token-bar { background: var(--text2); }
 .redo { display: grid; gap: var(--g3); }
 .redo li { padding-bottom: var(--g3); border-bottom: 1px solid var(--edge); }
 .redo b { font-weight: 550; }
@@ -444,6 +445,7 @@ dialog.talking-side > .side-talk { border-left: 0; border-right: 1px solid var(-
 .window-seat > p, .window-seat .lost { position: relative; z-index: 1; margin: 0; max-width: 520px; padding: var(--g3) var(--g4); border-radius: var(--r2); background: var(--s2); }
 .play aside.paper { overflow: auto; padding: 0 var(--g4) var(--g5); border-left: 1px solid var(--edge); }
 .play aside > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--g2); min-height: 44px; }
+.play aside .more { margin-top: var(--g2); }
 .fixes { display: grid; gap: var(--g3); margin-bottom: var(--g3); }
 .fix { display: grid; gap: var(--g3); padding: var(--g3) var(--g4) var(--g4); border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--s1); }
 .fix-head { display: grid; gap: var(--g3); }
@@ -555,5 +557,7 @@ details > .options { padding-top: var(--g4); }
   .two { grid-template-columns: minmax(0, 1fr); }
   .tasks :is(th, td):nth-child(n + 3) { display: none; }
   .measure .wide { width: 18%; }
+  #app { --side: 244px; }
+  .play aside.paper { padding-inline: var(--g3); }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition: none !important; } .ico.turn { animation: turn 3s linear infinite !important; } }

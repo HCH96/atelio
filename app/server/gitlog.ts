@@ -56,7 +56,7 @@ export function commits(game: Game, branch: string): { commits: CommitView[] } {
       const feature = id.split('-')[0] || (/^(F\d+)\b/.exec(subject)?.[1] ?? '');
       const base = { hash, short: hash.slice(0, 7), at, subject, ...(id ? { task: id } : {}), ...(names.has(feature) ? { feature, featureName: names.get(feature)! } : {}) };
       if (branch !== mainBranch) return { ...base, kind: 'other', title: subject, cannot: '아직 메인에 합쳐지지 않은 커밋이에요. 그만두려면 작업에서 해요' };
-      if (revert || undo) return { ...base, kind: 'revert', title: subject.replace(/^되돌림: (?:F\d+-\d+ )?/, ''), cannot: '되돌린 커밋이에요. 다시 넣으려면 작업을 열어 다시 넣기를 눌러요' };
+      if (revert || undo) return { ...base, kind: 'revert', title: subject.replace(/^되돌림: (?:F\d+-\d+ )?/, ''), cannot: undo ? '문서를 되돌린 커밋이에요. 다시 고치려면 기능에서 문서를 열어요' : '되돌린 커밋이에요. 다시 넣으려면 작업을 열어 다시 넣기를 눌러요' };
       if (task) {
         const again = seen.has(task); // 한 작업이 두 번 합쳐졌으면 마지막 것만 되돌린다.
         seen.add(task);

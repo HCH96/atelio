@@ -26,7 +26,7 @@ const waitName = (event: WorkflowEvent | undefined): string => {
   return step === 'plan' ? '계획 승인' : step === 'merge' ? '합치기에서 막힘' : /모두 실패|오류/.test(reason) ? '실패 확인' : ['기획 승인', '기획 질문에 답', '고칠 내용 승인', '값 맞추기'].includes(reason) ? { '기획 질문에 답': '기획 질문', '고칠 내용 승인': '수정 승인' }[reason] ?? reason : '루프 질문';
 };
 
-export function profileOf(source: WorkflowEvent[], names: Map<string, string>, titles: Map<string, string>, merged: number, now = Date.now()) {
+export function profileOf(source: WorkflowEvent[], names: Map<string, string>, titles: Map<string, string>, live: Set<string>, now = Date.now()) {
   const parts = timeline(source, now);
   const events = [...source].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const own = parts.filter(worked);
@@ -79,13 +79,13 @@ export function profileOf(source: WorkflowEvent[], names: Map<string, string>, t
     since: `${start.getMonth() + 1}월 ${start.getDate()}일부터`,
     headline: {
       text: `${first.name}${has(first.name) ? '이' : '가'} 전체 시간의 ${Math.round((first.time / time) * 100)}%를 써요`,
-      why: [`${first.id === 'design' || first.id === 'split' ? '하나에' : '작업 하나에'} 평균 ${span(first.time / jobs)}, 모두 ${is(span(first.time))}.`, again > 0 ? `검사나 검토에 걸려 다시 한 시간은 전체의 ${Math.round((again / time) * 100)}%, ${is(span(again))}.` : '', queued > 60_000 ? `작업이 차례를 기다린 시간은 모두 ${is(span(queued))}.` : ''].filter(Boolean).join(' '),
+      why: [jobs === 1 ? `모두 ${is(span(first.time))}.` : `${first.id === 'design' || first.id === 'split' ? '하나에' : '작업 하나에'} 평균 ${span(first.time / jobs)}, 모두 ${is(span(first.time))}.`, again > 0 ? `검사나 검토에 걸려 다시 한 시간은 전체의 ${Math.round((again / time) * 100)}%, ${is(span(again))}.` : '', queued > 60_000 ? `작업이 차례를 기다린 시간은 모두 ${is(span(queued))}.` : ''].filter(Boolean).join(' '),
     },
-    total: { time, tokens: tokensOf(calls), merged }, steps, features: featureRows, tasks: taskRows, redo: redo.sort((a, b) => b.at - a.at), human: { total: sum(items.map(({ time: waited }) => waited)), items },
+    total: { time, tokens: tokensOf(calls), merged: new Set(events.flatMap((event) => (event.type === 'state' && event.state === 'done' && event.task && live.has(event.task) ? [event.task] : []))).size }, steps, features: featureRows, tasks: taskRows, redo: redo.sort((a, b) => b.at - a.at), human: { total: sum(items.map(({ time: waited }) => waited)), items },
   };
 }
 
 export function profile(game: Game) {
   const done = committed(game);
-  return profileOf(eventsOf(game), new Map(features(game).map(({ id, name }) => [id, name])), new Map(done.tasks.map(({ id, title }) => [id, title])), done.tasks.filter(({ id }) => done.merged.has(id) && !done.reverted.has(id)).length);
+  return profileOf(eventsOf(game), new Map(features(game).map(({ id, name }) => [id, name])), new Map(done.tasks.map(({ id, title }) => [id, title])), new Set(done.tasks.map(({ id }) => id).filter((id) => done.merged.has(id) && !done.reverted.has(id))));
 }

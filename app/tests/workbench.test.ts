@@ -197,14 +197,14 @@ const events = [
 ].map((event) => ({ v: 1, run: 'r', ...event })) as WorkflowEvent[];
 
 test('프로파일링: 병목 한 줄, 단계별 시간과 토큰, 다시 한 이유. 나를 기다린 시간은 따로 센다', () => {
-  const view = profileOf(events, new Map([['F01', '베기']]), new Map(), 1, Date.parse(at(500)));
+  const view = profileOf(events, new Map([['F01', '베기']]), new Map(), new Set(['F01-01', 'F09-01']), Date.parse(at(500)));
   assert.equal(view.headline?.text, '구현이 전체 시간의 82%를 써요');
   assert.deepEqual(view.total, { time: 110_000, tokens: 1000, merged: 1 });
   assert.deepEqual(view.steps?.map(({ id, time, tokens }) => [id, time, tokens]), [['implement', 90_000, 1000], ['checks', 20_000, 0]]);
   assert.deepEqual(view.features?.map(({ name, time, count }) => [name, time, count]), [['베기', 110_000, 1]]);
   assert.deepEqual(view.redo.map(({ step, time, reason }) => [step, time, reason]), [['자동 검사', 40_000, '기대 2, 실제 1']]);
   assert.deepEqual(view.human, { total: 300_000, items: [{ what: '루프 질문', title: '베기 고치기', time: 300_000 }] });
-  assert.equal(profileOf([], new Map(), new Map(), 0).headline, undefined);
+  assert.equal(profileOf([], new Map(), new Map(), new Set()).headline, undefined);
 });
 
 test('로그: 기록을 시간 순서의 한 줄들로 바꾼다', () => {
