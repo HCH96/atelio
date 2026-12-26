@@ -43,10 +43,10 @@ async function compile(engine: Unreal, target: string, project: string, cwd: str
   for (let again = 0; ; again += 1) {
     const began = Date.now();
     const { ok, text } = await run(join(engine.path, 'Engine/Build/BatchFiles/Build.bat'), [target, 'Win64', 'Development', `-Project=${project}`, '-WaitMutex', '-NoHotReload', `-CompilerVersion=${compiler}`], {
-      cwd, onLine: (line) => { const [, now, all] = /^\[(\d+)\/(\d+)\]/.exec(line) ?? []; if (!now) return; const left = Math.ceil((Date.now() - began) / 1000 / Number(now) * (Number(all) - Number(now))); say?.(`코드를 빌드하는 중 ${now}/${all}${Number(now) > 1 && left > 2 ? `. 약 ${left}초 남음` : ''}`); },
+      cwd, onLine: (line) => { const [, now, all] = /^\[(\d+)\/(\d+)\]/.exec(line) ?? []; if (!now) return; const left = Math.ceil((Date.now() - began) / 1000 / Number(now) * (Number(all) - Number(now))); say?.(`코드 빌드 중 ${now}/${all}${Number(now) > 1 && left > 2 ? `. 약 ${left}초 남음` : ''}`); },
     });
     // 언리얼 에디터가 직접 빌드하고 있으면 기록 파일을 함께 쓰지 못해 바로 꺼진다.
-    if (/Error while creating log file/.test(text) && again < 60) { say?.('다른 언리얼 빌드가 끝나기를 기다리는 중'); await rest(3000); continue; }
+    if (/Error while creating log file/.test(text) && again < 60) { say?.('다른 언리얼 빌드 대기 중'); await rest(3000); continue; }
     if (!ok || /^Unhandled exception/m.test(text)) throw new EngineProblem(`빌드 실패. \n${reason(text)}`);
     return;
   }
@@ -54,7 +54,7 @@ async function compile(engine: Unreal, target: string, project: string, cwd: str
 
 export async function build({ engine, file, root, target }: Project, say?: (text: string) => void): Promise<void> {
   if (!target) return;
-  say?.('코드를 빌드하는 중');
+  say?.('코드 빌드 중');
   await alone('unreal', () => compile(engine, target, file, root, say), say);
 }
 
@@ -73,7 +73,7 @@ export async function bridgeFor(engine: Unreal, say?: (text: string) => void): P
   if (existsSync(done)) return plugin;
   await alone('unreal', async () => {
     if (existsSync(done)) return;
-    say?.(`언리얼 ${engine.name}에 처음 연결하는 중 (첫 실행만)`);
+    say?.(`언리얼 ${engine.name} 연결 중 (첫 실행만)`);
     cpSync(source, folder, { recursive: true });
     cpSync(join(import.meta.dirname, 'host'), host, { recursive: true });
     await compile(engine, 'AtelioHostEditor', join(host, 'AtelioHost.uproject'), host);

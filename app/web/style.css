@@ -458,6 +458,10 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 /* ---- 기능, 깃, 프로파일링 ---- */
 .feature-head, .commit > header { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--g2) var(--g4); padding: var(--g4) var(--g5) var(--g2); }
 .feature-head h2, .commit h2 { font-size: var(--t4); }
+.feature-head { flex-wrap: nowrap; }
+.feature-head > .btn { flex: none; }
+.slot-facts > a, .to-try > header p { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.to-try > header p { -webkit-line-clamp: 2; }
 .feature-head p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--g3); }
 .commits { position: relative; }
 .graph-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); }
@@ -587,8 +591,8 @@ details.my-turn[open] > *:not(summary) { margin-top: var(--g3); }
 .cell { position: relative; width: 22px; height: 22px; overflow: hidden; border: 1px solid var(--edge2); border-radius: 4px; transition: border-color var(--fast); }
 .cell.done { border-color: transparent; background: var(--done); opacity: .5; }
 .cell.done:is(:hover, .on) { opacity: 1; }
-.cell.making { width: auto; padding: 0 7px; border-color: var(--run); font-size: var(--t1); line-height: 20px; }
-.cell.making span { position: relative; }
+.cell.making { width: auto; max-width: 220px; padding: 0 7px; border-color: var(--run); font-size: var(--t1); line-height: 20px; }
+.cell.making span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; }
 .cell i { position: absolute; inset: 0 auto 0 0; background: var(--run2); }
 .cell:hover { border-color: var(--text); }
 .cell.on { outline: 2px solid var(--text); outline-offset: 1px; }

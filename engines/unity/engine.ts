@@ -105,7 +105,7 @@ export const engine: Engine = {
     const project = projectOf(root);
     const stamp = codeStamp(root);
     await build(project, say);
-    say('게임을 켜는 중');
+    say('게임 켜는 중');
     const { url, stop } = await start(project, { log: log.replace(/\.log$/, '-unity.log'), port, more: ['-atelioAway'], say }).catch((error: Error) => { throw new EngineProblem(error.message); });
     /** 이 게임에서 바꿔 본 숫자. 맞추기를 끝내면 원래 값으로 돌려놓을 때도 쓴다. */
     let knobs: { code: string; now: number }[] = [];

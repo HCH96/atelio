@@ -149,7 +149,7 @@ export async function alone<T>(name: string, work: () => Promise<T>, say?: (text
     let owner = NaN;
     try { owner = Number(readFileSync(lock, 'utf8')); } catch { continue; }
     if (owner > 0 && owner !== process.pid && !alive(owner)) { rmSync(lock, { force: true }); continue; }
-    if (waited % 2 === 0 && waited > 0) say?.(`빌드하는 중 ${waited / 2}초`); // 처음 살펴보기나 루프가 같은 게임을 먼저 빌드하고 있을 때가 많다.
+    if (waited % 2 === 0 && waited > 0) say?.(`빌드 중 ${waited / 2}초`); // 처음 살펴보기나 루프가 같은 게임을 먼저 빌드하고 있을 때가 많다.
     await rest(500);
   }
   try { return await work(); } finally { rmSync(lock, { force: true }); }

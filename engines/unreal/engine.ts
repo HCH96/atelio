@@ -66,12 +66,12 @@ export const engine: Engine = {
     const stamp = codeStamp(root);
     await build(project, say);
     const plugin = await bridgeFor(project.engine, say);
-    say('언리얼을 켜는 중');
+    say('언리얼 켜는 중');
     const file = log.replace(/\.log$/, '-unreal.log');
     const restore = keepConfig(root);
     const { url, stop } = await launch({
       exe: editor(project), args: gameArgs(project, plugin, file, ['-ResX=1280', '-ResY=720', '-WinX=-20000', '-WinY=0']), cwd: root, log, port, minutes: 30, why: () => why(file),
-      waiting: (seconds) => { if (seconds > 25) say(`언리얼이 셰이더를 준비하는 중 (${seconds}초). 첫 실행만 오래 걸림`); },
+      waiting: (seconds) => { if (seconds > 25) say(`언리얼 셰이더 준비 중 (${seconds}초). 첫 실행만 오래 걸림`); },
     }).catch((error: Error) => { throw new EngineProblem(error.message); }).finally(restore);
     /** 이 게임에서 바꿔 본 숫자. 맞추기를 끝내면 원래 값으로 돌려놓을 때도 쓴다. */
     let knobs: { code: string; now: number }[] = [];

@@ -63,13 +63,13 @@ function what(path: unknown): string {
 export function describeTool(tool: string, input: Record<string, unknown> = {}): string | undefined {
   switch (tool) {
     case 'Read': return /\.(png|jpe?g)$/i.test(String(input.file_path)) ? '화면 캡처 확인 중' : `${what(input.file_path)} 읽는 중`;
-    case 'Grep': return '관련 있는 코드를 찾는 중';
-    case 'Glob': return '파일을 찾는 중';
-    case 'Edit': case 'Write': return `${what(input.file_path)} 고치는 중`;
+    case 'Grep': return '관련 코드 찾는 중';
+    case 'Glob': return '파일 찾는 중';
+    case 'Edit': case 'Write': return `${what(input.file_path)} 수정 중`;
     case 'Bash': {
       const command = String(input.command ?? '');
-      if (/screen\.ts/.test(command)) return '게임을 띄워 화면을 보는 중';
-      if (/test/.test(command)) return '테스트를 돌려 보는 중';
+      if (/screen\.ts/.test(command)) return '게임 화면 확인 중';
+      if (/test/.test(command)) return '테스트 실행 중';
       return '명령 실행 중';
     }
     case 'StructuredOutput': return '정리 중';

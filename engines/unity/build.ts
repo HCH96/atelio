@@ -95,7 +95,7 @@ async function borrowLibrary(root: string, say?: (text: string) => void): Promis
   const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).stdout?.trim();
   const from = common ? join(dirname(common), 'Library') : '';
   if (!from || !existsSync(from) || dirname(from) === root) return;
-  say?.('이미 읽어 둔 에셋을 가져오는 중');
+  say?.('읽어 둔 에셋 가져오는 중');
   try { await cp(from, join(root, 'Library'), { recursive: true, preserveTimestamps: true, filter: (path) => !/\.pid$|-lock$|[\\/]Library[\\/]Bee$|ilpp-configuration/.test(path) }); } catch { rmSync(join(root, 'Library'), { recursive: true, force: true }); }
 }
 
@@ -176,7 +176,7 @@ export async function build(project: Project, say?: (text: string) => void): Pro
   const folder = `Game-${Date.now().toString(36)}`;
   const exe = join(root, '.workflow/unity', folder, 'Game.exe');
   let already = false; let made = '';
-  const { ok, text } = await batch(project, 'build', ['-executeMethod', 'Atelio.Build.Player', '-atelioOut', exe], { say, what: '게임을 빌드하는 중', bridge: true, skip: () => (already = fresh()), before: () => { made = stamp(); } });
+  const { ok, text } = await batch(project, 'build', ['-executeMethod', 'Atelio.Build.Player', '-atelioOut', exe], { say, what: '게임 빌드 중', bridge: true, skip: () => (already = fresh()), before: () => { made = stamp(); } });
   if (already) return;
   if (!ok || !existsSync(exe)) { rmSync(dirname(exe), { recursive: true, force: true }); throw new EngineProblem(`빌드 실패. \n${reason(text)}`); }
   writeFileSync(join(root, BUILT), JSON.stringify({ stamp: made, folder } satisfies Built));
@@ -199,7 +199,7 @@ export async function test(project: Project, files: string[]): Promise<Ran> {
   if (names.length === 0) return { ok: files.length === 0, text: '테스트가 없음' };
   const results = join(project.root, '.workflow/unity/tests.xml');
   rmSync(results, { force: true });
-  const { text } = await batch(project, 'test', ['-runTests', '-testPlatform', 'EditMode', '-testResults', results, ...(files.length > 0 ? ['-testFilter', names.join(';')] : [])], { what: '테스트를 돌리는 중' });
+  const { text } = await batch(project, 'test', ['-runTests', '-testPlatform', 'EditMode', '-testResults', results, ...(files.length > 0 ? ['-testFilter', names.join(';')] : [])], { what: '테스트 실행 중' });
   if (!existsSync(results)) return { ok: false, text: reason(text) };
   return readResults(readFileSync(results, 'utf8'));
 }
@@ -217,7 +217,7 @@ export function readResults(xml: string): Ran {
 
 export const start = (project: Project, { log, port, more, say }: { log: string; port: number; more: string[]; say?: (text: string) => void }) => launch({
   exe: game(project.root), args: (at, key) => ['-atelioPort', String(at), '-atelioKey', key, '-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720', '-logFile', log, ...more], cwd: dirname(game(project.root)), log: log.replace(/\.log$/, '-out.log'), port, minutes: 3, why: () => why(log),
-  waiting: (seconds) => { if (seconds > 5) say?.(`게임이 켜지기를 기다리는 중 (${seconds}초)`); },
+  waiting: (seconds) => { if (seconds > 5) say?.(`게임 실행 대기 (${seconds}초)`); },
 });
 const why = (log: string): string => (existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/).filter((line) => /Exception|Error|Crash/i.test(line)).slice(-8).join('\n') : '');
 

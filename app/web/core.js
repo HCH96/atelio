@@ -124,7 +124,7 @@ export const GRADES = Object.fromEntries([['light', '가벼움'], ['normal', '�
 
 const SHORT = { '테스트 작성': '테스트', '테스트 점검': '점검', '자동 검사': '검사' };
 /** 타임시트의 칸. 지금 어느 단계인지 이름과 함께 보여 준다. */
-export const Stages = ({ stages, names = true }) => html`<ol class=${`stages ${names ? '' : 'plain'}`} aria-label=${`단계: ${stages.map(({ name, state }) => `${name} ${{ done: '끝남', now: '하는 중', wait: '멈춤', todo: '아직' }[state]}`).join(', ')}`}>
+export const Stages = ({ stages, names = true }) => html`<ol class=${`stages ${names ? '' : 'plain'}`} aria-label=${`단계: ${stages.map(({ name, state }) => `${name} ${{ done: '끝남', now: '진행 중', wait: '멈춤', todo: '아직' }[state]}`).join(', ')}`}>
   ${stages.map(({ name, state }) => html`<li class=${state} title=${name}><i></i>${names && html`<span>${SHORT[name] ?? name}</span>`}</li>`)}</ol>`;
 
 const two = (number) => String(number).padStart(2, '0');
