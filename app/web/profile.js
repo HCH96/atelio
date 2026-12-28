@@ -27,7 +27,7 @@ export function Profile({ game }) {
   const rows = { step: steps, feature: features, task: tasks }[by];
   return html`<div class="screen"><${Head} title="프로파일링" note=${data.since} />
     <div class="scroll profile"><div class="top-line"><section class="headline"><p class="quiet">최대 병목 · 실행 시간 비중</p><h2>${headline.text}</h2>${headline.why && html`<details><summary>자세히</summary><p>${headline.why}</p></details>`}</section>
-      <dl class="totals"><div><dt>실행 시간</dt><dd>${span(total.time)}</dd></div><div><dt>내 대기 시간</dt><dd>${human.total ? span(human.total) : '없음'}</dd></div><div><dt>토큰</dt><dd>${count(total.tokens)}</dd></div><div><dt>병합된 작업</dt><dd>${total.merged}개</dd></div><div><dt>재시도</dt><dd>${redo.length}번</dd></div></dl></div>
+      <dl class="totals"><div><dt>실행 시간</dt><dd>${span(total.time)}</dd></div><div><dt>내 대기 시간</dt><dd>${human.total ? span(human.total) : '없음'}</dd></div><div><dt>토큰</dt><dd>${count(total.tokens)}</dd></div><div><dt>완료한 작업</dt><dd>${total.merged}개</dd></div><div><dt>재시도</dt><dd>${redo.length}번</dd></div></dl></div>
       <${Lanes} game=${game} lanes=${lanes} at=${at} pick=${setAt} />
       <section><header class="section-head"><${Tabs} label="기준" now=${by} pick=${setBy} items=${[['step', '단계별'], ['feature', '기능별'], ['task', '작업별']]} /><small>내 대기 시간 제외</small></header><${Share} rows=${rows.filter(({ inside }) => !inside)} to=${to} />
         <${Table} rows=${rows} name=${{ step: '단계', feature: '기능', task: '작업' }[by]} to=${to} /></section>

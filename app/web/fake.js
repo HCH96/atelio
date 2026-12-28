@@ -2,7 +2,7 @@
 const MIN = 60_000;
 const now = Date.now();
 const before = (minutes) => now - minutes * MIN;
-const stages = (at, wait) => ['테스트 작성', '테스트 점검', '구현', '자동 검사', '리뷰', '병합'].map((name, index) => ({ step: name, name, state: index < at ? 'done' : index === at ? (wait ? 'wait' : 'now') : 'todo' }));
+const stages = (at, wait) => ['테스트 작성', '테스트 점검', '구현', '자동 검사', '리뷰', '합치기'].map((name, index) => ({ step: name, name, state: index < at ? 'done' : index === at ? (wait ? 'wait' : 'now') : 'todo' }));
 const task = (id, title, category, grade, status, more = {}) => ({ id, title, category, feature: id.split('-')[0], grade, gradeReason: '한 기능 안에서 새 규칙을 더함', status, line: '', stages: stages(status === 'done' ? 6 : more.at ?? 2, status !== 'running'), waits: [], depends: [], attempts: 1, shots: [], ...more });
 
 const tasks = [
@@ -18,11 +18,11 @@ const tasks = [
   task('F02-02', '등불 심지를 올리면 밝아지고 빨리 닳기', '여정', 'normal', 'done', { doneAt: before(60 * 26) }),
 ];
 const plans = [
-  { id: 'p1', kind: 'feature', title: '날씨에 따라 달라지는 적', status: 'ready', at: before(6) },
-  { id: 'p2', kind: 'fix', title: '구르기 뒤 반격이 너무 늦게 나감', status: 'asking', at: before(12) },
-  { id: 'p3', kind: 'feature', title: '낚시로 기름 물고기 잡기', status: 'thinking', at: before(1) },
-  { id: 'p4', kind: 'feature', title: '등대지기 의뢰 게시판', status: 'approved', at: before(60) },
-  { id: 'p5', kind: 'fix', title: '쓰러질 때 너무 멀리 밀림', status: 'approved', at: before(75) },
+  { id: 'p1', category: '여정', tasks: [], kind: 'feature', title: '날씨에 따라 달라지는 적', status: 'ready', at: before(6) },
+  { id: 'p2', category: '전투', tasks: [], kind: 'fix', title: '구르기 뒤 반격이 너무 늦게 나감', status: 'asking', at: before(12) },
+  { id: 'p3', category: '', tasks: [], kind: 'feature', title: '낚시로 기름 물고기 잡기', status: 'thinking', at: before(1) },
+  { id: 'p4', category: '퀘스트', tasks: ['F14-01', 'F14-02', 'F14-03', 'F14-04', 'F12-02'], kind: 'feature', title: '등대지기 의뢰 게시판', status: 'approved', at: before(60) },
+  { id: 'p5', category: '전투', tasks: ['F09-04', 'F09-03'], kind: 'fix', title: '쓰러질 때 너무 멀리 밀림', status: 'approved', at: before(75) },
 ];
 const meets = [
   { id: 'm1', title: '중반이 늘어지는 이유', status: 'asking', at: before(3), open: 2 },
@@ -33,8 +33,16 @@ const meets = [
 const state = {
   id: 'lamp', name: '등대지기', ratio: '16:9', tasks, plans, meets, feedback: [], dropped: [], talks: [], notify: 'windows',
   toTry: [{ id: 'f03', name: '기름이 다 닳으면 느려지기', tasks: ['F03-01'], items: [{ text: '기름 0에서 걸음 느려짐', state: null }] }],
-  engine: { id: 'web', can: { scene: true, past: true, numbers: true } }, setup: { done: true, checks: [] }, loop: { running: true }, slots: 2, names: {},
+  engine: { id: 'web', can: { scene: true, past: true, numbers: true } }, setup: { done: true, checks: [] }, loop: { running: true }, slots: 2, asked: ['F03-01', 'F02-02'], names: { F02: { name: '등불과 기름', category: '여정' }, F03: { name: '낮과 밤', category: '여정' }, F09: { name: '구르기와 반격', category: '전투' }, F11: { name: '안개', category: '여정' }, F12: { name: '떠돌이 상인', category: '성장' }, F14: { name: '의뢰 게시판', category: '퀘스트' } },
 };
+/** 다 끝난 게임. 묶음이 쌓였을 때와 확인할 것이 없을 때를 본다. */
+const past = (id, title, category, days, minutes) => task(id, title, category, 'normal', 'done', { doneAt: before(days * 1440 + minutes) });
+const ended = [
+  ...[['조각을 끌어 놓기', '조작'], ['맞는 자리에서 딱 붙이기', '조작'], ['다 맞추면 빛나게 하기', '화면'], ['틀린 자리에서 되돌아가기', '조작']].map(([title, category], index) => past(`F01-0${index + 1}`, title, category, 0, 40 + index * 22)),
+  ...Array.from({ length: 13 }, (_, index) => past(`F02-${String(index + 1).padStart(2, '0')}`, ['조각 테두리를 더 또렷하게 하기', '소리가 겹쳐 커지지 않게 하기', '작은 화면에서 조각이 잘리지 않고 끝까지 다 보이게 조각판 크기를 맞추기'][index % 3], ['화면', '소리', '조작'][index % 3], 1 + Math.floor(index / 4), 30 + index * 9)),
+  ...[['그림 열두 장 더하기', '그림'], ['그림 고르는 화면', '화면']].map(([title, category], index) => past(`F03-0${index + 1}`, title, category, 3, 90 + index * 35)), ...[['하루 한 판', '모드'], ['연속 기록 남기기', '저장']].map(([title, category], index) => past(`F04-0${index + 1}`, title, category, 6, 20 + index * 50))];
+const calm = { ...state, id: 'puzzle', name: '칸 퍼즐', tasks: ended, meets: [], toTry: [], loop: { running: false }, asked: ended.filter(({ feature }) => feature === 'F02').map(({ id }) => id),
+  plans: [['q1', '조각 맞추기', '조작', 'F01', 0], ['q2', '그림 묶음', '그림', 'F03', 3], ['q3', '오늘의 퍼즐', '모드', 'F04', 6]].map(([id, title, category, of, days]) => ({ id, kind: 'feature', title, category, status: 'approved', at: before(days * 1440 + 200), tasks: ended.filter(({ feature }) => feature === of).map((one) => one.id) })) };
 const home = { games: [{ id: 'lamp', name: '등대지기', needs: 5, running: true, left: 7 }, { id: 'puzzle', name: '칸 퍼즐', needs: 0, running: false, left: 0 }], projects: [{ id: 'lamp', name: '등대지기', root: 'D:\\games\\lampkeeper', found: true, openedAt: before(2) }, { id: 'puzzle', name: '칸 퍼즐', root: 'D:\\games\\tile-puzzle', found: true, openedAt: before(3000) }], protos: [], usage: { fiveHour: { used: .74, resetsAt: now + 80 * MIN }, week: { used: .41, resetsAt: now + 5000 * MIN } } };
 
 const talk = { id: 'm1', title: '중반이 늘어지는 이유', status: 'asking', decided: [
@@ -85,15 +93,15 @@ const groups = [
   { category: '성장', features: [feature('F12', '떠돌이 상인', '성장', 'making', 2, 3), feature('F16', '등대 꾸미기', '성장', 'planned', 0, 0)] }];
 
 const ANSWERS = {
-  home: () => home, 'game/lamp': () => state,
+  home: () => home, 'game/lamp': () => state, 'game/puzzle': () => calm, 'game/puzzle/work': () => ({ loop: { running: false }, slots: [null, null], queue: [], merge: [], log: [{ at: before(40), text: 'F01-01 게임에 합침', kind: 'good' }, { at: before(40), text: '루프 꺼짐: 할 수 있는 작업을 모두 처리함', kind: '' }] }),
   'game/lamp/work': () => ({ loop: { running: true }, slots: [
     { ...tasks[0], featureName: '의뢰 게시판', branch: 'atelio/F14-01', agent: { role: '구현', model: 'opus', effort: 'medium' }, activity: 'js/quest.js 수정 중' },
     { ...tasks[1], featureName: '구르기와 반격', branch: 'atelio/F09-04', agent: { role: '리뷰', model: 'sonnet', effort: 'high' }, activity: '변경된 코드 읽는 중', attempts: 2 }],
-  queue: [{ ...tasks[6], reason: '슬롯 대기' }, { ...tasks[5], reason: 'F14-02 완료 후 시작' }], merge: [{ id: 'F12-02', title: '상인에게 등불 기름 팔기', reason: '앞 작업 병합 대기' }],
-  log: [['F14-01 구현 시작 (opus medium)', ''], ['F09-04 자동 검사 통과', ''], ['F11-02 리뷰 실패: 안개와 심지가 겹칠 때 값이 명세와 다름', 'bad'], ['F09-04 리뷰 시작 (sonnet high)', ''], ['F03-01 main에 병합', 'good']].map(([text, kind], index) => ({ at: before(9 - index), text, kind })) }),
+  queue: [{ ...tasks[6], reason: '자리 나면 시작' }, { ...tasks[5], reason: '「의뢰를 끝내면 기름 보상 주기」 다음에 시작' }], merge: [{ id: 'F12-02', title: '상인에게 등불 기름 팔기', reason: '앞 작업 다음 차례' }],
+  log: [['F14-01 구현 시작 (opus medium)', ''], ['F09-04 자동 검사 통과', ''], ['F11-02 리뷰 실패: 안개와 심지가 겹칠 때 값이 명세와 다름', 'bad'], ['F09-04 리뷰 시작 (sonnet high)', ''], ['F03-01 게임에 합침', 'good']].map(([text, kind], index) => ({ at: before(9 - index), text, kind })) }),
   'game/lamp/features': () => ({ groups }), 'game/lamp/git': () => ({ branches: [{ name: 'main', main: true, title: '등대지기' }, { name: 'atelio/F14-01', task: 'F14-01', title: tasks[0].title, status: 'running', base: 'a1', ahead: 1 }, { name: 'atelio/F09-04', task: 'F09-04', title: tasks[1].title, status: 'running', base: 'a2', ahead: 1 }, { name: 'atelio/F11-02', task: 'F11-02', title: tasks[4].title, status: 'stuck', base: 'a5', ahead: 1 }] }),
   'game/lamp/profile': () => ({ since: '최근 7일', headline: { text: '구현 46%', why: '총 2시간 1분 · 작업당 평균 3분 40초 · 재시도 8분 (전체의 3%)' }, lanes: tasks.slice(0, 5).flatMap(({ id, title, feature }, index) => ['테스트 작성', '구현', '리뷰'].map((what, at) => ({ id, title, feature, kind: at === 1 && index === 2 ? 'human' : 'work', what, start: before(40 - index * 5 - at * 6), end: before(35 - index * 5 - at * 6) }))), days: [[4, 40, 6], [3, 96, 8], [2, 0, 0], [1, 74, 5], [0, 52, 4]].map(([back, time, merged]) => { const one = new Date(now - back * 1440 * MIN); return { day: `${one.getFullYear()}-${String(one.getMonth() + 1).padStart(2, '0')}-${String(one.getDate()).padStart(2, '0')}`, time: time * MIN, tokens: time * 32_000, merged }; }), total: { time: 262 * MIN, tokens: 8_420_000, merged: 23 },
-    steps: [['implement', '구현', 121, 4_100_000, 31], ['review', '리뷰', 48, 1_300_000, 27], ['write-tests', '테스트 작성', 41, 1_500_000, 19], ['plan', '계획', 22, 900_000, 4], ['check-tests', '테스트 점검', 18, 600_000, 19], ['checks', '자동 검사', 9, 0, 44], ['merge', '병합', 3, 20_000, 23]].map(([id, name, time, tokens, count]) => ({ id, name, time: time * MIN, tokens, count })),
+    steps: [['implement', '구현', 121, 4_100_000, 31], ['review', '리뷰', 48, 1_300_000, 27], ['write-tests', '테스트 작성', 41, 1_500_000, 19], ['plan', '계획', 22, 900_000, 4], ['check-tests', '테스트 점검', 18, 600_000, 19], ['checks', '자동 검사', 9, 0, 44], ['merge', '합치기', 3, 20_000, 23]].map(([id, name, time, tokens, count]) => ({ id, name, time: time * MIN, tokens, count })),
     features: [['F09', '구르기와 반격', 88, 2_900_000, 7], ['F03', '낮과 밤', 74, 2_300_000, 6], ['F12', '떠돌이 상인', 51, 1_700_000, 3], ['F11', '안개', 49, 1_520_000, 2]].map(([id, name, time, tokens, count]) => ({ id, name, time: time * MIN, tokens, count })), tasks: tasks.slice(0, 6).map((one, index) => ({ id: one.id, name: one.title, note: one.id, time: (30 - index * 4) * MIN, tokens: 900_000 - index * 120_000, count: 5 - (index % 3) })),
     redo: [{ task: 'F11-02', title: tasks[4].title, step: '리뷰', time: 6 * MIN, reason: '안개와 심지가 겹칠 때의 반경이 F02 R4와 F11 R2에서 다르다.' }, { task: 'F14-02', title: tasks[2].title, step: '자동 검사', time: 2 * MIN, reason: 'quest.test.mjs: 기대 40, 실제 30' }], human: { total: 96 * MIN, items: [{ what: '루프 질문', title: tasks[2].title, time: 52 * MIN }, { what: '계획 승인', title: tasks[3].title, time: 31 * MIN }, { what: '기획 승인', title: '의뢰 게시판', time: 13 * MIN }] } }),
 };

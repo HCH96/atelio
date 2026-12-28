@@ -165,7 +165,7 @@ export function Share({ rows, to }) {
 export function Days({ days, pick }) {
   const shown = days.slice(-14);
   const one = (key, name, say, zero) => { const most = Math.max(...shown.map((day) => day[key]), 1); return html`<figure class="days"><figcaption>${name}</figcaption><div>${shown.map((day) => { const [, month, date] = day.day.split('-').map(Number); return html`<button type="button" key=${day.day} disabled=${!day.time} title=${`${month}월 ${date}일 ${name} ${say(day[key])}`} onClick=${() => pick(day.day)}><b>${day[key] || (zero && day.time) ? say(day[key]) : ''}</b><i style=${{ height: `${(day[key] / most) * 80}px` }}></i><small>${month}.${date}</small></button>`; })}</div></figure>`; };
-  return html`<div class="days-row">${one('time', '실행 시간', span)}${one('tokens', '토큰', count)}${one('merged', '병합된 작업', (value) => `${value}개`, true)}</div>`;
+  return html`<div class="days-row">${one('time', '실행 시간', span)}${one('tokens', '토큰', count)}${one('merged', '완료한 작업', (value) => `${value}개`, true)}</div>`;
 }
 
 export const TaskHead = ({ task }) => html`<span class="node-head"><span class="id">${task.id}</span>${task.status && html`<${Mark} status=${task.status} />`}</span>`;

@@ -24,13 +24,18 @@ async function compare(before, after) {
   const columns = WIDTH / size;
   const rows = Math.ceil(a.height / size);
   const cells = new Array(columns * rows).fill(0);
+  const spots = cells.map(() => [WIDTH, a.height, 0, 0]); // 칸마다 정말 달라진 점의 끝
   for (let index = 0; index < a.data.length; index += 4) {
     const gap = Math.abs(a.data[index] - b.data[index]) + Math.abs(a.data[index + 1] - b.data[index + 1]) + Math.abs(a.data[index + 2] - b.data[index + 2]);
-    if (gap > 48) { const at = index / 4; cells[Math.floor((at % WIDTH) / size) + Math.floor(Math.floor(at / WIDTH) / size) * columns] += 1; }
+    if (gap <= 48) continue;
+    const [x, y] = [(index / 4) % WIDTH, Math.floor(index / 4 / WIDTH)];
+    const cell = Math.floor(x / size) + Math.floor(y / size) * columns;
+    cells[cell] += 1;
+    spots[cell] = [Math.min(spots[cell][0], x), Math.min(spots[cell][1], y), Math.max(spots[cell][2], x + 1), Math.max(spots[cell][3], y + 1)];
   }
   const hit = cells.flatMap((count, index) => (count >= size * size * .12 ? [[index % columns, Math.floor(index / columns)]] : []));
   if (hit.length < 2) return { same: true };
-  // 달라진 곳이 여러 군데면 가장 큰 덩어리에만 동그라미를 친다. 흩어져 있거나 화면을 거의 덮으면 치지 않는다.
+  // 달라진 곳이 여러 군데면 가장 큰 덩어리에만 네모를 친다. 흩어져 있거나 화면을 거의 덮으면 치지 않는다.
   const left_ = new Set(hit.map(([x, y]) => x + y * columns));
   const groups = [];
   for (const start of left_) {
@@ -40,17 +45,9 @@ async function compare(before, after) {
     groups.push(group);
   }
   const main = groups.sort((a, b) => b.length - a.length)[0];
-  const edge = (values) => [Math.min(...values), Math.max(...values) + 1];
-  const [x0, x1] = edge(main.map((cell) => cell % columns));
-  const [y0, y1] = edge(main.map((cell) => Math.floor(cell / columns)));
-  const clear = main.length >= hit.length * .6 && (x1 - x0) / columns < .45 && (y1 - y0) / rows < .6;
-  const [left, right] = [Math.min(...hit.map(([x]) => x)), Math.max(...hit.map(([x]) => x)) + 1];
-  const [top, bottom] = [Math.min(...hit.map(([, y]) => y)), Math.max(...hit.map(([, y]) => y)) + 1];
-  // 보기 좋게 둘레를 두고, 화면과 같은 비율로 맞춘다.
-  const part = Math.min(1, Math.max((right - left) / columns, (bottom - top) / rows) + .12);
-  if (part > .8) return { same: false };
-  const place = (from, to, all) => Math.max(0, Math.min(1 - part, (from + to) / 2 / all - part / 2));
-  return { same: false, box: { x: place(left, right, columns), y: place(top, bottom, rows), part }, ...(clear ? { hit: { x: (x0 + x1) / 2 / columns, y: (y0 + y1) / 2 / rows, w: (x1 - x0) / columns, h: (y1 - y0) / rows } } : {}) };
+  const [x0, y0, x1, y1] = [0, 1, 2, 3].map((side) => (side < 2 ? Math.min : Math.max)(...main.map((cell) => spots[cell][side])) / (side % 2 ? a.height : WIDTH));
+  const clear = main.length >= hit.length * .6 && x1 - x0 < .8 && y1 - y0 < .7 && (x1 - x0) * (y1 - y0) < .35;
+  return { same: false, ...(clear ? { hit: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } } : {}) };
 }
 
 export function useDiff(before, after) {
@@ -66,14 +63,6 @@ export function useDiff(before, after) {
   return found instanceof Promise ? undefined : found;
 }
 
-/** 달라진 곳에 두르는 색연필. 손으로 그린 것처럼 끝이 조금 어긋난다. */
-function Circle({ hit, box = { x: 0, y: 0, part: 1 } }) {
-  const [x, y] = [((hit.x - box.x) / box.part) * 100, ((hit.y - box.y) / box.part) * 100];
-  const [w, h] = [Math.min(47, (hit.w / box.part) * 58 + 3), Math.min(46, (hit.h / box.part) * 58 + 4)];
-  const at = (turn, far = 1) => `${(x + Math.cos(turn) * w * far).toFixed(1)} ${(y + Math.sin(turn) * h * far).toFixed(1)}`;
-  const points = Array.from({ length: 80 }, (_, index) => at(-2 + index * .086, .95 + index * .001));
-  return html`<svg class="ring" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d=${`M${points.join('L')}`} /></svg>`;
-}
-
-/** 그림에서 달라진 곳만 크게. hit이 있으면 그곳에 동그라미를 두른다. */
-export const Zoomed = ({ src, box, hit, alt }) => html`<span class="zoomed"><img onLoad=${({ target }) => { target.parentNode.style.aspectRatio = target.naturalWidth / target.naturalHeight; }} src=${src} alt=${alt} draggable=${false} style=${box ? { width: `${100 / box.part}%`, height: `${100 / box.part}%`, maxWidth: 'none', left: `${(-box.x / box.part) * 100}%`, top: `${(-box.y / box.part) * 100}%` } : {}} />${hit && html`<${Circle} hit=${hit} box=${box} />`}</span>`;
+const percent = (value) => `${(value * 100).toFixed(2)}%`;
+/** 사진과, 달라진 곳에 두르는 네모. 글자에 닿지 않게 조금 넓게 두른다. */
+export const Framed = ({ src, hit, alt }) => html`<span class="framed"><img src=${src} alt=${alt} draggable=${false} />${hit && html`<i class="hit" style=${{ left: percent(Math.max(0, hit.x - .008)), top: percent(Math.max(0, hit.y - .012)), width: percent(Math.min(1, hit.w + .016)), height: percent(Math.min(1, hit.h + .024)) }}></i>`}</span>`;

@@ -1,7 +1,7 @@
 // 서버와 주고받기, 주소, 여러 화면이 함께 쓰는 부품
 import { html, useCallback, useEffect, useRef, useState } from './vendor/preact.js';
 
-import { useDiff, Zoomed } from './diff.js';
+import { Framed, useDiff } from './diff.js';
 
 export { html };
 const watchers = new Set();
@@ -28,6 +28,7 @@ const ICONS = {
   meet: ['M2.2 3h11.6v8H8.2L5 13.6V11H2.2z'], plan: ['M3.6 1.9h6l2.8 2.8v9.4H3.6zM6 7h4M6 9.8h4'], work: ['m10 8 -5.58 5.58a0.67 0.67 0 1 1 -2 -2L8 6m4 4 2.67 -2.67m-0.33 0.33 -1.28 -1.28A1.33 1.33 0 0 1 12.67 5.45V4.67l-1.51 -1.51a4 4 0 0 0 -2.8 -1.17L6 1.97l0.61 0.55A4.12 4.12 0 0 1 8 5.6V6.67l1.33 1.33h0.78a1.33 1.33 0 0 1 0.94 0.39L12.33 9.67'], fold: ['M2.4 3.6h11.2M5.6 8h8M5.6 12.4h8'], three: ['M2.2 2.8h11.6v10.4H2.2zM6 2.8v10.4M9.8 2.8v10.4'], find: ['M7 2.4a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2zM10.4 10.4L14 14'], play: ['M4.6 2.8l8 5.2-8 5.2z'],
   features: ['M2.4 2.6h4.4v4.2H2.4zM9.2 2.6h4.4v4.2H9.2zM2.4 9.2h4.4v4.2H2.4zM9.2 9.2h4.4v4.2H9.2z'], git: ['M4.6 5.4v5.2M4.6 5.4a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM4.6 13.8a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7c0 2.6-6.8 1.4-6.8 3.6'], profile: ['M2.6 13.4V8.6M6.2 13.4V4M9.8 13.4V6.8M13.4 13.4V2.6'],
   proto: ['M6 2h4M6.6 2v4L3 12.4a1 1 0 0 0 .9 1.5h8.2a1 1 0 0 0 .9-1.5L9.4 6V2M4.8 10h6.4'],
+  ban: ['M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2zM4 12l8-8'],
   gear: ['M3 4.6h6.4M12.6 4.6H13M3 11.4h.4M6.6 11.4H13M11 6.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM5 13a1.6 1.6 0 1 0 0-3.2A1.6 1.6 0 0 0 5 13z'], edit: ['M3 13l.7-2.9 7-7 2.2 2.2-7 7z'], lock: ['M4 7.2h8v6H4zM5.6 7.2V5a2.4 2.4 0 0 1 4.8 0v2.2'],
 };
 export const Icon = ({ of }) => { const [line, solid] = ICONS[of] ?? ICONS['·']; return html`<svg class=${`ico ${of === '▶' ? 'turn' : ''}`} viewBox="0 0 16 16" aria-hidden="true">${line && html`<path d=${line} />`}${solid && html`<path class="solid" d=${solid} />`}</svg>`; };
@@ -174,8 +175,8 @@ export function Text({ source: text = '', skipTitle }) {
 
 export const flow = (game, path) => (fake ? '/template/web/topdown' : `/flow/${encodeURIComponent(game)}/${path.replace(/^\.workflow\//, '').split('/').map(encodeURIComponent).join('/')}`);
 
-/** 화면 위에 겹쳐 여는 종이. Esc나 바깥을 누르면 닫힌다. */
-export function Sheet({ close, title, note, actions, beside, children }) {
+/** 화면 가운데에 겹쳐 여는 창. Esc나 바깥을 누르면 닫힌다. 탭을 바꿔도 크기가 그대로다. */
+export function Sheet({ close, title, note, actions, tabs, beside, children }) {
   const box = useRef();
   useEffect(() => {
     const before = document.activeElement;
@@ -183,23 +184,40 @@ export function Sheet({ close, title, note, actions, beside, children }) {
     box.current.querySelector('.sheet h2')?.focus();
     return () => before?.focus?.();
   }, []);
-  return html`<dialog ref=${box} class=${`side ${beside ? 'talking-side' : ''}`} aria-label=${title} onClose=${close} onMouseDown=${(event) => { if (event.target === box.current) close(); }}>
-    ${beside}<div class="sheet"><header><div><h2 tabindex="-1">${title}</h2>${note && html`<p class="sheet-note">${note}</p>`}</div>${actions}<button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></header><div class="sheet-body">${children}</div></div></dialog>`;
+  return html`<dialog ref=${box} class=${`pop ${beside ? 'talking-side' : ''}`} aria-label=${title} onClose=${close} onMouseDown=${(event) => { if (event.target === box.current) close(); }}>
+    ${beside}<div class="sheet"><header><div><h2 tabindex="-1">${title}</h2>${note && html`<p class="sheet-note">${note}</p>`}</div><div class="sheet-acts">${actions}<button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></div></header>${tabs}<div class="sheet-body">${children}</div></div></dialog>`;
 }
 
-/** 수정 전과 뒤를 나란히. 한 곳만 달라졌으면 그곳을 크게 보여 주고, 달라진 것이 없으면 접어 둔다. */
-function Pair({ game, name, before, after }) {
-  const [whole, setWhole] = useState(false);
-  const found = useDiff(before && flow(game, before), flow(game, after));
-  if (!before) return html`<figure class="pair"><div><figcaption>수정 후 화면</figcaption><img src=${flow(game, after)} alt=${name} /></div></figure>`;
-  if (found?.same && !whole) return html`<p class="quiet">화면 차이 거의 없음. <b>플레이</b>로 확인 <button type="button" class="text-button" onClick=${() => setWhole(true)}>표시</button></p>`;
-  const box = whole ? undefined : found?.box;
-  return html`<figure class="pair">${[['수정 전', before], ['수정 후', after]].map(([title, path]) => html`<div><figcaption>${title}</figcaption><${Zoomed} src=${flow(game, path)} box=${box} hit=${path === after ? found?.hit : undefined} alt=${`${name} ${title}`} /></div>`)}</figure>
-    ${found?.box && html`<button type="button" class="text-button" onClick=${() => setWhole(!whole)}>${whole ? '변경 부분 확대' : '전체 화면'}</button>`}`;
+/** 완료 조건에서 사람이 읽을 이름을 찾는다. 따옴표로 적은 화면의 글자가 가장 짧고 또렷하다. */
+export function shotName(shot, conditions, index) {
+  const said = conditions.find(({ id }) => shot.name.startsWith(`${id}-`))?.text.replaceAll('`', '').replace(/\s*\((?:F\d+[^()]*)?R\d[^)]*\)/g, '');
+  const quoted = said && [...said.replace(/\{[^}]*\}/g, '').matchAll(/"([^"]{2,24})"/g)].at(-1)?.[1];
+  // 조건에는 찍는 방법이 섞여 있다. 사람이 읽을 수 있는 짧은 문장일 때만 쓴다.
+  return quoted ?? (said && said.length <= 36 && !/[{}_:]|\b(?:click|store|wait|key|hold)/.test(said) ? said : `${index + 1}번 화면`);
 }
-export const Shots = ({ game, shots, conditions = [] }) => shots.map((shot, index) => { const said = conditions.find(({ id }) => shot.name.startsWith(`${id}-`))?.text.replaceAll('`', '').replace(/\s*\(R\d[^)]*\)/g, '');
-  // 조건에는 찍는 방법이 섞여 있다. 사람이 읽을 수 있는 문장일 때만 제목으로 쓴다.
-  const about = shots.length > 1 && (said && !/[{}_:]|\b(?:click|store|wait|key|hold)/.test(said) ? said : `${index + 1}번 화면`); return html`<div key=${shot.name}>${about && html`<p class="quiet">${about}</p>`}<${Pair} game=${game} ...${shot} /></div>`; });
+/** 수정 전과 뒤를 한 쌍씩 크게. 한 곳만 달라졌으면 수정 후 사진에 네모를 두른다. */
+export function Shots({ game, shots, conditions = [] }) {
+  const [at, setAt] = useState(0);
+  const [full, setFull] = useState();
+  const now = shots[at] ?? shots[0];
+  const [before, after] = [now.before && flow(game, now.before), flow(game, now.after)];
+  const found = useDiff(before, after);
+  const names = shots.map((shot, index) => shotName(shot, conditions, index));
+  const name = names[shots.indexOf(now)];
+  const photo = (title, path, hit) => html`<figure class=${title === '수정 후' ? 'after' : ''}><figcaption>${title}</figcaption><button type="button" title="전체 화면" aria-label=${`${name} ${title} 전체 화면`} onClick=${() => setFull(title)}><${Framed} src=${path} hit=${hit} alt=${`${name} ${title}`} /></button></figure>`;
+  return html`<section class="box shots"><header><h3>화면 비교</h3>${shots.length > 1 ? html`<div class="shot-picks" role="group" aria-label="화면 선택">${names.map((one, index) => html`<button type="button" key=${index} class=${shots[index] === now ? 'on' : ''} aria-pressed=${shots[index] === now} onClick=${() => setAt(index)}>${index + 1}. ${one}</button>`)}</div>` : html`<span class="quiet">${/^\d+번 화면$/.test(name) ? '' : name}</span>`}<button type="button" class="btn small" onClick=${() => setFull('수정 후')}>전체 화면</button></header>
+    <div class=${`shot-two ${before ? '' : 'alone'}`}>${before && photo('수정 전', before)}${photo('수정 후', after, found?.hit)}</div>${found?.same && html`<p class="quiet">화면 차이 거의 없음. <b>플레이</b>로 확인</p>`}
+    ${full && html`<${FullShot} name=${name} views=${[...(before ? [['수정 전', before]] : []), ['수정 후', after, found?.hit]]} now=${full} pick=${setFull} close=${() => setFull()} />`}</section>`;
+}
+/** 사진 한 장을 화면 가득. 좌우 화살표로 수정 전과 후를 오간다. */
+function FullShot({ name, views, now, pick, close }) {
+  const box = useRef();
+  useEffect(() => { box.current.showModal(); }, []);
+  const [, src, hit] = views.find(([title]) => title === now) ?? views.at(-1);
+  const turn = (step) => pick(views[(views.findIndex(([title]) => title === now) + step + views.length) % views.length][0]);
+  return html`<dialog ref=${box} class="full-shot" aria-label=${`${name} 전체 화면`} onClose=${(event) => { event.stopPropagation(); close(); }} onCancel=${(event) => event.stopPropagation()} onMouseDown=${(event) => { event.stopPropagation(); if (event.target === box.current) close(); }} onKeyDown=${(event) => { if (event.key === 'ArrowLeft') turn(-1); if (event.key === 'ArrowRight') turn(1); }}>
+    <header><b>${name}</b>${views.length > 1 && html`<span class="seg" role="group" aria-label="수정 전후">${views.map(([title]) => html`<button type="button" class=${title === now ? 'on' : ''} aria-pressed=${title === now} onClick=${() => pick(title)}>${title}</button>`)}</span>`}<span class="grow"></span><button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></header><${Framed} src=${src} hit=${hit} alt=${`${name} ${now}`} /></dialog>`;
+}
 
 /** 먼저 끝나야 하는 것부터 차례대로. 어느 화면에서나 같은 순서로 보인다. */
 export function inOrder(tasks) {
@@ -322,11 +340,6 @@ export function useDoc({ doc: given, save, locked }) {
         : html`<button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button><${Button} small kind="main" disabled=${text === was.current} run=${async () => { await save(text, was.current); setSaved({ was: was.current, text }); setText(undefined); }}>저장</${Button}>`)}`;
   const writing = text !== undefined && html`<textarea class="code" aria-label=${`${doc.title} 편집`} spellcheck="false" rows=${Math.min(40, Math.max(10, text.split('\n').length + 1))} value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`;
   return { doc, buttons, writing, changed: fresh && view === 'diff', source: doc.text.replace(/^---\n[\s\S]*?\n---\n/, '') };
-}
-export function Doc({ open: opened = true, ...given }) {
-  const { doc, buttons, writing, changed, source } = useDoc(given);
-  return html`<article class="doc" data-path=${doc.path}><header><b>${doc.title}</b><code title=${doc.path}>${doc.path}</code><span class="grow"></span>${buttons}</header>
-    ${writing || (opened && (changed ? html`<${DiffLines} lines=${lineDiff(doc.old, doc.text)} />` : html`<${Text} source=${source} skipTitle />`))}</article>`;
 }
 
 /** 여러 가지를 한 번에 보지 않게 하나씩 고르는 줄 */

@@ -344,7 +344,7 @@ export function handleTask(game: Game, task: string, title: string, way: 'out' |
     if (removed) try { revertTask(game.root, configOf(game), removed, reason); return undefined; } catch { /* 겹치면 아래에서 AI가 넣는다. */ }
   }
   const commit = mergeCommit(game.root, configOf(game).mainBranch, task);
-  if (!commit) throw new Problem('병합 전 작업');
+  if (!commit) throw new Problem('아직 합치지 않은 작업');
   const id = `n${Date.now().toString(36)}`;
   const { stdout } = spawnSync('git', ['-c', 'core.quotepath=false', 'show', '--format=%B', commit], { cwd: game.root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   writeText(join(folder(game), `${id}.diff`), stdout);

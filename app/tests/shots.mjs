@@ -16,7 +16,7 @@ page.on('pageerror', (error) => errors.push(error.message));
 page.on('console', (one) => { if (one.type() === 'error' && !/404/.test(one.text())) errors.push(one.text()); });
 const at = (rest) => `#/${encodeURIComponent(game)}/${rest}`;
 const places = [['1-회의', at(`meet/${meet}`)], ['2-기획', at('plan')], ['3-작업', at('work')], ['4-플레이', at('play')], ['5-기능', at('features')], ['6-깃', at('git')], ['7-프로파일링', at('profile')], ['설정', at('settings')], ['프로젝트', '#/']];
-if (fake) places.push(['1-회의-새로', at('meet/new')], ['2-기획-질문', at('plan/p2')], ['2-기획-쓰는-중', at('plan/p3')], ['2-기획-명세', at('plan/p1'), '.tabs button:nth-child(2)'], ['3-작업-상세', at('work/F14-02'), '.sheet > header .btn'], ['3-작업-코드', at('work/F03-01'), '.tabs button:nth-child(4)'], ['5-기능-이야기', at('features/F09'), '.feature-head .btn'], ['새-프로젝트', '#/-/new'], ['기존-게임-열기', '#/-/open']);
+if (fake) places.push(['1-회의-새로', at('meet/new')], ['2-기획-질문', at('plan/p2')], ['2-기획-쓰는-중', at('plan/p3')], ['2-기획-명세', at('plan/p1'), '.tabs button:nth-child(2)'], ['3-작업-상세', at('work/F14-02'), '.sheet-acts .btn:has-text("대화")'], ['3-작업-모두-완료', '#/puzzle/work'], ['3-작업-문서', at('work/F14-02'), '.sheet .tabs button:nth-child(2)'], ['3-작업-코드', at('work/F03-01'), '.tabs button:nth-child(4)'], ['5-기능-이야기', at('features/F09'), '.feature-head .btn'], ['새-프로젝트', '#/-/new'], ['기존-게임-열기', '#/-/open']);
 for (const one of more) places.push([one.slice(0, one.indexOf('=')), at(one.slice(one.indexOf('=') + 1))]);
 let bad = 0;
 for (const [label, width, height] of [['큰-창', 1600, 950], ['작은-창', 820, 560]]) {

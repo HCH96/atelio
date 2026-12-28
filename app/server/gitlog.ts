@@ -60,7 +60,7 @@ function begun(game: Game): Map<string, number[]> {
 export function commits(game: Game, branch: string): { commits: CommitView[] } {
   const { mainBranch } = configOf(game);
   const known = git(game.root, 'for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads').split('\n').map((line) => line.split(' ')).find(([name]) => name === branch);
-  if (!known) throw new Problem('없는 브랜치. 병합됐으면 main에 있음');
+  if (!known) throw new Problem('없는 브랜치. 합쳤으면 main에 있음');
   const views = taskViews(game);
   const raw = remember(`git ${game.root} ${branch}`, `${headStamp(game)}${known[1]}`, () => read(game, branch === mainBranch ? `refs/heads/${mainBranch}` : `refs/heads/${mainBranch}..refs/heads/${branch}`));
   const tasks = new Map(views.map((task) => [task.id, task]));
@@ -76,7 +76,7 @@ export function commits(game: Game, branch: string): { commits: CommitView[] } {
       const id = task || revert;
       const feature = id.split('-')[0] || (/^(F\d+)\b/.exec(subject)?.[1] ?? '');
       const base = { hash, short: hash.slice(0, 7), at, subject, files: files.length, ...(id ? { task: id } : {}), ...(names.has(feature) ? { feature, featureName: names.get(feature)! } : {}) };
-      if (branch !== mainBranch) return { ...base, kind: 'other', title: subject, cannot: '병합 전 커밋. 취소는 작업에서' };
+      if (branch !== mainBranch) return { ...base, kind: 'other', title: subject, cannot: '합치기 전 커밋. 취소는 작업에서' };
       if (revert || undo) return { ...base, kind: 'revert', title: subject.replace(/^되돌림: (?:F\d+-\d+ )?/, ''), cannot: undo ? '문서를 되돌린 커밋. 재수정은 기능에서' : '되돌린 커밋. 복구는 작업의 다시 적용' };
       if (task) {
         const again = seen.has(task); // 한 작업이 두 번 합쳐졌으면 마지막 것만 되돌린다.

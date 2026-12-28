@@ -38,11 +38,11 @@ export interface TaskView {
 }
 
 export const STAGE_NAMES: Partial<Record<Step, string>> = {
-  plan: '계획', 'write-tests': '테스트 작성', 'check-tests': '테스트 점검', implement: '구현', checks: '자동 검사', review: '리뷰', merge: '병합',
+  plan: '계획', 'write-tests': '테스트 작성', 'check-tests': '테스트 점검', implement: '구현', checks: '자동 검사', review: '리뷰', merge: '합치기',
 };
 const DOING: Partial<Record<Step, string>> = {
   prepare: '준비 중', plan: '계획 작성 중', 'write-tests': '테스트 작성 중', 'check-tests': '테스트 점검 중', implement: '구현 중',
-  checks: '자동 검사 중', review: '코드 리뷰 중', merge: '병합 중', answer: '질문에 답변 중',
+  checks: '자동 검사 중', review: '코드 리뷰 중', merge: '합치는 중', answer: '질문에 답변 중',
 };
 export const CAUSE_NAMES = Object.fromEntries(Object.entries(CAUSES).map(([name, cause]) => [cause, name])) as Record<FixCause, string>;
 
@@ -211,7 +211,7 @@ function taskView(game: Game, task: Task, done: Committed, last: ReturnType<type
   const line = {
     running: DOING[state?.step ?? 'implement'] ?? '실행 중',
     queued: waiting.length > 0 ? `${before.join(', ')} 완료 후 시작` : !alive && isStarting(game) ? '곧 시작' : !alive ? (record.prepared ? '중지됨. 루프 시작 시 재개' : '루프 시작 대기')
-      : state?.state === 'merge-wait' ? '앞 작업 병합 대기' : state?.reason?.includes('기다림') ? '같은 파일을 바꾸는 작업 대기' : '슬롯 대기',
+      : state?.state === 'merge-wait' ? '앞 작업 다음 차례' : state?.reason?.includes('기다림') ? '같은 파일을 바꾸는 작업 대기' : '자리 나면 시작',
     ask: '답변 대기', plan: '계획 승인 대기', stuck: record.questions.some(({ aiError, answer }) => aiError && !answer) ? 'AI 실행 오류로 중단' : '재시도 횟수 초과',
     done: '병합됨', reverted: '되돌림',
   }[status];

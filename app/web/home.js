@@ -39,7 +39,7 @@ const MODELS = [['opus', 'Opus · 정밀'], ['sonnet', 'Sonnet · 빠름'], ['ha
 function Options({ value, change }) {
   const set = (part) => change({ ...value, ...part });
   return html`<div class="options">
-    <label><b>슬롯</b><select value=${value.slots} onChange=${(event) => set({ slots: Number(event.target.value) })}>${[1, 2, 3, 4].map((count) => html`<option value=${count}>${count}개</option>`)}</select><small>동시 실행 작업 수. 많을수록 빠르고 사용량도 큼</small></label>
+    <label><b>동시 작업</b><select value=${value.slots} onChange=${(event) => set({ slots: Number(event.target.value) })}>${[1, 2, 3, 4].map((count) => html`<option value=${count}>${count}개</option>`)}</select><small>한 번에 만드는 작업 수. 많을수록 빠르고 사용량도 큼</small></label>
     <fieldset><legend><b>에이전트별 모델</b></legend>${Object.entries(ROLES).map(([role, name]) => { const choice = value.roles[role]; return html`<label class="role"><span>${name}</span><select value=${choice.model} onChange=${(event) => set({ roles: { ...value.roles, [role]: { ...choice, model: event.target.value } } })}>${MODELS.map(([model, title]) => html`<option value=${model}>${title}</option>`)}${!MODELS.some(([model]) => model === choice.model) && html`<option value=${choice.model}>${choice.model}</option>`}</select></label>`; })}</fieldset>
     <label><b>무거움 트랙 파일</b><textarea rows="3" value=${value.heavy.join('\n')} onInput=${(event) => set({ heavy: event.target.value.split('\n') })}></textarea><small>한 줄에 하나. 해당 파일을 바꾸는 작업은 무거움 트랙, 계획부터 승인</small></label>
     <label><b>알림</b><select value=${value.notify} onChange=${(event) => set({ notify: event.target.value })}><option value="windows">윈도우 알림</option><option value="none">끄기</option></select></label></div>`;

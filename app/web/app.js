@@ -101,7 +101,7 @@ function Game({ game, page, id, more, state, error }) {
   return html`${(played || page === 'play') && html`<div class="keep" key="play" hidden=${page !== 'play'}><${Play} game=${game} state=${state} open=${setTask} trying=${trying} stopTrying=${() => setTrying(undefined)} replays=${replays} replay=${replay} past=${past} setPast=${setPast} trip=${trip} tryOut=${tryOut} scene=${scene} showScene=${showScene} tapeOf=${tapeOf} away=${page !== 'play'} /></div>`}${{
     play: () => null, meet: () => html`<${Meet} game=${game} state=${state} id=${id} more=${more} />`, plan: () => html`<${Plan} game=${game} state=${state} id=${id} more=${more} />`, work: () => html`<${Work} game=${game} state=${state} />`,
     features: () => html`<${Features} game=${game} state=${state} id=${id} />`, git: () => html`<${GitLog} game=${game} id=${id} />`, profile: () => html`<${Profile} game=${game} />`, settings: () => html`<${Settings} game=${game} />`,
-  }[page]()}${sheet && html`<${TaskSheet} key=${sheet} game=${game} state=${state} id=${sheet} close=${() => { if (task) setTask(undefined); else if (read()[1] === 'work') go(game, 'work'); }} tryOut=${tryOut} showScene=${showScene} can=${state.engine.can} />`}`;
+  }[page]()}${sheet && html`<${TaskSheet} key=${sheet} game=${game} state=${state} id=${sheet} close=${() => { if (task) setTask(undefined); else if (read()[1] === 'work') go(game, 'work'); }} tryOut=${tryOut} showScene=${showScene} />`}`;
 }
 
 /** 손을 옮기지 않고 하는 것. Ctrl+1~7 화면, Ctrl+N 새 회의, Ctrl+Enter 그 화면의 가장 중요한 단추, 위아래 화살표로 목록 옮기기 */

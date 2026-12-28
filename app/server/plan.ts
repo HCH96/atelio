@@ -24,12 +24,21 @@ function fix(game: Game, id: string): Feedback {
 const fixStatus = ({ status, proposal }: Feedback): PlanStatus => (status !== 'ready' ? status : proposal?.kind === 'question' ? 'asking' : proposal?.kind === 'feature' ? 'failed' : 'ready');
 const TOO_BIG = '수정보다 새 기능에 해당. 회의에서 새 기능으로 넘기거나 수정할 범위만 입력';
 
-export interface PlanItem { id: string; kind: 'feature' | 'fix'; title: string; status: PlanStatus; at: number; retryAt?: number }
+export interface PlanItem {
+  id: string; kind: 'feature' | 'fix'; title: string; status: PlanStatus; at: number; retryAt?: number;
+  /** 중심 기능의 카테고리. 초안이 나오기 전에는 빈 글자 */
+  category: string;
+  /** 승인하며 만든 작업. 작업 화면이 기획끼리 묶을 때 쓴다. */
+  tasks: string[];
+}
 
-export const plans = (game: Game): PlanItem[] => [
-  ...talks(game).map((item): PlanItem => ({ id: item.id, kind: 'feature', title: titleOf(item), status: item.status, at: item.said.at(-1)?.at ?? item.startedAt, ...(item.retryAt ? { retryAt: item.retryAt } : {}) })),
-  ...feedbacks(game).filter(({ from }) => from === 'meet').map((item): PlanItem => ({ id: item.id, kind: 'fix', title: fixTitle(item), status: fixStatus(item), at: item.talked?.at(-1)?.at ?? item.at, ...(item.retryAt ? { retryAt: item.retryAt } : {}) })),
-].filter(({ status }) => status !== 'dropped').sort((a, b) => b.at - a.at);
+export const plans = (game: Game): PlanItem[] => {
+  const known = new Map(features(game).map(({ id, category }) => [id, category]));
+  return [
+    ...talks(game).map((item): PlanItem => ({ id: item.id, kind: 'feature', title: titleOf(item), status: item.status, at: item.said.at(-1)?.at ?? item.startedAt, category: item.draft?.features.find(({ id }) => id === item.feature)?.category ?? known.get(item.feature) ?? '', tasks: item.tasks ?? [], ...(item.retryAt ? { retryAt: item.retryAt } : {}) })),
+    ...feedbacks(game).filter(({ from }) => from === 'meet').map((item): PlanItem => ({ id: item.id, kind: 'fix', title: fixTitle(item), status: fixStatus(item), at: item.talked?.at(-1)?.at ?? item.at, category: item.proposal?.kind === 'fix' ? known.get(item.proposal.feature) ?? item.proposal.category : '', tasks: item.task ? [item.task] : [], ...(item.retryAt ? { retryAt: item.retryAt } : {}) })),
+  ].filter(({ status }) => status !== 'dropped').sort((a, b) => b.at - a.at);
+};
 
 /** 새로 만드는 기능이면 그 이름. 있는 기능에 더하는 것이면 기능 이름만으로는 무엇인지 알 수 없어 작업의 제목을 쓴다. */
 const titleOf = ({ draft, feature, title }: Talk): string => draft?.features.find(({ id }) => id === feature)?.name ?? (title.length > 30 ? draft?.tasks[0]?.title : undefined) ?? title; // 회의 이름은 짧다. 말을 그대로 옮긴 긴 이름일 때만 작업 이름을 쓴다.

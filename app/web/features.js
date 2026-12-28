@@ -1,7 +1,8 @@
 // 기능. 카테고리별로 어디까지 됐는지 보고, 누르면 규칙과 작업과 결정 이유가 나온다. 문서도 여기서 고친다.
 import { useEffect, useRef, useState } from './vendor/preact.js';
-import { api, Doc, go, Head, html, Icon, inGame, link, Mark, Tabs, Text, Track, useData, useDoc, Wait, when } from './core.js';
+import { api, go, Head, html, Icon, inGame, link, Mark, Tabs, Text, Track, useData, useDoc, Wait, when } from './core.js';
 import { SideTalk } from './meet.js';
+import { PaperPage, parse, Rich, ruleCount, Rules } from './paper.js';
 
 const STATE = { planned: ['기획됨', 'wait', '·'], making: ['구현 중', 'run', '▶'], done: ['완료', 'done', '✓'] };
 const Tag = ({ state }) => { const [name, tone, sign] = STATE[state]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${name}</span>`; };
@@ -11,34 +12,25 @@ function Detail({ game, id, state }) {
   const [talking, setTalking] = useState(false);
   if (!feature) return html`<section class="main-pane"><${Wait} error=${error} /></section>`;
   if (feature.missing) return html`<section class="main-pane"><${Wait} error="기능 없음. 문서에서 빠졌거나 주소가 다름" back=${[link(game, 'features'), '첫 기능 열기']} /></section>`;
-  return html`<${Page} game=${game} feature=${feature} talk=${!talking && (() => setTalking(true))} />
+  return html`<${Page} game=${game} feature=${feature} names=${state.names} talk=${!talking && (() => setTalking(true))} />
     ${talking && html`<${SideTalk} key=${id} game=${game} state=${state} about=${{ kind: 'feature', id: feature.id, title: feature.name }} close=${() => setTalking(false)} />`}`;
 }
 
-/** 명세에서 첫 문단은 이름 아래로, 코드 위치는 접어서 맨 아래로 보낸다. 나머지는 적힌 순서 그대로 */
-export function pieces(source) {
-  const text = source.replace(/^\s*# .*\n+/, '');
-  const [, lead = ''] = /^((?![#|`>-]|\d+\.)[^\n]+(?:\n(?![#|`>-]|\d+\.)[^\n]+)*)/.exec(text) ?? [];
-  const parts = text.slice(lead.length).split(/^(?=## )/m);
-  const code = parts.filter((part) => part.startsWith('## 코드 위치'));
-  return { lead, body: parts.filter((part) => !code.includes(part)).join('').trim().replace(/^## 규칙\n+/, ''), code: code.join('\n').replace(/^## .*\n+/gm, '').trim() };
-}
-
-function Page({ game, feature, talk }) {
+function Page({ game, feature, names, talk }) {
   const [tab, setTab] = useState('rules');
   const save = (doc) => (text, was) => api(inGame(game, 'doc'), { path: doc.path, text, was });
   const of = (kind) => feature.docs.filter((doc) => doc.kind === kind);
   const [[spec, ...specs], designs] = [of('spec'), of('design')];
   const main = useDoc({ doc: spec ?? { path: '', title: '', text: '' }, save: spec && save(spec) });
-  const { lead, body, code } = pieces(main.source);
-  const rules = main.source.match(/^\s*- R\d+ /gm)?.length;
+  const { lead, parts } = parse(main.source);
+  const refs = { game, names };
   return html`<section class="main-pane feature"><header class="feature-head"><div><small>${feature.category}</small><h2>${feature.name}</h2></div><span class="row-buttons">${tab === 'rules' && main.buttons}
         ${talk && html`<button type="button" class="btn small" onClick=${talk}><${Icon} of="meet" />대화</button>`}</span>
-        ${lead && html`<${Text} source=${lead} />`}<p><${Tag} state=${feature.state} />${feature.total > 0 && html`<span class="quiet">작업 ${feature.done}/${feature.total}</span>`}<span class="id" title=${spec?.path}>${feature.id}</span>${feature.needs > 0 && html`<a class="mark ask" href=${link(game, 'work')}>확인 필요 <b class="badge">${feature.needs}</b></a>`}</p></header>
-      <${Tabs} label="기능" now=${tab} pick=${setTab} items=${[['rules', '규칙', rules], ['tasks', '작업', feature.tasks.length], ['why', '결정 이유', designs.length + feature.changes.length]]} />
-      <div class="papers">${tab === 'rules' ? (spec ? html`<article class="rules" data-path=${spec.path}>${main.writing || html`<${Text} source=${body} />${code && html`<details><summary>코드 위치</summary><${Text} source=${code} /></details>`}`}</article>${specs.map((doc) => html`<${Doc} key=${doc.path} doc=${doc} save=${save(doc)} />`)}` : html`<p class="quiet">명세 없음. 기획 문서만 있음</p>`)
+        ${lead && html`<p class="text"><${Rich} text=${lead} refs=${refs} /></p>`}<p><${Tag} state=${feature.state} />${feature.total > 0 && html`<span class="quiet">작업 ${feature.done}/${feature.total}</span>`}<span class="id" title=${spec?.path}>${feature.id}</span>${feature.needs > 0 && html`<a class="mark ask" href=${link(game, 'work')}>확인 필요 <b class="badge">${feature.needs}</b></a>`}</p></header>
+      <${Tabs} label="기능" now=${tab} pick=${setTab} items=${[['rules', '규칙', ruleCount(main.source) || undefined], ['tasks', '작업', feature.tasks.length], ['why', '결정 이유', designs.length + feature.changes.length]]} />
+      <div class="papers">${tab === 'rules' ? (spec ? html`<article class="rules" data-path=${spec.path}>${main.writing || html`<${Rules} parts=${parts} refs=${refs} />`}</article>${specs.map((doc) => html`<${PaperPage} key=${doc.path} bare doc=${doc} save=${save(doc)} refs=${refs} />`)}` : html`<p class="quiet">명세 없음. 기획 문서만 있음</p>`)
         : tab === 'tasks' ? (feature.tasks.length > 0 ? html`<ul class="rows">${feature.tasks.map((task) => html`<li key=${task.id}><a href=${link(game, 'work', task.id)}><span class="id">${task.id}</span><b>${task.title}</b>${task.cause && html`<small>수정</small>`}<${Track} grade=${task.grade} /><${Mark} status=${task.status} /></a></li>`)}</ul>` : html`<p class="quiet">작업 없음</p>`)
-          : html`${designs.map((doc) => html`<${Doc} key=${doc.path} doc=${doc} save=${save(doc)} />`)}${feature.changes.length > 0 && html`<section><h3>규칙 변경 기록</h3><ol class="story">${feature.changes.map(({ at, what, why }) => html`<li><time>${when(at)}</time><div><b>${what}</b>${why && html`<${Text} source=${why} />`}</div></li>`)}</ol></section>`}${designs.length + feature.changes.length === 0 && html`<p class="quiet">기록 없음</p>`}`}</div></section>`;
+          : html`${designs.map((doc) => html`<${PaperPage} key=${doc.path} bare doc=${doc} save=${save(doc)} refs=${refs} />`)}${feature.changes.length > 0 && html`<section><h3>규칙 변경 기록</h3><ol class="story">${feature.changes.map(({ at, what, why }) => html`<li><time>${when(at)}</time><div><b>${what}</b>${why && html`<${Text} source=${why} />`}</div></li>`)}</ol></section>`}${designs.length + feature.changes.length === 0 && html`<p class="quiet">기록 없음</p>`}`}</div></section>`;
 }
 
 /** 카테고리 하나가 어디까지 됐는지. 기능이 몇 개든 막대 하나 */

@@ -328,7 +328,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
     name: '설정과 문서', run: ({ root }) => {
       const config = loadConfig(root);
       const branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
-      if (branch !== config.mainBranch) return `지금 브랜치(${branch})가 설정의 브랜치(${config.mainBranch})와 다름. 루프는 ${config.mainBranch}에 병합`;
+      if (branch !== config.mainBranch) return `지금 브랜치(${branch})가 설정의 브랜치(${config.mainBranch})와 다름. 루프는 ${config.mainBranch}에 합침`;
       const missing = Object.values(config.docs).filter((folder) => !existsSync(join(root, folder)));
       for (const folder of missing) mkdirSync(join(root, folder), { recursive: true });
       return run(root, 'check-ignore', '-q', '.workflow/x').status === 0 ? '' : '작업 기록 폴더(.workflow)가 커밋될 수 있음. .gitignore에 .workflow/ 추가';
@@ -343,7 +343,7 @@ const STEPS: { name: string; run: (game: Game) => Promise<string> | string }[] =
       }
       for (const { name, run: command, timeoutMinutes } of commands.checks) {
         const { ok, text } = await shell(command, root, timeoutMinutes);
-        if (!ok) return `"${name}" 검사가 현재 게임에서 실패. 병합 불가. 플레이 화면에 "검사가 실패하는 것을 고쳐 줘" 입력\n${tail(text)}`;
+        if (!ok) return `"${name}" 검사가 현재 게임에서 실패. 합치기 불가. 플레이 화면에 "검사가 실패하는 것을 고쳐 줘" 입력\n${tail(text)}`;
       }
       return '';
     },

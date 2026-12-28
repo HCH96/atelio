@@ -1,4 +1,4 @@
-// 작업 화면. 슬롯마다 도는 에이전트, 다음 차례, 합치기 줄, 로그, 그리고 사람이 답할 것을 선택지로 만든다.
+// 작업 화면. 자리마다 도는 에이전트, 다음 차례, 합치기 줄, 로그, 그리고 사람이 답할 것을 선택지로 만든다.
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Role } from '../../kit/loop/config.ts';
@@ -13,7 +13,7 @@ import { activity, eventsOf, loopView, openQuestions, STAGE_NAMES, taskViews, ty
 const AGENT: Partial<Record<Step, [Role, string]>> = {
   plan: ['implement', '계획'], 'write-tests': ['writeTests', '테스트 작성'], 'check-tests': ['checkTests', '테스트 점검'], implement: ['implement', '구현'], review: ['review', '리뷰'], answer: ['answer', '질문 답변'],
 };
-const SCRIPT: Partial<Record<Step, string>> = { prepare: '준비', checks: '자동 검사', merge: '병합' };
+const SCRIPT: Partial<Record<Step, string>> = { prepare: '준비', checks: '자동 검사', merge: '합치기' };
 export const STEP_TITLES: Record<string, string> = { design: '회의, 문답', spec: '명세', split: '초안 작성', prepare: '준비', answer: '질문 답변', ...STAGE_NAMES };
 
 type StateEvent = WorkflowEvent & { type: 'state' };
@@ -29,7 +29,7 @@ function nowOf(events: WorkflowEvent[]): Map<string, Now> {
   return found;
 }
 
-/** 게임마다 어느 슬롯에 무엇이 있었는지. 하나가 끝나도 다른 것의 자리가 바뀌지 않게 한다. */
+/** 게임마다 어느 자리에 무엇이 있었는지. 하나가 끝나도 다른 것의 자리가 바뀌지 않게 한다. */
 const seats = new Map<string, (string | undefined)[]>();
 function seat(game: Game, ids: string[], slots: number): (string | undefined)[] {
   const next = Array.from({ length: Math.max(slots, ids.length) }, (_, index) => { const id = seats.get(game.id)?.[index]; return id && ids.includes(id) ? id : undefined; });
@@ -60,13 +60,17 @@ export function workView(game: Game) {
   const byId = new Map(working.map((task) => [task.id, task]));
   const waiting = tasks.filter(({ status }) => status === 'queued').map((task) => ({ task, record: store.load(task.id) }));
   const finished = ({ record }: typeof waiting[number]): boolean => record.prepared && record.phase === 'merge';
-  const why = (task: TaskView): string => (task.waits.length > 0 ? `${task.waits.join(', ')} 다음` : !loop.running ? (loop.starting ? '곧 시작' : '루프를 켜면 시작') : /기다림/.test(now.get(task.id)?.reason ?? '') ? now.get(task.id)!.reason : '슬롯이 비면 시작');
+  const titles = new Map(tasks.map(({ id, title }) => [id, title]));
+  const after = ({ waits }: TaskView): string => `「${titles.get(waits[0]) ?? waits[0]}」${waits.length > 1 ? ` 외 ${waits.length - 1}개` : ''} 다음에 시작`;
+  // 키트가 적은 까닭에는 작업 번호와 파일 이름이 들어 있다. 순서만 기다리는 것이면 짧게, 다른 까닭이면 그대로 보인다.
+  const held = (task: TaskView): string => { const reason = now.get(task.id)?.reason ?? ''; return !/기다림/.test(reason) ? '' : /같은 파일/.test(reason) ? '같은 파일을 바꾸는 작업 다음에 시작' : reason; };
+  const why = (task: TaskView): string => (task.waits.length > 0 ? after(task) : !loop.running ? (loop.starting ? '곧 시작' : '루프를 켜면 시작') : held(task) || '자리 나면 시작');
   return {
     loop, slots: seat(game, working.map(({ id }) => id), config.slots).map((id) => (id ? job(byId.get(id)!) : null)),
     // 키트와 같은 순서: 시작했던 것을 먼저, 그다음 번호 순서
     queue: waiting.filter((item) => !finished(item)).sort((a, b) => Number(b.record.prepared) - Number(a.record.prepared)).map(({ task }) => ({ id: task.id, title: task.title, grade: task.grade, reason: why(task) })),
     merge: [...running.filter(({ id }) => now.get(id)?.merging).map(({ id, title }) => ({ id, title, now: true, reason: '' })),
-      ...waiting.filter(finished).sort((a, b) => (a.record.finished ?? 0) - (b.record.finished ?? 0)).map(({ task }) => ({ id: task.id, title: task.title, reason: now.get(task.id)?.reason || (loop.running ? '앞의 합치기를 기다림' : '루프를 켜면 합침') }))],
+      ...waiting.filter(finished).sort((a, b) => (a.record.finished ?? 0) - (b.record.finished ?? 0)).map(({ task }) => ({ id: task.id, title: task.title, reason: !loop.running ? '루프를 켜면 합침' : /^(?:선행 작업|F\d+-\d+) /.test(now.get(task.id)?.reason ?? '') ? '앞 작업 다음 차례' : now.get(task.id)?.reason || '앞 작업 다음 차례' }))],
     log: logOf(events).slice(-120),
   };
 }
@@ -78,13 +82,13 @@ export function logOf(events: WorkflowEvent[]): { at: number; text: string; kind
   return events.flatMap((event) => {
     const line = (text: string, kind: '' | 'good' | 'bad' | 'mine' = '') => [{ at: Date.parse(event.at), text, kind }];
     switch (event.type) {
-      case 'run': return event.action === 'start' ? line(`루프 켜짐 (슬롯 ${event.slots})`) : line(`루프 꺼짐: ${short(event.reason)}`, /모두 처리함|사람이 멈춤/.test(event.reason) ? '' : 'bad');
+      case 'run': return event.action === 'start' ? line(`루프 켜짐 (동시 작업 ${event.slots}개)`) : line(`루프 꺼짐: ${short(event.reason)}`, /모두 처리함|사람이 멈춤/.test(event.reason) ? '' : 'bad');
       case 'state': {
         if (!event.task) return [];
         if (event.state === 'running') return event.step && !['split', 'spec', 'design'].includes(event.step) ? line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} 시작`) : [];
         if (event.state === 'human') return ['고칠 내용 승인', '값 맞추기'].includes(event.reason ?? '') ? [] : line(`${event.task} 확인 필요: ${short(event.reason ?? '')}`, 'mine');
-        if (event.state === 'merge-wait') return line(`${event.task} 병합 대기${event.reason ? `: ${short(event.reason)}` : ''}`);
-        if (event.state === 'done') return line(`${event.task} ${event.reason ?? 'main에 병합'}`, event.reason ? '' : 'good');
+        if (event.state === 'merge-wait') return line(`${event.task} 합치기 대기${event.reason ? `: ${short(event.reason)}` : ''}`);
+        if (event.state === 'done') return line(`${event.task} ${event.reason ?? '게임에 합침'}`, event.reason ? '' : 'good');
         return event.reason ? line(`${event.task} ${short(event.reason)}`) : line(`${event.task} 대기`);
       }
       case 'result': return line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} ${event.ok ? '통과' : `실패: ${short(event.reason ?? '')}`}`, event.ok ? '' : 'bad');

@@ -19,7 +19,7 @@ const span = (ms: number): string => { const seconds = Math.round(ms / 1000); if
 const waitName = (event: WorkflowEvent | undefined): string => {
   if (event?.type !== 'state') return '루프 질문';
   const { reason = '', step } = event;
-  return step === 'plan' ? '계획 승인' : step === 'merge' ? '병합 중단' : /모두 실패|오류/.test(reason) ? '실패 확인' : ['기획 승인', '기획 질문에 답', '고칠 내용 승인', '값 맞추기'].includes(reason) ? { '기획 질문에 답': '기획 질문', '고칠 내용 승인': '수정 승인' }[reason] ?? reason : '루프 질문';
+  return step === 'plan' ? '계획 승인' : step === 'merge' ? '합치기 중단' : /모두 실패|오류/.test(reason) ? '실패 확인' : ['기획 승인', '기획 질문에 답', '고칠 내용 승인', '값 맞추기'].includes(reason) ? { '기획 질문에 답': '기획 질문', '고칠 내용 승인': '수정 승인' }[reason] ?? reason : '루프 질문';
 };
 
 const day = (at: number): string => { const one = new Date(at); return `${one.getFullYear()}-${String(one.getMonth() + 1).padStart(2, '0')}-${String(one.getDate()).padStart(2, '0')}`; };
@@ -91,7 +91,7 @@ export function profileOf(source: WorkflowEvent[], names: Map<string, string>, t
 
   /** 시간 줄에 그릴 구간. 루프가 꺼져 있던 때는 뺀다. */
   const lanes = parts.filter(({ kind, start: from, end }) => kind !== 'off' && end > from).map(({ feature, task, kind, step, start: from, end, open }) => ({
-    id: task, feature, title: task === feature ? featureName(feature) : taskName(task), kind: worked({ kind } as Slice) ? 'work' : kind === 'human' ? 'human' : 'wait', what: step ? STEP_TITLES[step] ?? step : kind === 'human' ? '내 답 대기' : kind === 'merge-wait' ? '병합 대기' : '슬롯 대기', start: from, end, ...(open ? { open } : {}),
+    id: task, feature, title: task === feature ? featureName(feature) : taskName(task), kind: worked({ kind } as Slice) ? 'work' : kind === 'human' ? 'human' : 'wait', what: step ? STEP_TITLES[step] ?? step : kind === 'human' ? '내 답 대기' : kind === 'merge-wait' ? '합치기 대기' : '시작 대기', start: from, end, ...(open ? { open } : {}),
   }));
 
   const [first] = steps;

@@ -52,7 +52,9 @@ function gameState(game: Game) {
     id: game.id, name: game.name, engine: { id: engineIdOf(game), name: engineOf(game).name, can: engineOf(game).can }, opening: openingOf(game), ratio: ratioOf(game).ratio, loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
     feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, talked: ___, background: ____, edits: _____, paper: ______, ...item }) => item),
     dropped: feedbacks(game).filter(({ status, droppedAt, way }) => status === 'dropped' && droppedAt && !way).sort((a, b) => b.droppedAt! - a.droppedAt!).slice(0, 8).map(({ id, text, droppedAt }) => ({ id, text, droppedAt })),
-    meets: meets(game).map(({ id, title, status, said, retryAt, decided, about, protos: made }) => ({ id, title, status, proto: meetProtos({ protos: made } as Meet).at(-1)?.status, at: said.at(-1)?.at, retryAt, open: decided.filter(({ to }) => !to).length, about })), plans: plans(game), notify: configOf(game).notify.type,
+    meets: meets(game).map(({ id, title, status, said, retryAt, decided, about, protos: made }) => ({ id, title, status, proto: meetProtos({ protos: made } as Meet).at(-1)?.status, at: said.at(-1)?.at, retryAt, open: decided.filter(({ to }) => !to).length, about })), plans: plans(game),
+    // 플레이하며 요청해서 생긴 작업. 작업 화면이 기획의 작업과 나눠 보인다.
+    asked: feedbacks(game).flatMap(({ from, task }) => (from !== 'meet' && task ? [task] : [])), notify: configOf(game).notify.type,
     toTry: trying(game, tasks), names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
   };
 }

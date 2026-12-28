@@ -144,7 +144,7 @@ export async function playPast(game: Game, task: string): Promise<string> {
   await stopPast(game);
   const config = configOf(game);
   const commit = mergeCommit(game.root, config.mainBranch, task);
-  if (!commit) throw new Problem('병합 전 작업');
+  if (!commit) throw new Problem('아직 합치지 않은 작업');
   const opened = (async () => {
     clearPast(game);
     const added = git(game.root, 'worktree', 'add', '-q', '--detach', pastFolder(game), `${commit}^`);
