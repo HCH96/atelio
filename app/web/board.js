@@ -42,6 +42,6 @@ export function Board({ game, item, said, numbers: held, at, values, start, chan
         ${item && html`<p class="picks">${[[now, '지금'], [next, 'AI 추천']].map(([value, word]) => html`<button type="button" class="link" aria-pressed=${values[index] === value} onClick=${() => pick(index, value)}>${word} ${value}${unit}</button>`)}</p>`}</div>`)}</section>`)}
     ${values && html`<footer class="board-foot">${missing ? html`<p>직접 조정할 수 없는 값. 닫고 ‘수정 승인’ 사용</p>`
         : item || moved > 0 ? html`<${Button} kind="main" run=${async () => { await api(inGame(game, item ? `feedback/${item.id}/settle` : 'board/settle'), item ? { values } : { held: numbers.map((one, index) => ({ ...one, value: values[index] })) }); done(); }}>${item ? '저장' : `${moved}개 저장`}</${Button}>` : html`<p>막대를 움직이면 게임에 바로 적용</p>`}
-      <p class="quiet">적용되지 않으면 게임 아래 ‘재시작’</p>
+      <p class="quiet">적용되지 않으면 오른쪽 아래 ‘재시작’</p>
       <p class="quiet">${item ? html`<button type="button" class="link" onClick=${() => more(numbers.map((one, index) => ({ ...one, value: values[index] })))}>다른 값</button>` : working ? html`<span class="mark run"><${Icon} of="▶" /> 게임 변경됨. 값 다시 찾는 중</span>` : newer ? html`<button type="button" class="link" onClick=${start}>새 값 보기</button>` : html`목록에 없는 값 <button type="button" class="link" onClick=${scan}>다시 찾기</button>`}</p></footer>`}`;
 }

@@ -120,6 +120,7 @@ const POST: Record<string, Handler> = {
   'projects/inspect': ({ body }) => inspect(word(body, 'folder')),
   'projects/open': ({ body }) => openProject(word(body, 'folder'), (body.options ?? {}) as Options),
   'projects/forget': ({ body }) => forget(word(body, 'id')),
+  'projects/restore': ({ body }) => forget(word(body, 'id'), false),
   'game/*/touch': inGame((game) => touch(game.id)),
   'game/*/cover': inGame((game, body) => { const image = picture(body.image); if (image) saveCover(game, image); }),
   'game/*/verify': inGame((game) => verify(game)),

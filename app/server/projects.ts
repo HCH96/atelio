@@ -12,7 +12,7 @@ import { runningLoop } from '../../kit/loop/store.ts';
 import { commitFiles, GAMES, git, HOME, Problem, readJson, writeJson, writeText } from './files.ts';
 
 export interface Game { id: string; name: string; root: string }
-interface Entry { id: string; root: string; openedAt: number }
+interface Entry { id: string; root: string; openedAt: number; hidden?: boolean }
 
 const engines = await loadEngines();
 const templatesOf = (engine: string): string => join(ENGINES, engine, 'templates');
@@ -23,7 +23,8 @@ const NOTES = '.workflow/atelio.json';
 
 const same = (a: string, b: string): boolean => resolve(a).toLowerCase() === resolve(b).toLowerCase();
 
-function entries(): Entry[] {
+/** 목록에서 제거한 것까지 */
+function every(): Entry[] {
   const list = readJson<Entry[]>(LIST) ?? [];
   // 기본 위치에 있는 것은 목록 파일이 없어져도 다시 찾는다.
   const near = existsSync(GAMES) ? readdirSync(GAMES).map((id) => join(GAMES, id)).filter((root) => existsSync(join(root, CONFIG_FILE)) && !list.some((item) => same(item.root, root))) : [];
@@ -33,6 +34,7 @@ function entries(): Entry[] {
   }
   return list;
 }
+const entries = (): Entry[] => every().filter(({ hidden }) => !hidden);
 
 function freeId(name: string, list: Entry[]): string {
   const base = name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 30) || 'game';
@@ -62,19 +64,23 @@ export const recent = () => entries().sort((a, b) => b.openedAt - a.openedAt).ma
 });
 
 export function touch(id: string): void {
-  const list = entries();
+  const list = every();
   const item = list.find((one) => one.id === id);
   if (item) writeJson(LIST, list.map((one) => (one === item ? { ...one, openedAt: Date.now() } : one)));
 }
 
-/** 목록에서만 뺀다. 폴더는 그대로 둔다. 기본 위치에 있는 것은 다시 찾아지므로 폴더가 없을 때만 뺄 수 있다. */
-export const forget = (id: string): void => writeJson(LIST, entries().filter((item) => item.id !== id));
+/** 목록에서만 뺀다. 폴더는 그대로 둔다. 기본 위치에 있는 것이 다시 찾아지지 않게 지우지 않고 숨긴다. 폴더를 다시 열면 돌아온다. */
+export function forget(id: string, hidden = true): void {
+  const item = every().find((one) => one.id === id);
+  if (hidden && item && runningLoop(item.root) !== undefined) throw new Problem('루프 실행 중. 중지 후 제거 가능');
+  writeJson(LIST, every().map(({ hidden: was, ...one }) => ((one.id === id ? hidden : was) ? { ...one, hidden: true } : one)));
+}
 
 function register(root: string, name: string): Game {
-  const list = entries();
+  const list = every();
   const known = list.find((item) => same(item.root, root));
   const entry = known ?? { id: freeId(basename(root), list), root, openedAt: 0 };
-  writeJson(LIST, [...list.filter((item) => item !== known), { ...entry, openedAt: Date.now() }]);
+  writeJson(LIST, [...list.filter((item) => item !== known), { id: entry.id, root: entry.root, openedAt: Date.now() }]);
   if (name) writeJson(join(root, NOTES), { ...readJson<object>(join(root, NOTES)), name });
   return { id: entry.id, root, name: nameOf(entry) };
 }

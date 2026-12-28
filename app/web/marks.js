@@ -143,7 +143,7 @@ export function Tools({ of }) {
   const { tool, color, choose, undo, erase, picked, marks, canUndo } = of;
   return html`<div class="tools" role="toolbar" aria-label="표시 도구">${Object.entries(TOOLS).map(([id, [name, d]]) => html`<button type="button" key=${id} class=${id === tool ? 'on' : ''} aria-pressed=${id === tool} aria-label=${name} title=${{ pick: '선택 · 옮기기, 크기 바꾸기', rect: '사각형 · Shift: 정사각형', round: '원 · Shift: 똑바른 원' }[id] ?? name} onClick=${() => choose({ tool: id })}><${Sign} d=${d} /></button>`)}<hr />
     ${Object.entries(COLORS).map(([name, value]) => html`<button type="button" key=${name} class=${`dye ${name === color ? 'on' : ''}`} aria-pressed=${name === color} aria-label=${name} title=${name} onClick=${() => choose({ color: name, tool: tool === 'pick' ? 'pen' : tool })}><i style=${{ background: value }}></i></button>`)}<hr />
-    <button type="button" aria-label="실행 취소" title="실행 취소 (Ctrl+Z)" disabled=${!canUndo} onClick=${undo}><${Sign} d=${UNDO} /></button><button type="button" aria-label=${picked === undefined ? '모두 삭제' : '선택한 표시 삭제'} title=${picked === undefined ? '모두 삭제' : '선택한 표시 삭제 (Delete)'} disabled=${marks.length === 0} onClick=${erase}><${Sign} d=${TRASH} /></button></div>`;
+    <button type="button" aria-label="실행 취소" title="실행 취소 (Ctrl+Z)" disabled=${!canUndo} onClick=${undo}><${Sign} d=${UNDO} /></button><button type="button" class="last" aria-label=${picked === undefined ? '모두 삭제' : '선택한 표시 삭제'} title=${picked === undefined ? '모두 삭제' : '선택한 표시 삭제 (Delete)'} disabled=${marks.length === 0} onClick=${erase}><${Sign} d=${TRASH} /></button></div>`;
 }
 
 /** 쓴 색마다 하나. 이름은 적어도 되고 안 적어도 된다. */

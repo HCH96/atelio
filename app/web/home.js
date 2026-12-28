@@ -7,10 +7,11 @@ const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?
 const tail = (path) => { const parts = path.split(/[\\/]/); return path.length > 48 && parts.length > 4 ? `… \\ ${parts.slice(-3).join(' \\ ')}` : path; };
 const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정 읽기 실패</span>` : game.needs > 0 ? html`<span class="mark ask">확인 필요 <b class="badge">${game.needs}</b></span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : game.left > 0 ? html`<small>남은 작업 ${game.left}개</small>` : '');
 
-const Project = ({ item, game, twin }) => (item.found ? html`<a title=${item.root} class="project" href=${link(item.id, 'meet')}>
+const Project = ({ item, game, twin, remove }) => html`<div class="project-box">${item.found ? html`<a title=${item.root} class="project" href=${link(item.id, 'meet')}>
     <span class="cover">${item.cover ? html`<img src=${flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
-    <span class="about"><b>${item.name}${twin && html` <small>${item.root.split(/[\\/]/).at(-1)}</small>`}</b><${State} game=${game} /><small class="where">${tail(item.root)}</small>${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}</span></a>`
-  : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><${Icon} of="■" /> 폴더 없음</span><small>${item.root}</small><${Button} small title="폴더와 파일은 유지" run=${() => api('projects/forget', { id: item.id })}>목록에서 제거</${Button}></span></div>`);
+    <span class="about"><b>${item.name}${twin && html` <small>${item.root.split(/[\\/]/).at(-1)}</small>`}</b><${State} game=${game} /><small class="where">${tail(item.root)}</small>${item.openedAt > 0 && html`<small>${ago(item.openedAt)}</small>`}</span></a>
+    <button type="button" class="icon take-off" title="목록에서 제거. 폴더와 파일은 유지" aria-label=${`${item.name} 목록에서 제거`} onClick=${remove}><${Icon} of="×" /></button>`
+  : html`<div class="project lost"><span class="about"><b>${item.name}</b><span class="mark stuck"><${Icon} of="■" /> 폴더 없음</span><small>${item.root}</small><${Button} small title="폴더와 파일은 유지" run=${remove}>목록에서 제거</${Button}></span></div>`}</div>`;
 
 /** 무엇으로 만들지. 버전이 여럿이면 버전도 고른다. */
 export function Engines({ engines, engine, version, pick }) {
@@ -23,8 +24,11 @@ export function Engines({ engines, engine, version, pick }) {
 
 export function Home({ home }) {
   const games = new Map(home.games.map((game) => [game.id, game]));
+  const [gone, setGone] = useState(); // 방금 제거한 것. 잠깐 되돌릴 수 있다.
+  useEffect(() => { if (!gone) return undefined; const wait = setTimeout(() => setGone(undefined), 10_000); return () => clearTimeout(wait); }, [gone]);
+  const remove = async ({ id, name }) => { try { await api('projects/forget', { id }); setGone({ id, name }); } catch (problem) { setGone({ error: problem.message }); } };
   return html`<div class="screen"><${Head} title="프로젝트"><a class="btn small" href=${link('-', 'open')}><${Icon} of="folder" />프로젝트 열기</a><a class="btn small main" href=${link('-', 'new')}><${Icon} of="plus" />새 프로젝트</a></${Head}>
-    <div class="scroll">${home.projects.length === 0 ? html`<div class="empty"><h2>프로젝트 없음</h2><p>새로 만들거나 기존 게임 폴더 열기</p></div>` : html`<div class="projects">${home.projects.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} twin=${home.projects.filter(({ name }) => name === item.name).length > 1} />`)}</div>`}</div></div>`;
+    <div class="scroll">${gone && html`<div class="just taken-off" role="status">${gone.error ? html`<span class="mark stuck"><${Icon} of="■" /> ${gone.error}</span>` : html`<span><b>${gone.name}</b> 목록에서 제거됨<br /><span class="quiet">폴더와 파일은 그대로</span></span><${Button} small run=${async () => { await api('projects/restore', { id: gone.id }); setGone(undefined); }}>되돌리기</${Button}>`}</div>`}${home.projects.length === 0 ? html`<div class="empty"><h2>프로젝트 없음</h2><p>새로 만들거나 기존 게임 폴더 열기</p></div>` : html`<div class="projects">${home.projects.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} twin=${home.projects.filter(({ name }) => name === item.name).length > 1} remove=${() => remove(item)} />`)}</div>`}</div></div>`;
 }
 
 // ---- 자세히: 새 프로젝트와 프로젝트 설정이 함께 쓴다 ----

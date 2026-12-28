@@ -25,7 +25,7 @@ const ICONS = {
   '▶': ['M8 2.2A5.8 5.8 0 1 1 2.2 8'], '✓': ['M2.8 8.6l3.4 3.4 7-7.6'], '?': ['M5.2 5.6a2.9 2.9 0 1 1 4.2 2.7c-.9.5-1.4 1-1.4 2', 'M8 11.9a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3z'], '■': ['', 'M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z'],
   '·': ['M8 4.6V8l2.2 1.6M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0z'], '↩': ['M5.6 3L2.6 6l3 3M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6'], '←': ['M9.8 3.2L5 8l4.8 4.8'], '›': ['M6.2 3.2L11 8l-4.8 4.8'], '→': ['M3 8h10M9.2 4.2L13 8l-3.8 3.8'],
   plus: ['M8 3v10M3 8h10'], folder: ['M1.9 12.4V3.9h4l1.5 1.8h6.7v6.7z'], '×': ['M4 4l8 8M12 4l-8 8'],
-  meet: ['M2.2 3h11.6v8H8.2L5 13.6V11H2.2z'], plan: ['M3.6 1.9h6l2.8 2.8v9.4H3.6zM6 7h4M6 9.8h4'], work: ['M2.2 2.8h3.2v10.4H2.2zM6.4 2.8h3.2v6.6H6.4zM10.6 2.8h3.2v4H10.6z'], play: ['M4.6 2.8l8 5.2-8 5.2z'],
+  meet: ['M2.2 3h11.6v8H8.2L5 13.6V11H2.2z'], plan: ['M3.6 1.9h6l2.8 2.8v9.4H3.6zM6 7h4M6 9.8h4'], work: ['m10 8 -5.58 5.58a0.67 0.67 0 1 1 -2 -2L8 6m4 4 2.67 -2.67m-0.33 0.33 -1.28 -1.28A1.33 1.33 0 0 1 12.67 5.45V4.67l-1.51 -1.51a4 4 0 0 0 -2.8 -1.17L6 1.97l0.61 0.55A4.12 4.12 0 0 1 8 5.6V6.67l1.33 1.33h0.78a1.33 1.33 0 0 1 0.94 0.39L12.33 9.67'], fold: ['M2.4 3.6h11.2M5.6 8h8M5.6 12.4h8'], three: ['M2.2 2.8h11.6v10.4H2.2zM6 2.8v10.4M9.8 2.8v10.4'], find: ['M7 2.4a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2zM10.4 10.4L14 14'], play: ['M4.6 2.8l8 5.2-8 5.2z'],
   features: ['M2.4 2.6h4.4v4.2H2.4zM9.2 2.6h4.4v4.2H9.2zM2.4 9.2h4.4v4.2H2.4zM9.2 9.2h4.4v4.2H9.2z'], git: ['M4.6 5.4v5.2M4.6 5.4a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM4.6 13.8a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7c0 2.6-6.8 1.4-6.8 3.6'], profile: ['M2.6 13.4V8.6M6.2 13.4V4M9.8 13.4V6.8M13.4 13.4V2.6'],
   proto: ['M6 2h4M6.6 2v4L3 12.4a1 1 0 0 0 .9 1.5h8.2a1 1 0 0 0 .9-1.5L9.4 6V2M4.8 10h6.4'],
   gear: ['M3 4.6h6.4M12.6 4.6H13M3 11.4h.4M6.6 11.4H13M11 6.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM5 13a1.6 1.6 0 1 0 0-3.2A1.6 1.6 0 0 0 5 13z'], edit: ['M3 13l.7-2.9 7-7 2.2 2.2-7 7z'], lock: ['M4 7.2h8v6H4zM5.6 7.2V5a2.4 2.4 0 0 1 4.8 0v2.2'],
@@ -310,19 +310,23 @@ export function lineDiff(before = '', after = '') {
 export const DiffLines = ({ lines }) => html`<pre class="diff">${lines.map((line) => html`<span class=${line[0] === '+' ? 'add' : line[0] === '-' ? 'cut' : line[0] === '@' ? 'at' : ''}>${line[0] === '@' ? line.replace(/^@+[^@]*@*/, '') || '⋯' : line || ' '}</span>`)}</pre>`;
 
 /** 문서 하나. 읽다가 그 자리에서 고친다. 고치는 동안 바뀐 것을 덮지 않게 처음 글을 함께 보낸다. */
-export function Doc({ doc: given, save, locked, open: opened = true }) {
+export function useDoc({ doc: given, save, locked }) {
   const [saved, setSaved] = useState(); // 저장한 글. 서버에서 다시 읽어 올 때까지 옛 글이 비치지 않게 한다.
   const doc = saved?.was === given.text ? { ...given, text: saved.text } : given;
   const [text, setText] = useState();
   const [view, setView] = useState('now');
   const fresh = doc.old !== undefined && doc.old !== '' && doc.old !== doc.text;
   const was = useRef();
-  return html`<article class="doc" data-path=${doc.path}><header><b>${doc.title}</b><code title=${doc.path}>${doc.path}</code><span class="grow"></span>
-      ${fresh && text === undefined && html`<span class="seg" role="group" aria-label="보기">${[['now', '전체'], ['diff', '변경 줄']].map(([key, name]) => html`<button type="button" class=${view === key ? 'on' : ''} aria-pressed=${view === key} onClick=${() => setView(key)}>${name}</button>`)}</span>`}
+  const buttons = html`${fresh && text === undefined && html`<span class="seg" role="group" aria-label="보기">${[['now', '전체'], ['diff', '변경 줄']].map(([key, name]) => html`<button type="button" class=${view === key ? 'on' : ''} aria-pressed=${view === key} onClick=${() => setView(key)}>${name}</button>`)}</span>`}
       ${save && (text === undefined ? html`<button type="button" class="btn small" disabled=${locked} onClick=${() => { was.current = doc.text; setText(doc.text); }}><${Icon} of="edit" />편집</button>`
-        : html`<button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button><${Button} small kind="main" disabled=${text === was.current} run=${async () => { await save(text, was.current); setSaved({ was: was.current, text }); setText(undefined); }}>저장</${Button}>`)}</header>
-    ${text !== undefined ? html`<textarea class="code" aria-label=${`${doc.title} 편집`} spellcheck="false" rows=${Math.min(40, Math.max(10, text.split('\n').length + 1))} value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`
-      : opened && (view === 'diff' && fresh ? html`<${DiffLines} lines=${lineDiff(doc.old, doc.text)} />` : html`<${Text} source=${doc.text.replace(/^---\n[\s\S]*?\n---\n/, '')} skipTitle />`)}</article>`;
+        : html`<button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button><${Button} small kind="main" disabled=${text === was.current} run=${async () => { await save(text, was.current); setSaved({ was: was.current, text }); setText(undefined); }}>저장</${Button}>`)}`;
+  const writing = text !== undefined && html`<textarea class="code" aria-label=${`${doc.title} 편집`} spellcheck="false" rows=${Math.min(40, Math.max(10, text.split('\n').length + 1))} value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`;
+  return { doc, buttons, writing, changed: fresh && view === 'diff', source: doc.text.replace(/^---\n[\s\S]*?\n---\n/, '') };
+}
+export function Doc({ open: opened = true, ...given }) {
+  const { doc, buttons, writing, changed, source } = useDoc(given);
+  return html`<article class="doc" data-path=${doc.path}><header><b>${doc.title}</b><code title=${doc.path}>${doc.path}</code><span class="grow"></span>${buttons}</header>
+    ${writing || (opened && (changed ? html`<${DiffLines} lines=${lineDiff(doc.old, doc.text)} />` : html`<${Text} source=${source} skipTitle />`))}</article>`;
 }
 
 /** 여러 가지를 한 번에 보지 않게 하나씩 고르는 줄 */

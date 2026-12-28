@@ -57,16 +57,19 @@ const top = Math.max(...Object.values(byDay)); const tall = Math.max(...days.map
 for (const { day, high } of days) say(Math.abs(high / tall - (byDay[day] ?? 0) / top) < .02, `날짜 막대 ${day}`, `그림 ${(high / tall * 100).toFixed(0)}%, 원본 ${((byDay[day] ?? 0) / top * 100).toFixed(0)}%`);
 if (!days.length) say(Object.keys(byDay).length < 2, '날짜 막대', `하루치뿐이라 그리지 않음, 원본 ${Object.keys(byDay).length}일`);
 
-// 기능 칸: 초록 칸 수와 누르면 가는 곳
-await open('features', '.map');
-const cells = await page.evaluate(() => [...document.querySelectorAll('.map section:not(.all)')].map((one) => ({ name: one.querySelector('b').textContent, text: one.querySelector('small').textContent, done: one.querySelectorAll('.cell.done').length, all: one.querySelectorAll('.cell').length, links: [...one.querySelectorAll('.cell')].map(({ hash }) => hash.split('/').at(-1)) })));
+// 기능: 카테고리마다 막대의 초록 길이와 완료 수
+await page.addInitScript(() => localStorage.setItem('features-view', 'fold'));
+await page.reload();
+await open('features', '.folds');
+while (await page.locator('.folds > section > button[aria-expanded=false]').count()) await page.locator('.folds > section > button[aria-expanded=false]').first().click();
+const cells = await page.evaluate(() => [...document.querySelectorAll('.folds > section')].map((one) => ({ name: one.querySelector('b').textContent, text: one.querySelector('.number').textContent, part: (one.querySelector('.part-bar .done')?.getBoundingClientRect().width ?? 0) / one.querySelector('.part-bar').getBoundingClientRect().width, links: [...one.querySelectorAll('li > a')].map(({ hash }) => hash.split('/').at(-1)) })));
 const files = git('ls-tree', '-r', '-z', '--name-only', 'main', 'docs/specs', 'docs/tasks').split('\0');
 const reverted = new Set(git('log', '--format=%(trailers:key=Atelio-Revert,valueonly)', 'main').split('\n').filter(Boolean));
 const merged = new Set(git('log', '--format=%(trailers:key=Atelio-Task,valueonly)', 'main').split('\n').filter((id) => id && !reverted.has(id)));
-for (const { name, text, done, all, links } of cells) {
+for (const { name, text, part, links } of cells) {
   // 작업이 모두 메인에 들어갔거나, 작업 없이 명세만 있는(원래 있던) 기능이 완료다
   const finished = links.filter((id) => files.filter((path) => path.startsWith('docs/tasks/')).map((path) => new RegExp(`/(${id}-\\d+)`).exec(path)?.[1]).filter(Boolean).every((task) => merged.has(task)));
-  say(done === finished.length && text === `${done}/${all}`, `기능 칸 ${name}`, `그림 ${done}/${all}, 원본 ${finished.length}/${links.length}`);
+  say(Math.abs(part - finished.length / links.length) < .06 && text === `${finished.length}/${links.length}`, `기능 막대 ${name}`, `그림 ${text} (${Math.round(part * 100)}%), 원본 ${finished.length}/${links.length}`);
 }
 
 // 깃 그래프: 갈래 선의 아래 끝이 갈라진 커밋의 높이에 있는지

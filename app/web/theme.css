@@ -85,6 +85,7 @@
   --float: 0 20px 60px #000000d9, 0 0 0 1px var(--edge2);
   --fast: 90ms ease-out;
   --move: 180ms cubic-bezier(.2, .8, .2, 1);
+  --glide: 280ms cubic-bezier(.3, 0, .1, 1);
 
   --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239ca4ac' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
   --pencil-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M2 30l3-9L23 3l6 6L11 27z' fill='%23ff4133' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") 2 30, crosshair;
