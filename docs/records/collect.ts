@@ -1,6 +1,6 @@
-// 게임 폴더에 남은 기록과 전후 화면을 docs/records로 옮긴다. games/와 test-projects/는 커밋하지 않으므로 여기에 증거를 남긴다.
+// 게임 폴더에 남은 기록을 docs/records로 옮긴다. games/와 test-projects/는 커밋하지 않으므로 여기에 증거를 남긴다.
 // 사용법: node docs/records/collect.ts
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readEvents, type Step } from '../../kit/loop/events.ts';
 import { timeline } from '../../kit/loop/report.ts';
@@ -14,9 +14,6 @@ import { STAGE_NAMES, taskViews } from '../../app/server/view.ts';
 import { protos } from '../../app/server/proto.ts';
 
 const here = import.meta.dirname;
-const shots = join(here, 'shots');
-rmSync(shots, { recursive: true, force: true });
-mkdirSync(shots, { recursive: true });
 const GRADES = { light: '가벼움', normal: '보통', heavy: '무거움' };
 const time = (at: number): string => new Date(at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const line = (text: string): string => text.replace(/\s+/g, ' ').replaceAll('|', '/');
@@ -47,13 +44,6 @@ for (const game of games) {
     const item = said.get(view.id);
     if (!item?.proposal) continue;
     parts.push(`### ${view.id} ${view.title}`, '', `- 한 말(${time(item.at)}): "${line([item.text, ...item.said].join(' / '))}"`, `- 원인: ${item.proposal.cause}. ${line(item.proposal.why)}`, ...item.proposal.changes.map(({ what, before, after }) => `- ${line(what)}: ${line(before)} → **${line(after)}**`), '');
-    const pictures: [string, string][] = [];
-    const put = (from: string | undefined, name: string, title: string): void => { if (from && existsSync(join(game.root, from))) { const file = `${number}-${view.id}-${name}.png`; copyFileSync(join(game.root, from), join(shots, file)); pictures.push([title, file]); } };
-    put(item.image, 'said', '찍은 화면');
-    const pair = view.shots.find(({ before }) => before);
-    put(pair?.before, 'before', '고치기 전');
-    put(pair?.after, 'after', '고친 뒤');
-    if (pictures.length > 0) parts.push(`| ${pictures.map(([title]) => title).join(' | ')} |`, `|${' --- |'.repeat(pictures.length)}`, `| ${pictures.map(([, file]) => `![](shots/${file})`).join(' | ')} |`, '');
   }
 }
 writeFileSync(join(here, '작업-기록.md'), `${parts.join('\n')}\n`);

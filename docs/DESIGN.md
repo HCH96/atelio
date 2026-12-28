@@ -1,6 +1,6 @@
 # Atelio 화면 기준
 
-모든 화면에 똑같이 쓰는 기준이다. 값은 모두 [app/web/theme.css](../app/web/theme.css) 한 파일에 있다. 예전 화면의 기준과 바꾼 과정은 [redesign/dark/](redesign/dark/README.md)에 있다.
+모든 화면에 똑같이 쓰는 기준이다. 값은 모두 [app/web/theme.css](../app/web/theme.css) 한 파일에 있다.
 
 ## 한 문장
 
