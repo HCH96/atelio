@@ -14,6 +14,7 @@ Node 24 이상과 Git이 필요하다. 키트 폴더에서 `npm install`을 한 
 | `node <키트 폴더>/loop/run.ts init` | 프로젝트 폴더에 템플릿을 넣는다. 있던 파일은 덮어쓰지 않는다 |
 | `node practice/create.ts <새 폴더>` | 연습 프로젝트를 만든다 |
 | `node <키트 폴더>/loop/run.ts check` | 설정과 커밋된 작업 문서를 확인한다. `--config 파일`로 다른 설정을 쓴다 |
+| `node <키트 폴더>/loop/run.ts checks` | 지금 폴더에서 자동 검사만 차례로 돌린다. 하나라도 실패하면 1로 끝난다. 커밋 훅에서 부르기 좋다 |
 | `node <키트 폴더>/loop/run.ts review F01` | 커밋하기 전의 명세, 작업, 계획을 리뷰 AI가 한 번 검토한다. 무거운 작업이 있을 때만 한다 |
 | `node <키트 폴더>/loop/run.ts start` | 루프를 돌린다. 멈췄거나 꺼졌으면 이어서 한다 |
 | `node <키트 폴더>/loop/run.ts start --background` | 창이나 세션을 닫아도 계속 돌게 켠다. 출력은 `.workflow/loop.log`에 남는다 |
@@ -72,6 +73,10 @@ Claude Code에서 말로 부른다. `link`는 본문을 복사하지 않고 [ski
 구현, 테스트 작성, 테스트 검사, 리뷰, 질문에 답하기(`answer`)마다 `provider`, `model`, `effort`를 고른다. `fallback`에는 사용 한도에 걸렸을 때 이어받을 모델을 차례로 적는다. `answer`가 없으면 `review`의 설정을 쓴다.
 
 `commands.runTests`는 먼저 쓴 테스트만 골라 돌리는 명령이다. `{files}` 자리에 파일 경로가 들어간다.
+
+검사(`commands.checks`)에는 화면에 보일 설명 `about`과 막는 것 `stops`(`[{ "text": "외부 파일", "rule": "이것이 지키는 규칙의 글" }]`)를 적을 수 있다. 비워도 검사는 똑같이 돈다.
+
+`criteria`에는 이 게임에서만 더 보는 기준을 적는다. `writeTests`에는 지킬 것을, `checkTests`와 `review`에는 막을 것을 한 줄씩 적으면 그 단계의 AI에게 기본 기준과 함께 준다.
 
 알림은 `"notify": { "type": "windows" }`이면 윈도우 알림으로 보내고, `"none"`이면 보내지 않는다. 예전 설정의 `"discord"`는 윈도우 알림으로 읽는다. 보내는 곳을 바꿀 때는 [loop/notify.ts](loop/notify.ts)만 고친다.
 

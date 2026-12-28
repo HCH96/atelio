@@ -19,10 +19,12 @@ import { branches, commit, commits, undoDoc } from './gitlog.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
-import { dropDecided, editDecided, handDecided, handProto, meet, meetProtos, meets, protoMeet, resumeMeets, retryMeet, sayMeet, startMeet, type About, type Meet, type To } from './meet.ts';
+import { applyOffer, dropDecided, dropOffer, editDecided, handDecided, handProto, makingOf, meet, meetProtos, meets, openOffer, protoMeet, resumeMeets, retryMeet, sayMeet, startMeet, type About, type Meet, type To } from './meet.ts';
 import { applyProto, approvePlanItem, dropPlan, editPlan, planDetail, plans, protoPlan, retryPlan, sayPlan, trackPlan } from './plan.ts';
-import { profile } from './profile.ts';
+import { advise, profile } from './profile.ts';
 import { deleteProto, dropProto, makeReal, playProto, proto, protoRatio, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
+import { startTrial } from './trial.ts';
+import { applyChanges, readChange, rulesView, saveRules, setHook, tryCheck } from './rules.ts';
 import { resumeTalks, startTalk, talks, toTry, tryDone } from './talk.ts';
 import { asksOf, chooseTask, taskLog, workView } from './work.ts';
 import { board, openBoard, scanBoard, settleBoard } from './board.ts';
@@ -89,10 +91,11 @@ const GET: Record<string, Handler> = {
   'proto/*': ({ path: [id] }) => { const { session: _s, usage: _u, idea: _i, pending: _p, ...item } = proto(id); return { ...item, ratio: protoRatio(item) }; },
   'game/*/plan/*': inGame((game, _, [id]) => planDetail(game, id)),
   'game/*/work': inGame((game) => workView(game)),
+  'game/*/rules': inGame((game) => ({ ...rulesView(game), offer: openOffer(game), making: makingOf(game) })),
   'game/*/git': inGame((game) => branches(game)),
   'game/*/git/*': inGame((game, _, [branch]) => commits(game, branch)),
   'game/*/commit/*': inGame((game, _, [hash]) => commit(game, hash)),
-  'game/*/profile': inGame((game) => profile(game)),
+  'game/*/profile/*': inGame((game, _, [period]) => profile(game, period)),
   'game/*/board': inGame((game) => board(game)),
   'game/*/tune': inGame((game) => tuningOf(game) ?? {}),
   'game/*/task/*/scene': inGame((game, _, [id]) => ({ steps: sceneOf(game, id) ?? [] })),
@@ -149,6 +152,14 @@ const POST: Record<string, Handler> = {
   'game/*/meet/*/retry': inGame((game, _, [id]) => retryMeet(game, id)),
   'game/*/meet/*/proto': inGame((game, body, [id]) => ({ id: protoMeet(game, id, word(body, 'text')).id })),
   'game/*/meet/*/proto/*/hand': inGame((game, _, [id, which]) => handProto(game, id, which)),
+  'game/*/meet/*/offer/apply': inGame((game, _, [id]) => applyOffer(game, id)),
+  'game/*/meet/*/offer/drop': inGame((game, _, [id]) => dropOffer(game, id)),
+  'game/*/rules': inGame((game, body) => saveRules(game, word(body, 'text'), word(body, 'was'))),
+  'game/*/rules/change': inGame((game, body) => applyChanges(game, [readChange(body.change)], word(body, 'stamp'))),
+  'game/*/rules/hook': inGame((game, body) => setHook(game, body.on === true)),
+  'game/*/profile/advice': inGame((game, body) => advise(game, word(body, 'period'), word(body, 'key'), word(body, 'act'), word(body, 'text'))),
+  'game/*/profile/trial': inGame((game, body) => startTrial(game, word(body, 'name'))),
+  'game/*/rules/try': inGame((game, body) => tryCheck(game, word(body, 'name'))),
   'game/*/meet/*/decided/*': inGame((game, body, [id, which]) => editDecided(game, id, which, word(body, 'text'))),
   'game/*/meet/*/decided/*/hand': inGame((game, body, [id, which]) => handDecided(game, id, which, word(body, 'to') as To)),
   'game/*/meet/*/decided/*/drop': inGame((game, _, [id, which]) => dropDecided(game, id, which)),

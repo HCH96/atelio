@@ -39,10 +39,8 @@
 
   /* 그림. 한 색을 밝기로만 나눈다. 큰 것부터 밝다. */
   --w1: #6fb1ff;
-  --w2: #528dd2;
   --w3: #3d6fa9;
   --w4: #2d5483;
-  --w5: #223f62;
   --line: #4b545b;
   --pencil: #ff4133;
   --on-pencil: #ffffff;
@@ -64,7 +62,6 @@
   --t2: 15px;
   --t3: 17px;
   --t4: 21px;
-  --t5: 28px;
 
   --g1: 4px;
   --g2: 8px;
@@ -93,5 +90,5 @@
 
 /* 넓은 창에서는 글씨와 칸을 함께 키운다. */
 @media (min-width: 1181px) {
-  :root { --t1: 14px; --t2: 16px; --t3: 18px; --t4: 24px; --t5: 40px; --menu: 224px; --bar: 56px; --list: 288px; --side: 420px; }
+  :root { --t1: 14px; --t2: 16px; --t3: 18px; --t4: 24px; --menu: 224px; --bar: 56px; --list: 288px; --side: 420px; }
 }

@@ -18,44 +18,30 @@ const talk = ['design', 'spec', 'split'];
 // 원본: 일한 구간 하나하나
 const loops = events.filter((e) => e.type === 'run' && e.action === 'start').map((e) => [Date.parse(e.at), Math.max(...events.filter(({ run }) => run === e.run).map(({ at }) => Date.parse(at)))]);
 const parts = [...Map.groupBy(events.filter(({ type }) => type === 'state'), (e) => `${e.feature}/${e.task ?? ''}`).values()].flatMap((list) => list.flatMap((e, index) => {
-  if (e.state !== 'running' || !list[index + 1]) return [];
+  if (e.state !== 'running' || !list[index + 1] || talk.includes(e.step)) return [];
   const [start, end] = [Date.parse(e.at), Date.parse(list[index + 1].at)];
-  return (talk.includes(e.step) ? [[start, end]] : loops.map(([a, b]) => [Math.max(a, start), Math.min(b, end)]).filter(([a, b]) => b > a)).map(([a, b]) => ({ id: e.task ?? e.feature, step: e.step, start: a, end: b }));
+  return loops.map(([a, b]) => [Math.max(a, start), Math.min(b, end)]).filter(([a, b]) => b > a).map(([a, b]) => ({ id: e.task ?? e.feature, step: e.step, start: a, end: b }));
 }));
-const total = parts.reduce((sum, { start, end }) => sum + end - start, 0);
+const sumBy = (list, key) => Object.fromEntries([...Map.groupBy(list, (one) => one[key])].map(([id, some]) => [id, some.reduce((sum, { start, end }) => sum + end - start, 0)]));
 
-await open('profile', '.lanes');
-// 시간 줄: 제목에 적힌 구간과 길이를 읽고, 막대 너비 / 줄 너비가 구간 길이 비율과 같은지
-const lanes = await page.evaluate(() => [...document.querySelectorAll('a.lane')].flatMap((row) => { const whole = row.querySelector('.lane-track').getBoundingClientRect(); return [...row.querySelectorAll('i.work')].map((bar) => { const box = bar.getBoundingClientRect(); return { id: row.querySelector('.id')?.textContent ?? decodeURIComponent(row.hash.split('/').at(-1)), left: (box.left - whole.left) / whole.width, width: box.width / whole.width, whole: whole.width }; }); }));
-// 화면이 고른 때를 원본에서도 찾는다: 10분 넘게 쉬면 끊고, 둘 이상 함께 돈 마지막 때
-const sessions = [];
-for (const part of [...parts].sort((a, b) => a.start - b.start)) { const last = sessions.at(-1); if (last && part.start - last.end < 600_000) { last.end = Math.max(last.end, part.end); last.parts.push(part); } else sessions.push({ start: part.start, end: part.end, parts: [part] }); }
-const together = (list) => Math.max(...list.map(({ start }) => new Set(list.filter((one) => one.start <= start && one.end > start).map(({ id }) => id)).size));
-const now = sessions.findLast(({ parts: list }) => together(list) > 1) ?? sessions.at(-1);
-const inside = (list) => list.reduce((sum, { start, end }) => sum + end - start, 0) / (now.end - now.start);
-for (const [id, list] of Map.groupBy(now.parts, ({ id }) => id)) {
-  const drawn = lanes.filter((one) => one.id === id || (id === 'F00' && one.id === 'meet'));
-  const width = drawn.reduce((sum, one) => sum + one.width + 1 / one.whole, 0);
-  say(Math.abs(width - inside(list)) < .004 * Math.max(1, drawn.length) && Math.abs(Math.min(...drawn.map(({ left }) => left)) - (Math.min(...list.map(({ start }) => start)) - now.start) / (now.end - now.start)) < .005, `시간 줄 ${id}`, `그림 ${(width * 100).toFixed(1)}%, 원본 ${(inside(list) * 100).toFixed(1)}%`);
+// 막대: 가장 긴 것에 견준 너비
+const bars = (list) => page.evaluate((at) => [...document.querySelectorAll('.pf-bars')].at(at) && [...[...document.querySelectorAll('.pf-bars')].at(at).querySelectorAll('li')].map((row) => ({ id: row.querySelector('.id')?.textContent, width: row.querySelector('.meter b').getBoundingClientRect().width / row.querySelector('.meter').getBoundingClientRect().width })), list);
+await open('profile/slow', '.pf-bars');
+const order = ['write-tests', 'check-tests', 'implement', 'checks', 'review', 'merge', 'answer', 'prepare', 'plan'];
+const steps = sumBy(parts, 'step'); const longest = Math.max(...Object.values(steps));
+const drawnSteps = (await bars(-2)).map(({ width }) => width).sort((a, b) => b - a);
+Object.keys(steps).filter((step) => order.includes(step)).map((step) => steps[step] / longest).sort((a, b) => b - a).forEach((part, index) => say(Math.abs((drawnSteps[index] ?? 0) - part) < .01, `단계 막대 ${index + 1}번째`, `그림 ${((drawnSteps[index] ?? 0) * 100).toFixed(1)}%, 원본 ${(part * 100).toFixed(1)}%`));
+const tasks = sumBy(parts, 'id'); const biggest = Math.max(...Object.values(tasks));
+for (const { id, width } of await bars(-1)) say(Math.abs(width - tasks[id] / biggest) < .01, `작업 막대 ${id}`, `그림 ${(width * 100).toFixed(1)}%, 원본 ${(tasks[id] / biggest * 100).toFixed(1)}%`);
+
+// 동시 실행: 가장 긴 루프에서 작업마다 칸 너비 / 줄 너비
+await open('profile/runs', '.seats');
+const [from, to] = loops.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
+const seats = await page.evaluate(() => [...document.querySelectorAll('.seat-row')].flatMap((row) => { const whole = row.getBoundingClientRect(); return [...row.querySelectorAll('button')].map((one) => { const box = one.getBoundingClientRect(); return { id: one.title.split(' ')[0], left: (box.left - whole.left) / whole.width, width: (box.width + 3) / whole.width }; }); }));
+for (const [id, list] of Map.groupBy(parts.filter(({ start, end }) => start >= from && end <= to), ({ id }) => id)) {
+  const mine = seats.filter((one) => one.id === id); const wide = mine.reduce((sum, { width }) => sum + width, 0); const real = list.reduce((sum, { start, end }) => sum + end - start, 0) / (to - from);
+  say(Math.abs(wide - real) < .008 * mine.length && Math.abs(Math.min(...mine.map(({ left }) => left)) - (Math.min(...list.map(({ start }) => start)) - from) / (to - from)) < .005, `동시 실행 칸 ${id}`, `그림 ${(wide * 100).toFixed(1)}%, 원본 ${(real * 100).toFixed(1)}%`);
 }
-const most = Number(/(\d+)개/.exec(await page.locator('.lanes-box .below').innerText())?.[1]);
-say(most === together(now.parts), '한 번에 가장 많이 돈 것', `그림 ${most}개, 원본 ${together(now.parts)}개`);
-
-// 비중: 너비 비율과 글자
-const steps = [...Map.groupBy(parts, ({ step }) => step).values()].map((list) => list.reduce((sum, { start, end }) => sum + end - start, 0) / total).sort((a, b) => b - a);
-const share = await page.evaluate(() => [...document.querySelectorAll('.share li')].map((one) => ({ width: one.getBoundingClientRect().width, text: one.querySelector('b').textContent })));
-const wide = share.reduce((sum, { width }) => sum + width, 0);
-const named = steps.filter((part) => part >= .07).slice(0, 5);
-share.slice(0, named.length).forEach(({ width, text }, index) => say(Math.abs(width / wide - steps[index]) < .02 && text === (steps[index] < .01 ? '1% 미만' : `${Math.round(steps[index] * 100)}%`), `비중 ${index + 1}번째`, `그림 ${(width / wide * 100).toFixed(1)}% "${text}", 원본 ${(steps[index] * 100).toFixed(1)}%`));
-
-// 날짜 막대: 가장 긴 날에 견준 높이
-const dayOf = (at) => { const day = new Date(at); return `${day.getMonth() + 1}.${day.getDate()}`; };
-const byDay = {};
-for (const { start, end } of parts) for (let at = start; at < end;) { const next = new Date(at); next.setHours(24, 0, 0, 0); const stop = Math.min(end, next.getTime()); byDay[dayOf(at)] = (byDay[dayOf(at)] ?? 0) + stop - at; at = stop; }
-const days = await page.evaluate(() => { const one = document.querySelector('figure.days'); return one ? [...one.querySelectorAll('button')].map((bar) => ({ day: bar.querySelector('small').textContent, high: bar.querySelector('i').getBoundingClientRect().height })) : []; });
-const top = Math.max(...Object.values(byDay)); const tall = Math.max(...days.map(({ high }) => high));
-for (const { day, high } of days) say(Math.abs(high / tall - (byDay[day] ?? 0) / top) < .02, `날짜 막대 ${day}`, `그림 ${(high / tall * 100).toFixed(0)}%, 원본 ${((byDay[day] ?? 0) / top * 100).toFixed(0)}%`);
-if (!days.length) say(Object.keys(byDay).length < 2, '날짜 막대', `하루치뿐이라 그리지 않음, 원본 ${Object.keys(byDay).length}일`);
 
 // 기능: 카테고리마다 막대의 초록 길이와 완료 수
 await page.addInitScript(() => localStorage.setItem('features-view', 'fold'));
@@ -78,8 +64,8 @@ const graph = await page.evaluate(() => { const rows = [...document.querySelecto
 const { commits } = await (await fetch(`${address}/api/game/${encodeURIComponent(game)}/git/main`)).json();
 const { branches } = await (await fetch(`${address}/api/game/${encodeURIComponent(game)}/git`)).json();
 const live = branches.slice(1);
-const order = [...live.map(({ base, name }) => ({ hash: name, from: base })), ...git('log', '--first-parent', '--format=%H', 'main').split('\n').slice(0, graph.rows - live.length).map((hash) => ({ hash, from: commits.find((one) => one.hash === hash)?.from }))];
-const wanted = order.flatMap(({ from }, index) => (from ? [[order.findIndex(({ hash }) => hash === from), index]] : []));
+const lines = [...live.map(({ base, name }) => ({ hash: name, from: base })), ...git('log', '--first-parent', '--format=%H', 'main').split('\n').slice(0, graph.rows - live.length).map((hash) => ({ hash, from: commits.find((one) => one.hash === hash)?.from }))];
+const wanted = lines.flatMap(({ from }, index) => (from ? [[lines.findIndex(({ hash }) => hash === from), index]] : []));
 say(JSON.stringify(graph.twigs) === JSON.stringify(wanted), '깃 갈래 선 (갈라진 줄, 합쳐진 줄)', `그림 ${JSON.stringify(graph.twigs.slice(0, 5))}, 원본 ${JSON.stringify(wanted.slice(0, 5))}, 모두 ${wanted.length}개`);
 await browser.close();
 console.log(bad ? `다른 것 ${bad}개` : '모두 같음');

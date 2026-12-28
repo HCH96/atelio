@@ -135,6 +135,10 @@ function taskValues(task: Task, specs: Document[], record: TaskRecord): Record<s
 
 const bullets = (items: string[]): string => items.map((item) => `- ${item}`).join('\n') || '없음';
 
+/** 이 게임에서만 더 보는 기준. 없으면 지시문이 전과 같다. */
+const moreReasons = (number: number, items: string[] = []): string => (items.length === 0 ? '' : `\n${number}. 이 게임에서 막기로 한 것이다. 아래 중 하나라도 맞으면 해당한다. 지킬 것으로 적혀 있으면 그것을 어긴 때다\n${items.map((item) => `   - ${item}`).join('\n')}`);
+const moreRules = (items: string[] = []): string => items.map((item) => `\n- ${item}`).join('');
+
 const runLine = (command: string): string => `- 아래 명령으로 확인할 수 있다. 이미 작업 폴더에 있으니 \`cd\` 없이 실행한다. PowerShell에서 \`npm\`이 막히면 \`npm.cmd\`로 바꾼다.\n- \`${command}\``;
 
 export function planPrompt(task: Task, specs: Document[], record: TaskRecord): string {
@@ -153,14 +157,15 @@ export function testsPrompt(task: Task, specs: Document[], record: TaskRecord, c
     TEST_CONDITIONS: testConditions(task),
     TESTS: config.paths.tests.join(', '),
     RUN_TESTS: runLine(config.commands.runTests!.run.replaceAll('{files}', '<테스트 파일>')),
+    MORE: moreRules(config.criteria?.writeTests),
     RETRY: record.testFailure || record.testFiles.length > 0
       ? `# 이전 시도\n이전에 쓴 테스트가 그대로 있다. ${record.testFailure ? `아래 문제만 고친다.\n\n${record.testFailure}` : '이어서 쓴다.'}` : '',
   });
 }
 
 /** 테스트를 쓴 쪽의 말은 넣지 않고, 테스트 코드와 실제로 돌린 결과만 준다. */
-export function checkTestsPrompt(task: Task, specs: Document[], record: TaskRecord, diff: string): string {
-  return fill('check-tests.md', { ...taskValues(task, specs, record), TEST_CONDITIONS: testConditions(task), RUN_RESULT: record.testRun, DIFF: diff });
+export function checkTestsPrompt(task: Task, specs: Document[], record: TaskRecord, diff: string, more?: string[]): string {
+  return fill('check-tests.md', { ...taskValues(task, specs, record), MORE: moreReasons(9, more), TEST_CONDITIONS: testConditions(task), RUN_RESULT: record.testRun, DIFF: diff });
 }
 
 /** 화면이 있는 게임이면 언제나 알린다. 화면을 보지 않는 작업도 글자와 버튼을 놓는다. */
@@ -239,12 +244,13 @@ function excerpt({ condition, file, line }: CodePlace, read: (file: string) => s
  * 구현한 쪽의 대화, 판단 설명, 이전 시도의 실패 내용은 넣지 않는다. 그 설명에 끌려 판정하지 않게 하기 위해서다.
  */
 export function reviewPrompt(
-  task: Task, specs: Document[], record: TaskRecord, change: { files: string[]; diff: string }, read: (file: string) => string | undefined,
+  task: Task, specs: Document[], record: TaskRecord, change: { files: string[]; diff: string }, read: (file: string) => string | undefined, more?: string[],
 ): string {
   return fill('review.md', {
     ...taskValues(task, specs, record),
     CONDITIONS: reviewConditions(task) || '없음. 범위와 명세만 본다',
     PLACES: record.places.map((place) => excerpt(place, read)).join('\n\n') || '없음',
+    MORE: moreReasons(6, more),
     FILES: bullets(change.files),
     DIFF: change.diff,
   });
@@ -299,8 +305,8 @@ export function isReview(data: unknown, conditions: string): data is Review {
   return conditionIds(conditions).every((id) => judged.has(id));
 }
 
-const TEST_REASONS = ['', '조건과 다른 테스트', '구현 방식을 묶는 테스트', '잘못돼서 통과하는 테스트', '테스트 자체의 잘못', '유지 조건이 지금 실패함', '조건에 없는 요구', '기존 테스트와 겹치는 새 테스트', '승인받지 않은 기존 테스트 변경'];
-const REASONS = ['', '근거 없는 조건', '명세와 다름', '검사만 통과시키는 코드', '물어야 할 것을 혼자 결정', '작업 범위 밖 변경'];
+const TEST_REASONS = ['', '조건과 다른 테스트', '구현 방식을 묶는 테스트', '잘못돼서 통과하는 테스트', '테스트 자체의 잘못', '유지 조건이 지금 실패함', '조건에 없는 요구', '기존 테스트와 겹치는 새 테스트', '승인받지 않은 기존 테스트 변경', '이 게임의 기준에 어긋남'];
+const REASONS = ['', '근거 없는 조건', '명세와 다름', '검사만 통과시키는 코드', '물어야 할 것을 혼자 결정', '작업 범위 밖 변경', '이 게임의 기준에 어긋남'];
 
 /** 실패한 이유의 목록. 비었으면 통과다. 근거가 빈 조건은 실패로 본다. */
 export function reviewFailures(review: Review, kind: 'code' | 'tests' = 'code'): string[] {

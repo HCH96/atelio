@@ -103,3 +103,12 @@ test('화면 비율은 네 가지만 받고, 비워도 된다', () => {
   assert.equal(parseConfig(JSON.stringify(sample())).ratio, undefined);
   assert.ok(problems((config) => { config.ratio = '21:9'; }).some((line) => line.includes('ratio')));
 });
+
+test('검사의 설명과 게임별 기준은 비워도 되고, 틀리게 적으면 알린다', () => {
+  assert.deepEqual(problems((config) => {
+    config.commands.checks[0].about = '코드 모양';
+    config.commands.checks[0].stops = [{ text: '외부 파일', rule: '외부 파일을 쓰지 않는다' }, { text: '틀린 문법' }];
+    config.criteria = { review: ['계산과 그리기를 섞지 않았다'] };
+  }), []);
+  assert.deepEqual(problems((config) => { config.criteria = { implement: [], review: [''] }; }), ['criteria.implement: 모르는 항목', 'criteria.review[0]: 빈칸이 아닌 글자여야 함']);
+});

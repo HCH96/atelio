@@ -139,3 +139,19 @@ test('테스트 검사 도중에 꺼져도 쓴 테스트를 이어서 쓴다', a
   assert.deepEqual(subjects(root), ['F01-01 작업 F01-01']);
   assert.ok(exists(root, testFile('F01-01')));
 });
+
+test('이 게임에서 정한 기준은 그 단계의 AI에게만 가고, 어기면 막힌다. 없으면 지시문에 자리도 남지 않는다', async (t) => {
+  const criteria = { writeTests: ['난수는 고정한다'], checkTests: ['난수를 고정하지 않았다'], review: ['계산과 그리기를 섞었다'] };
+  const root = project(t, TASK, (config) => { config.criteria = criteria; });
+  let reviews = 0;
+  const { summary, requests } = await loop(root, ({ role }) => (role === 'review' && ++reviews === 1 ? reviewed('근거', [{ reason: 6, detail: 'draw 안에서 계산함' }]) : undefined));
+  assert.deepEqual(summary.merged, ['F01-01']);
+  const prompts = Object.fromEntries(requests.map(({ role, prompt }) => [role, prompt]));
+  assert.match(prompts.writeTests, /\n- 난수는 고정한다\n/);
+  assert.match(prompts.checkTests, /\n9\. 이 게임에서 막기로 한 것이다\. .*\n {3}- 난수를 고정하지 않았다\n/);
+  assert.match(prompts.review, /\n6\. 이 게임에서 막기로 한 것이다\. .*\n {3}- 계산과 그리기를 섞었다\n/);
+  assert.doesNotMatch(prompts.implement, /섞었다/);
+  assert.match(JSON.stringify(readEvents(root).events), /이 게임의 기준에 어긋남: draw 안에서 계산함/);
+  const plain = await loop(project(t, TASK));
+  for (const { prompt } of plain.requests) assert.doesNotMatch(prompt, /이 게임에서 막기로 한|\{\{/);
+});

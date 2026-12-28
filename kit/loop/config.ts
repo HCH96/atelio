@@ -27,11 +27,22 @@ export interface RoleConfig extends ModelChoice {
   fallback: ModelChoice[];
 }
 
+/** 검사가 막는 것 하나. rule은 이것이 지켜 주는 규칙의 글이다. */
+export interface Stop { text: string; rule?: string }
+
 export interface Command {
   name: string;
   run: string;
   timeoutMinutes: number;
+  /** 무엇을 보는 검사인지 짧게. 화면에만 쓴다. */
+  about?: string;
+  /** 막는 것의 목록. 화면에만 쓴다. */
+  stops?: Stop[];
 }
+
+/** 기본 기준 말고 이 게임에서 더 볼 것을 적을 수 있는 단계 */
+export const CRITERIA = ['writeTests', 'checkTests', 'review'] as const;
+export type Criteria = Partial<Record<(typeof CRITERIA)[number], string[]>>;
 
 export interface NotifyConfig { type: 'none' | 'windows' }
 
@@ -66,6 +77,8 @@ export interface Config {
   /** 화면이 없는 프로젝트는 비운다. start와 url의 {port}에는 슬롯마다 다른 포트가 들어간다. */
   screen?: { start: string; url: string; guide: string };
   roles: Record<Role, RoleConfig>;
+  /** 이 게임에서만 더 보는 기준. 그 단계의 AI에게 기본 기준과 함께 준다. */
+  criteria?: Criteria;
   slots: number;
   maxAttempts: number;
   notify: NotifyConfig;
@@ -158,12 +171,26 @@ function readRole(reader: Reader, value: unknown, at: string): RoleConfig {
   };
 }
 
+function readStop(reader: Reader, value: unknown, at: string): Stop {
+  const stop = reader.object(value, at, ['text', 'rule']);
+  return { text: reader.text(stop.text, `${at}.text`), ...(stop.rule === undefined ? {} : { rule: reader.text(stop.rule, `${at}.rule`) }) };
+}
+
+function readCriteria(reader: Reader, value: unknown): Criteria {
+  const criteria = reader.object(value, 'criteria', [...CRITERIA]);
+  return Object.fromEntries(CRITERIA.filter((step) => criteria[step] !== undefined).map((step) => (
+    [step, reader.list(criteria[step], `criteria.${step}`).map((item, index) => reader.text(item, `criteria.${step}[${index}]`))]
+  )));
+}
+
 function readCommand(reader: Reader, value: unknown, at: string): Command {
-  const command = reader.object(value, at, ['name', 'run', 'timeoutMinutes']);
+  const command = reader.object(value, at, ['name', 'run', 'timeoutMinutes', 'about', 'stops']);
   return {
     name: reader.text(command.name, `${at}.name`),
     run: reader.text(command.run, `${at}.run`),
     timeoutMinutes: command.timeoutMinutes === undefined ? 10 : reader.count(command.timeoutMinutes, `${at}.timeoutMinutes`, 120),
+    ...(command.about === undefined ? {} : { about: reader.text(command.about, `${at}.about`) }),
+    ...(command.stops === undefined ? {} : { stops: reader.list(command.stops, `${at}.stops`).map((item, index) => readStop(reader, item, `${at}.stops[${index}]`)) }),
   };
 }
 
@@ -188,7 +215,7 @@ export function parseConfig(text: string): Config {
     throw new ConfigError([`JSON 형식이 아님${place ? ` (${place})` : ''}`]);
   }
   const reader = new Reader();
-  const root = reader.object(json, CONFIG_FILE, ['version', 'engine', 'ratio', 'mainBranch', 'docs', 'paths', 'commands', 'screen', 'roles', 'slots', 'maxAttempts', 'notify']);
+  const root = reader.object(json, CONFIG_FILE, ['version', 'engine', 'ratio', 'mainBranch', 'docs', 'paths', 'commands', 'screen', 'roles', 'criteria', 'slots', 'maxAttempts', 'notify']);
   if (root.version !== 1) reader.add('version', '1이어야 함');
   const docs = reader.object(root.docs, 'docs', ['design', 'specs', 'tasks']);
   const paths = reader.object(root.paths, 'paths', ['editable', 'protected', 'tests', 'heavy', 'exclusive']);
@@ -224,6 +251,7 @@ export function parseConfig(text: string): Config {
       const source = role === 'answer' && roles.answer === undefined ? 'review' : role; // 예전 설정에는 answer가 없다.
       return [role, readRole(reader, roles[source], `roles.${source}`)];
     })) as Record<Role, RoleConfig>,
+    ...(root.criteria === undefined ? {} : { criteria: readCriteria(reader, root.criteria) }),
     slots: reader.count(root.slots, 'slots', 8),
     maxAttempts: reader.count(root.maxAttempts, 'maxAttempts', 10),
     notify: readNotify(reader, root.notify),

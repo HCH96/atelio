@@ -179,7 +179,7 @@ ${list || '아직 문서로 적힌 기능이 없다.'}${tuned.length > 0 ? `\n\n
 
 const text = { type: 'string' };
 const list = (items: object): object => ({ type: 'array', items });
-export const object = (properties: Record<string, object>): object => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+export const object = <T extends Record<string, object>>(properties: T) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 export const TASK_FIELDS = {
   title: text, grade: { type: 'string', enum: Object.keys(GRADES) }, gradeReason: text, files: list(text), scope: list(text),
   conditions: list(object({ mark: { type: 'string', enum: ['테스트', '유지', '코드', '화면'] }, text })), plan: text, testChanges: list(text),

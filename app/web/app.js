@@ -1,4 +1,4 @@
-// 앱의 틀: 왼쪽 메뉴, 일곱 화면, 알림
+// 앱의 틀: 왼쪽 메뉴, 여덟 화면, 알림
 import { render, useEffect, useRef, useState } from './vendor/preact.js';
 import { api, flow, go, html, Icon, inGame, link, listen, Usage, useData, Wait } from './core.js';
 import { Features } from './features.js';
@@ -8,6 +8,7 @@ import { Meet } from './meet.js';
 import { Plan } from './plan.js';
 import { Play } from './play.js';
 import { Profile } from './profile.js';
+import { RulesPage } from './rules.js';
 import { TaskSheet } from './task.js';
 import { Work } from './work.js';
 
@@ -24,7 +25,7 @@ addEventListener('click', (event) => {
   if (slid.some(({ node, at }) => performance.now() - at < 400 && (node.contains(event.target) || event.target.contains(node)))) { event.preventDefault(); event.stopImmediatePropagation(); }
 }, true);
 
-const PAGES = { meet: '회의', plan: '기획', work: '작업', play: '플레이', features: '기능', git: '깃', profile: '프로파일링' };
+const PAGES = { meet: '회의', plan: '기획', work: '작업', play: '플레이', features: '기능', rules: '규칙', git: '깃', profile: '프로파일링' };
 /** 예전 주소. 이미 띄운 알림을 눌러도 맞는 곳으로 간다. */
 const OLD = { loop: 'work', time: 'profile', ideas: 'meet' };
 const read = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -100,11 +101,11 @@ function Game({ game, page, id, more, state, error }) {
   const sheet = task ?? (page === 'work' ? id : undefined);
   return html`${(played || page === 'play') && html`<div class="keep" key="play" hidden=${page !== 'play'}><${Play} game=${game} state=${state} open=${setTask} trying=${trying} stopTrying=${() => setTrying(undefined)} replays=${replays} replay=${replay} past=${past} setPast=${setPast} trip=${trip} tryOut=${tryOut} scene=${scene} showScene=${showScene} tapeOf=${tapeOf} away=${page !== 'play'} /></div>`}${{
     play: () => null, meet: () => html`<${Meet} game=${game} state=${state} id=${id} more=${more} />`, plan: () => html`<${Plan} game=${game} state=${state} id=${id} more=${more} />`, work: () => html`<${Work} game=${game} state=${state} />`,
-    features: () => html`<${Features} game=${game} state=${state} id=${id} />`, git: () => html`<${GitLog} game=${game} id=${id} />`, profile: () => html`<${Profile} game=${game} />`, settings: () => html`<${Settings} game=${game} />`,
+    features: () => html`<${Features} game=${game} state=${state} id=${id} />`, rules: () => html`<${RulesPage} game=${game} state=${state} id=${id} />`, git: () => html`<${GitLog} game=${game} id=${id} />`, profile: () => html`<${Profile} game=${game} id=${id} />`, settings: () => html`<${Settings} game=${game} />`,
   }[page]()}${sheet && html`<${TaskSheet} key=${sheet} game=${game} state=${state} id=${sheet} close=${() => { if (task) setTask(undefined); else if (read()[1] === 'work') go(game, 'work'); }} tryOut=${tryOut} showScene=${showScene} />`}`;
 }
 
-/** 손을 옮기지 않고 하는 것. Ctrl+1~7 화면, Ctrl+N 새 회의, Ctrl+Enter 그 화면의 가장 중요한 단추, 위아래 화살표로 목록 옮기기 */
+/** 손을 옮기지 않고 하는 것. Ctrl+1~8 화면, Ctrl+N 새 회의, Ctrl+Enter 그 화면의 가장 중요한 단추, 위아래 화살표로 목록 옮기기 */
 function useKeys(game) {
   useEffect(() => {
     const key = (event) => {

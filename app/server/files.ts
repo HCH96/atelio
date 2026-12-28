@@ -30,7 +30,7 @@ export const writeJson = (file: string, value: unknown): void => writeText(file,
 export const readText = (file: string): string | undefined => (existsSync(file) ? readFileSync(file, 'utf8').replaceAll('\r\n', '\n') : undefined);
 
 export function git(root: string, ...args: string[]): string {
-  const result = spawnSync('git', ['-c', 'core.quotepath=false', '-c', 'core.safecrlf=false', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true });
+  const result = spawnSync('git', ['-c', 'core.quotepath=false', '-c', 'core.safecrlf=false', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, env: { ...process.env, ATELIO_COMMIT: '1' } });
   if (result.status !== 0) throw new Problem(`git ${args[0]} 실패: ${(result.stderr || result.stdout || String(result.error ?? '')).trim()}`);
   return result.stdout;
 }

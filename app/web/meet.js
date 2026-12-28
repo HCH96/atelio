@@ -32,6 +32,19 @@ export function DecidedList({ game, talk }) {
     ${open.length > 0 && html`<ul>${open.map((item) => html`<${Decided} key=${item.id} game=${game} meet=${talk.id} item=${item} />`)}</ul>`}${sent.length > 0 && html`<h3>전달됨 <small>${sent.length}</small></h3><ul class="sent-list">${sent.map((item) => html`<${Decided} key=${item.id} game=${game} meet=${talk.id} item=${item} />`)}</ul>`}</section>`;
 }
 
+const KINDS = { rule: '규칙', check: '검사', criteria: '기준' };
+/** 규칙 대화에서 AI가 올린 변경. 적용을 눌러야 파일이 바뀐다. */
+function OfferBox({ game, talk }) {
+  const { changes, state, failed } = talk.offer;
+  const path = inGame(game, `meet/${talk.id}`);
+  if (state !== 'open') return html`<p class=${`mark ${state === 'applied' ? 'done' : 'wait'}`}><${Icon} of=${state === 'applied' ? '✓' : '×'} /> 변경 ${changes.length}개 ${state === 'applied' ? '적용됨. 다음 작업부터 반영' : '취소됨'}</p>`;
+  const busy = talk.status === 'thinking';
+  return html`<section class="offer-box"><h3>변경 사항 ${changes.length}개</h3><ul>${changes.map(({ kind, action, target, text, stops, code }) => html`<li><em>${KINDS[kind]}</em><div>${action !== 'add' && html`<small>${action === 'edit' ? '편집' : '삭제'}</small>`}${action === 'edit' && kind !== 'check' && html`<del>${target.replaceAll('`', '')}</del>`}<${Text} source=${action === 'drop' ? target : text || target} />
+      ${stops.length > 0 && html`<ul>${stops.map((one) => html`<li><${Text} source=${one.text} /></li>`)}</ul>`}${code && html`<details><summary>검사 코드 ${code.trimEnd().split('\n').length}줄</summary><pre>${code}</pre></details>`}</div></li>`)}</ul>
+    ${failed && html`<div class="offer-failed"><p class="mark stuck long"><${Icon} of="■" /> ${failed.check ? `현재 게임에서 ‘${failed.check}’ 검사 실패` : failed.text}</p>${failed.check && html`<pre>${failed.text}</pre>`}<${Button} small disabled=${busy} run=${() => api(`${path}/say`, { text: '실행 결과를 보고, 현재 게임이 통과하게 변경을 조정해 줘.' })}>통과하도록 수정</${Button}></div>`}
+    <div class="row-buttons"><${Button} small kind="main" disabled=${busy} run=${() => api(`${path}/offer/apply`, {})}>${failed ? '다시 적용' : '적용'}</${Button}><${Button} small disabled=${busy} run=${() => api(`${path}/offer/drop`, {})}>취소</${Button}>${talk.offer.passed && html`<small class="mark done"><${Icon} of="✓" /> 현재 게임 통과</small>`}</div></section>`;
+}
+
 /** 대화 칸. 회의 화면과 옆에 여는 대화가 함께 쓴다. */
 export function Talking({ game, talk, placeholder = '메시지 입력' }) {
   const path = inGame(game, `meet/${talk.id}`);
@@ -39,6 +52,7 @@ export function Talking({ game, talk, placeholder = '메시지 입력' }) {
   const asks = talk.status === 'asking' ? talk.said.at(-1)?.questions ?? [] : [];
   return html`<div class="talking"><div class="talk-body"><${Lines} said=${talk.said} status=${talk.status} live=${talk.live} progress=${talk.progress}>
       ${asks.length > 0 && html`<${Ask} key=${talk.said.length} keep=${talk.id} questions=${asks} send=${(answers) => say(answersText(answers))} />`}
+      ${talk.offer && html`<${OfferBox} game=${game} talk=${talk} />`}
       ${talk.status === 'failed' && html`<div class="notice"><p class="mark stuck"><${Icon} of="■" /> ${talk.error}${talk.retryAt ? ` (${clock(talk.retryAt)}쯤)` : ''}</p><${Button} small run=${() => api(`${path}/retry`, {})}>재시도</${Button}></div>`}</${Lines}></div>
     <footer>${talk.status === 'thinking' ? html`<${Say} disabled rows=${2} kind="" placeholder="답변 중. 미리 작성 가능" label="보내기" keep=${`meet ${talk.id}`} send=${say} />` : html`<${Say} key="on" rows=${2} focus=${asks.length === 0} kind=${asks.length > 0 ? '' : 'main'} placeholder=${placeholder} label="보내기" keep=${`meet ${talk.id}`} send=${say} />`}</footer></div>`;
 }
@@ -54,21 +68,23 @@ export function Meet({ game, state, id, more: which }) {
   const waiting = meets.filter((one) => ['asking', 'failed'].includes(one.status) && !one.retryAt && one.id !== id);
   const fresh = id === 'new' || meets.length === 0;
   const pick = html`<select class="narrow" aria-label="회의 선택" value=${id} onChange=${(event) => go(game, 'meet', event.target.value)}><option value="new">새 회의</option>${meets.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`;
-  return html`<div class="screen"><${Head} title="회의" note=${talk?.about && !which ? html`<a class="about-tag" href=${talk.about.kind === 'feature' ? link(game, 'features', talk.about.id) : link(game, 'work', talk.about.id)}>${talk.about.id} ${talk.about.title}</a>` : talk ? html`<span class="same">${talk.title}</span>` : ''}>${talk?.protos?.length > 0 && html`<span class="seg" role="group" aria-label="보기"><a class=${which ? '' : 'on'} href=${link(game, 'meet', id)}>대화</a><a class=${which ? 'on' : ''} href=${link(game, 'meet', id, which ?? talk.protos.at(-1).id)}>프로토타입</a></span>`}<${Turn} to=${link(game, 'meet', waiting[0]?.id ?? '')} count=${waiting.length} />${pick}<button type="button" class="btn small" disabled=${fresh} title="Ctrl+N" onClick=${() => go(game, 'meet', 'new')}><${Icon} of="plus" />새 회의</button></${Head}>
+  return html`<div class="screen"><${Head} title="회의" note=${talk?.about && !which ? html`<a class="about-tag" href=${talk.about.kind === 'rules' ? link(game, 'rules') : link(game, talk.about.kind === 'feature' ? 'features' : 'work', talk.about.id)}>${talk.about.id} ${talk.about.title}</a>` : talk ? html`<span class="same">${talk.title}</span>` : ''}>${talk?.protos?.length > 0 && html`<span class="seg" role="group" aria-label="보기"><a class=${which ? '' : 'on'} href=${link(game, 'meet', id)}>대화</a><a class=${which ? 'on' : ''} href=${link(game, 'meet', id, which ?? talk.protos.at(-1).id)}>프로토타입</a></span>`}<${Turn} to=${link(game, 'meet', waiting[0]?.id ?? '')} count=${waiting.length} />${pick}<button type="button" class="btn small" disabled=${fresh} title="Ctrl+N" onClick=${() => go(game, 'meet', 'new')}><${Icon} of="plus" />새 회의</button></${Head}>
     ${which ? html`<${Proto} key=${which} game=${game} meet=${id} id=${which} />` : html`<div class=${`columns meet ${meets.length === 0 ? 'first' : ''}`}><nav class="list" aria-label="회의 목록"><ul>${meets.map((one) => html`<li key=${one.id}><a href=${link(game, 'meet', one.id)} class=${one.id === id ? 'on' : ''}><b>${one.title}</b><small>${one.about && html`<span class="id">${one.about.id}</span>`}${ago(one.at)}${one.open > 0 && html`<span>결정 ${one.open}</span>`}</small>${one.proto === 'thinking' && one.status !== 'asking' ? html`<${Dot} status="thinking" />` : TONE[one.status] ? html`<${Dot} status=${one.status} />` : one.proto === 'ready' && html`<span class="quiet" title="프로토타입 준비됨"><${Icon} of="proto" /></span>`}</a></li>`)}</ul></nav>
       ${fresh ? html`<section class="main-pane first-word"><div><h2>${blank ? '새 게임' : '새 회의'}</h2><p class="quiet">${blank ? '만들 게임을 한 줄로 입력. 결정한 내용은 기획으로 전달' : '게임 문서와 코드를 읽고 답변. 파일 변경 없음'}</p>
           <${Say} focus rows=${4} label="시작" placeholder=${blank ? '예: 어두운 숲에서 등불 하나로 버티는 게임. 빛이 곧 체력이면 좋겠어' : '예: 보스전이 지루함. 패턴을 늘릴지 시간을 줄일지'} keep="meet new" send=${async (text) => { const made = await api(inGame(game, 'meet'), { text }); go(game, 'meet', made.id); }} /></div></section>`
         : !talk ? html`<${Wait} error=${error} back=${[link(game, 'meet'), '최근 회의']} />` : html`<section class="main-pane"><${Talking} key=${talk.id} game=${game} talk=${talk} /></section><aside class="pane"><${DecidedList} game=${game} talk=${talk} /><${ProtoCard} game=${game} talk=${talk} /></aside>`}</div>`}</div>`;
 }
 
-/** 기능이나 작업을 보다가 그 자리에서 여는 대화. 회의 목록에도 남는다. */
+const ASIDE = { feature: ['이 기능', '이 기능의 문서와 코드를 읽고 답변', '›'], task: ['이 작업', '이 작업의 문서와 기록을 읽고 답변', '←'], rules: ['규칙', '변경 제안은 적용 전까지 반영 안 됨', '›'] };
+/** 기능이나 작업, 규칙을 보다가 그 자리에서 여는 대화. 회의 목록에도 남는다. */
 export function SideTalk({ game, state, about, close }) {
-  const known = state.meets.filter((one) => one.about?.id === about.id);
+  const [name, hint, arrow] = ASIDE[about.kind];
+  const known = state.meets.filter((one) => one.about?.id === about.id && !one.about.make);
   const [id, setId] = useState(() => known[0]?.id);
   const { data: talk } = useData(id ? inGame(game, `meet/${id}`) : undefined);
   const box = useRef();
-  return html`<aside class="side-talk" ref=${box} aria-label=${`${about.title} 대화`}><header><div><b>${about.kind === 'feature' ? '이 기능' : '이 작업'} 대화</b></div>
-      ${id && html`<button type="button" class="icon" title="새 대화" aria-label="새 대화" onClick=${() => setId(undefined)}><${Icon} of="plus" /></button>`}<button type="button" class="icon" title="대화 접기" aria-label="대화 접기" onClick=${close}><${Icon} of=${about.kind === 'feature' ? '›' : '←'} /></button></header>
-    ${!id ? html`<div class="talk-first"><p class="quiet">${about.kind === 'feature' ? '이 기능의 문서와 코드를' : '이 작업의 문서와 기록을'} 읽고 답변. 회의 목록에도 저장됨</p><${Say} focus rows=${3} label="보내기" placeholder="메시지 입력" send=${async (text) => { const made = await api(inGame(game, 'meet'), { text, about }); setId(made.id); }} />${known.length > 0 && html`<ul class="old-talks">${known.map((one) => html`<li key=${one.id}><button type="button" class="link" onClick=${() => setId(one.id)}>${one.title}</button></li>`)}</ul>`}</div>`
+  return html`<aside class="side-talk" ref=${box} aria-label=${`${about.title} 대화`}><header><div><b>${name} 대화</b></div>
+      ${id && html`<button type="button" class="icon" title="새 대화" aria-label="새 대화" onClick=${() => setId(undefined)}><${Icon} of="plus" /></button>`}<button type="button" class="icon" title="대화 접기" aria-label="대화 접기" onClick=${close}><${Icon} of=${arrow} /></button></header>
+    ${!id ? html`<div class="talk-first"><p class="quiet">${hint}. 회의 목록에도 저장됨</p><${Say} focus rows=${3} label="보내기" placeholder="메시지 입력" send=${async (text) => { const made = await api(inGame(game, 'meet'), { text, about }); setId(made.id); }} />${known.length > 0 && html`<ul class="old-talks">${known.map((one) => html`<li key=${one.id}><button type="button" class="link" onClick=${() => setId(one.id)}>${one.title}</button></li>`)}</ul>`}</div>`
       : !talk ? html`<${Wait} />` : html`<${Talking} key=${id} game=${game} talk=${talk} placeholder="메시지 입력" />${talk.decided.length > 0 && html`<${DecidedList} game=${game} talk=${talk} />`}`}</aside>`;
 }

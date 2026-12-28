@@ -13,7 +13,7 @@ interface GitResult {
 
 function run(cwd: string, args: string[], input?: string): GitResult {
   const result = spawnSync('git', ['-c', 'core.quotepath=false', '-c', 'core.longpaths=true', ...args], {
-    cwd, input, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, windowsHide: true,
+    cwd, input, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, windowsHide: true, env: { ...process.env, ATELIO_COMMIT: '1' }, // 검사는 루프가 이미 했다. 앱이 건 커밋 훅이 또 하지 않게 한다.
   });
   const error = `${result.stdout ?? ''}${result.stderr ?? ''}${result.error?.message ?? ''}`.trim();
   return { ok: result.status === 0, out: result.stdout ?? '', error };

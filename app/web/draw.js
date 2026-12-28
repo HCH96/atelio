@@ -1,6 +1,6 @@
 // 그림으로 보여 주는 부품. 모두 진짜 기록으로 그리고, 누르면 그 작업이나 기능으로 간다.
 import { useEffect, useLayoutEffect, useRef, useState } from './vendor/preact.js';
-import { clock, count, html, Icon, link, Mark, span, Track } from './core.js';
+import { html, Mark } from './core.js';
 
 // ---- 이어진 선 ----
 
@@ -108,64 +108,6 @@ export function BranchLines({ rows, height, chosen }) {
     ${branches.map(({ key, main, index, end, lane, tone }) => { const [left, right] = [x(0), x(lane)]; const cut = end >= rows.length; const low = cut ? rows.length * height : y(end) - Math.min(half, height * .5);
       return html`<path key=${key} class=${`twig ${tone} ${lane % 2 ? '' : 'far'} ${key === chosen ? 'on' : ''}`} d=${`${cut ? `M${right} ${low}` : `M${left} ${y(end)}C${left} ${y(end) - half * .7} ${right} ${y(end) - half * .3} ${right} ${low}`}V${main ? y(index) + half : y(index)}${main ? `C${right} ${y(index) + half * .3} ${left} ${y(index) + half * .7} ${left} ${y(index)}` : ''}`} />`; })}
     ${rows.map(({ key, main, tone, off }, index) => { const lane = main ? 0 : branches.find((one) => one.key === key)?.lane ?? 1; return html`<circle key=${key} class=${`${main ? tone ?? '' : `tip ${tone}`} ${off ? 'off' : ''} ${key === chosen ? 'on' : ''}`} cx=${x(lane)} cy=${y(index)} r=${key === chosen ? 5.5 : 4} />`; })}</svg>`;
-}
-
-// ---- 시간 ----
-
-const KINDS = { work: '실행', human: '내 대기', wait: '대기 (끊긴 구간은 루프 꺼짐)' };
-const RANGE = 10 * 60_000;
-/** 쉬지 않고 이어진 때끼리 묶는다. */
-export function sessionsOf(lanes) {
-  const found = [];
-  for (const part of lanes.filter(({ kind }) => kind === 'work').sort((a, b) => a.start - b.start)) {
-    const last = found.at(-1);
-    if (last && part.start - last.end < RANGE) last.end = Math.max(last.end, part.end); else found.push({ start: part.start, end: part.end });
-  }
-  return found;
-}
-/** 한 번에 가장 많이 겹쳐 돈 작업 수 */
-export const mostAtOnce = (parts) => Math.max(0, ...parts.map(({ start }) => new Set(parts.filter((one) => one.start <= start && one.end > start).map(({ id }) => id)).size));
-
-/** 작업마다 한 줄. 위아래로 겹친 구간이 동시에 실행 시간이다. */
-export function Lanes({ game, lanes, at, pick }) {
-  const sessions = sessionsOf(lanes);
-  const [tip, setTip] = useState();
-  // 처음에는 여러 작업이 함께 돈 가장 최근 때를 보여 준다.
-  const busy = sessions.findLastIndex((one) => mostAtOnce(lanes.filter(({ kind, start, end }) => kind === 'work' && end > one.start && start < one.end)) > 1);
-  const now = sessions[Math.min(at ?? (busy < 0 ? Infinity : busy), sessions.length - 1)];
-  if (!now) return null;
-  const index = sessions.indexOf(now);
-  const own = lanes.filter(({ start, end }) => end > now.start && start < now.end);
-  const works = own.filter(({ kind }) => kind === 'work');
-  const rows = [...Map.groupBy(own, ({ id }) => id)].filter(([, list]) => list.some(({ kind }) => kind === 'work')).map(([id, list]) => ({ id, list, first: Math.min(...list.filter(({ kind }) => kind === 'work').map(({ start }) => start)) })).sort((a, b) => a.first - b.first);
-  const long = now.end - now.start || 1;
-  const step = [1, 2, 5, 10, 15, 30, 60, 120, 240].map((minutes) => minutes * 60_000).find((size) => long / size <= 7) ?? 480 * 60_000;
-  const ticks = [];
-  for (let time = Math.ceil(now.start / step) * step; time < now.end; time += step) if ((time - now.start) / long < .96) ticks.push(time);
-  const place = (time) => Math.max(0, Math.min(100, ((time - now.start) / long) * 100));
-  const say = ({ what, title, start, end, open }) => `${what} ${clock(start)}~${open ? '지금' : clock(end)}, ${span(end - start)} · ${title}`;
-  const day = new Date(now.start);
-  return html`<section class="lanes-box"><header class="section-head"><h2>타임라인</h2><span class="turn-page"><button type="button" class="icon" aria-label="이전 구간" title="이전 구간" disabled=${index === 0} onClick=${() => pick(index - 1)}><${Icon} of="←" /></button><span class="number">${day.getMonth() + 1}월 ${day.getDate()}일 ${clock(now.start)}~${clock(now.end)}</span><button type="button" class="icon" aria-label="다음 구간" title="다음 구간" disabled=${index === sessions.length - 1} onClick=${() => pick(index + 1)}><${Icon} of="›" /></button></span></header>
-    <p class="below" aria-live="polite">${tip ?? html`<span class="legend">${Object.entries(KINDS).filter(([kind]) => own.some((part) => part.kind === kind)).map(([kind, name]) => html`<span><i class=${kind}></i>${name}</span>`)}</span><span>최대 동시 실행 ${mostAtOnce(works)}개</span>`}</p>
-    <div class="lanes" onMouseLeave=${() => setTip()}><div class="lane axis"><span></span><span class="lane-track">${ticks.map((time) => html`<b style=${{ left: `${place(time)}%` }}>${clock(time)}</b>`)}</span></div>${rows.map(({ id, list }) => html`<a class="lane" key=${id} href=${id.includes('-') ? link(game, 'work', id) : id === 'F00' ? link(game, 'meet') : link(game, 'features', id)}><span class="lane-name">${id.includes('-') && html`<span class="id">${id}</span>`}${list[0].title}</span><span class="lane-track">${ticks.map((time) => html`<u style=${{ left: `${place(time)}%` }}></u>`)}
-        ${list.map((part) => html`<i class=${part.kind} role="img" aria-label=${say(part)} style=${{ left: `min(100% - 3px, ${place(part.start)}%)`, width: `max(3px, ${place(part.end) - place(part.start)}% - 1px)` }} onMouseEnter=${() => setTip(say(part))}></i>`)}</span></a>`)}</div></section>`;
-}
-
-/** 전체에서 차지하는 비중. 큰 것 다섯 개와 나머지 */
-export function Share({ rows, to }) {
-  const all = rows.reduce((sum, { time }) => sum + time, 0) || 1;
-  // 이름을 못 적을 만큼 작은 것은 나머지로 묶는다.
-  const big = rows.filter(({ time }) => time / all >= .07).slice(0, 5);
-  const rest = all - big.reduce((sum, { time }) => sum + time, 0);
-  const parts = [...big, ...(rest / all > .001 ? [{ id: 'rest', name: '나머지', time: rest, link: false }] : [])];
-  return html`<ol class="share">${parts.map((row, index) => { const part = (row.time / all) * 100; const inside = html`<i class=${row.id === 'rest' ? '' : ['w1', 'w2', 'w3', 'w4', 'w5'][index]}></i><span>${row.name}</span><b>${part < 1 ? '1% 미만' : `${Math.round(part)}%`}</b>`; return html`<li key=${row.id} style=${{ flexGrow: part }} title=${`${row.name} ${span(row.time)}, ${part.toFixed(1)}%`}>${to && row.link !== false ? html`<a href=${to(row)}>${inside}</a>` : inside}</li>`; })}</ol>`;
-}
-
-/** 날짜마다 막대 하나. 단위가 다른 것은 칸을 나눈다. */
-export function Days({ days, pick }) {
-  const shown = days.slice(-14);
-  const one = (key, name, say, zero) => { const most = Math.max(...shown.map((day) => day[key]), 1); return html`<figure class="days"><figcaption>${name}</figcaption><div>${shown.map((day) => { const [, month, date] = day.day.split('-').map(Number); return html`<button type="button" key=${day.day} disabled=${!day.time} title=${`${month}월 ${date}일 ${name} ${say(day[key])}`} onClick=${() => pick(day.day)}><b>${day[key] || (zero && day.time) ? say(day[key]) : ''}</b><i style=${{ height: `${(day[key] / most) * 80}px` }}></i><small>${month}.${date}</small></button>`; })}</div></figure>`; };
-  return html`<div class="days-row">${one('time', '실행 시간', span)}${one('tokens', '토큰', count)}${one('merged', '완료한 작업', (value) => `${value}개`, true)}</div>`;
 }
 
 export const TaskHead = ({ task }) => html`<span class="node-head"><span class="id">${task.id}</span>${task.status && html`<${Mark} status=${task.status} />`}</span>`;

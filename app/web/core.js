@@ -27,6 +27,8 @@ const ICONS = {
   plus: ['M8 3v10M3 8h10'], folder: ['M1.9 12.4V3.9h4l1.5 1.8h6.7v6.7z'], '×': ['M4 4l8 8M12 4l-8 8'],
   meet: ['M2.2 3h11.6v8H8.2L5 13.6V11H2.2z'], plan: ['M3.6 1.9h6l2.8 2.8v9.4H3.6zM6 7h4M6 9.8h4'], work: ['m10 8 -5.58 5.58a0.67 0.67 0 1 1 -2 -2L8 6m4 4 2.67 -2.67m-0.33 0.33 -1.28 -1.28A1.33 1.33 0 0 1 12.67 5.45V4.67l-1.51 -1.51a4 4 0 0 0 -2.8 -1.17L6 1.97l0.61 0.55A4.12 4.12 0 0 1 8 5.6V6.67l1.33 1.33h0.78a1.33 1.33 0 0 1 0.94 0.39L12.33 9.67'], fold: ['M2.4 3.6h11.2M5.6 8h8M5.6 12.4h8'], three: ['M2.2 2.8h11.6v10.4H2.2zM6 2.8v10.4M9.8 2.8v10.4'], find: ['M7 2.4a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2zM10.4 10.4L14 14'], play: ['M4.6 2.8l8 5.2-8 5.2z'],
   features: ['M2.4 2.6h4.4v4.2H2.4zM9.2 2.6h4.4v4.2H9.2zM2.4 9.2h4.4v4.2H2.4zM9.2 9.2h4.4v4.2H9.2z'], git: ['M4.6 5.4v5.2M4.6 5.4a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM4.6 13.8a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM11.4 7c0 2.6-6.8 1.4-6.8 3.6'], profile: ['M2.6 13.4V8.6M6.2 13.4V4M9.8 13.4V6.8M13.4 13.4V2.6'],
+  script: ['M2.5 4.5l3.5 3.5-3.5 3.5M8 12h5.5'],
+  rules: ['M8 1.8l5 1.9v4c0 3.2-2.1 5.4-5 6.5-2.9-1.1-5-3.3-5-6.5v-4z'],
   proto: ['M6 2h4M6.6 2v4L3 12.4a1 1 0 0 0 .9 1.5h8.2a1 1 0 0 0 .9-1.5L9.4 6V2M4.8 10h6.4'],
   ban: ['M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2zM4 12l8-8'],
   gear: ['M3 4.6h6.4M12.6 4.6H13M3 11.4h.4M6.6 11.4H13M11 6.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM5 13a1.6 1.6 0 1 0 0-3.2A1.6 1.6 0 0 0 5 13z'], edit: ['M3 13l.7-2.9 7-7 2.2 2.2-7 7z'], lock: ['M4 7.2h8v6H4zM5.6 7.2V5a2.4 2.4 0 0 1 4.8 0v2.2'],
@@ -93,8 +95,8 @@ export function Button({ run, kind = '', small, disabled, children, title }) {
 export const named = (text, names = {}) => text.replace(/\s*\((?:F\d+\s*)?R\d+(?:[,~ ]+(?:F\d+\s*)?R\d+)*\)/g, '').replace(/\b(F\d{2,})(?:-\d+)?\b(?:의)?(?: ?R\d+(?:[~,] ?R\d+)*)?/g, (whole, id) => (names[id] ? `「${names[id].name}」` : whole));
 
 /** 엔터로 보내고, 줄을 바꾸려면 시프트와 엔터를 누른다. */
-export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep, empty, cancel }) {
-  const [text, setText] = useState(() => (keep && sessionStorage.getItem(keep)) || '');
+export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep, empty, cancel, draft = '' }) {
+  const [text, setText] = useState(() => (keep && sessionStorage.getItem(keep)) || draft);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const box = useRef();
@@ -176,7 +178,7 @@ export function Text({ source: text = '', skipTitle }) {
 export const flow = (game, path) => (fake ? '/template/web/topdown' : `/flow/${encodeURIComponent(game)}/${path.replace(/^\.workflow\//, '').split('/').map(encodeURIComponent).join('/')}`);
 
 /** 화면 가운데에 겹쳐 여는 창. Esc나 바깥을 누르면 닫힌다. 탭을 바꿔도 크기가 그대로다. */
-export function Sheet({ close, title, note, actions, tabs, beside, children }) {
+export function Sheet({ close, title, note, actions, tabs, beside, kind = '', foot, children }) {
   const box = useRef();
   useEffect(() => {
     const before = document.activeElement;
@@ -184,8 +186,8 @@ export function Sheet({ close, title, note, actions, tabs, beside, children }) {
     box.current.querySelector('.sheet h2')?.focus();
     return () => before?.focus?.();
   }, []);
-  return html`<dialog ref=${box} class=${`pop ${beside ? 'talking-side' : ''}`} aria-label=${title} onClose=${close} onMouseDown=${(event) => { if (event.target === box.current) close(); }}>
-    ${beside}<div class="sheet"><header><div><h2 tabindex="-1">${title}</h2>${note && html`<p class="sheet-note">${note}</p>`}</div><div class="sheet-acts">${actions}<button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></div></header>${tabs}<div class="sheet-body">${children}</div></div></dialog>`;
+  return html`<dialog ref=${box} class=${`pop ${kind} ${beside ? 'talking-side' : ''}`} aria-label=${title} onClose=${close} onMouseDown=${(event) => { if (event.target === box.current) close(); }}>
+    ${beside}<div class="sheet"><header><div><h2 tabindex="-1">${title}</h2>${note && html`<p class="sheet-note">${note}</p>`}</div><div class="sheet-acts">${actions}<button type="button" class="icon" title="닫기" aria-label="닫기" onClick=${close}><${Icon} of="×" /></button></div></header>${tabs}<div class="sheet-body">${children}</div>${foot && html`<footer class="sheet-foot">${foot}</footer>`}</div></dialog>`;
 }
 
 /** 완료 조건에서 사람이 읽을 이름을 찾는다. 따옴표로 적은 화면의 글자가 가장 짧고 또렷하다. */

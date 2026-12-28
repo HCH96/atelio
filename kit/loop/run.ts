@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { callAi } from './ai.ts';
 import { LOG_FILE, startBackground } from './background.ts';
+import { execShell, outputText, tail } from './exec.ts';
 import { compareTask } from './compare.ts';
 import { CONFIG_FILE, ConfigError, crossCheck, loadConfig, ROLE_NAMES, ROLES, type Config, type ModelChoice } from './config.ts';
 import { eventWriter, readEvents, type Step } from './events.ts';
@@ -22,6 +23,7 @@ const USAGE = `사용법 (프로젝트 폴더에서 실행)
   node <키트 폴더>/loop/run.ts init                     지금 폴더에 키트의 템플릿을 넣음
   node <키트 폴더>/loop/run.ts link                     키트의 스킬을 Claude Code에 연결. 한 번만 하면 됨
   node <키트 폴더>/loop/run.ts check                    설정과 커밋된 작업 문서 확인
+  node <키트 폴더>/loop/run.ts checks                   지금 폴더에서 자동 검사만 실행. 하나라도 실패하면 1로 끝남. 커밋 훅이 부름
   node <키트 폴더>/loop/run.ts review F01               커밋하기 전의 명세, 작업, 계획을 다른 AI가 한 번 검토
   node <키트 폴더>/loop/run.ts start                    루프 실행. 끊겼으면 이어서 함
   node <키트 폴더>/loop/run.ts start --background       창이나 세션을 닫아도 계속 돌게 켬. 출력은 .workflow/loop.log
@@ -37,7 +39,7 @@ const USAGE = `사용법 (프로젝트 폴더에서 실행)
 다른 설정 파일을 쓰려면 --config 파일`;
 
 /** 명령마다 뒤에 붙는 값의 수 */
-const ARGUMENTS: Record<string, number> = { init: 0, link: 0, status: 0, record: 2, check: 0, review: 1, start: 0, stop: 0, answer: 2, approve: 1, revert: 1, cancel: 1, compare: 1, report: 0 };
+const ARGUMENTS: Record<string, number> = { init: 0, link: 0, status: 0, record: 2, check: 0, checks: 0, review: 1, start: 0, stop: 0, answer: 2, approve: 1, revert: 1, cancel: 1, compare: 1, report: 0 };
 
 const modelText = ({ provider, model, effort }: ModelChoice): string => [provider, model, effort].filter(Boolean).join(' ');
 
@@ -54,6 +56,18 @@ function describe(config: Config): string {
     `- 슬롯 ${config.slots}개, 최대 ${config.maxAttempts}번 시도`,
     `- 알림: ${config.notify.type === 'none' ? '없음' : config.notify.type}`,
   ].join('\n');
+}
+
+/** 지금 폴더에서 자동 검사를 차례로 실행한다. 커밋하려는 것이 아니라 폴더에 있는 그대로를 본다. */
+async function runChecks(root: string, config: Config): Promise<boolean> {
+  // 훅 안에서는 Git이 자기 폴더와 인덱스를 환경 변수로 알려 준다. 임시 저장소를 만드는 테스트가 이 저장소를 건드리지 않게 지운다.
+  for (const name of Object.keys(process.env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|PREFIX|OBJECT_DIRECTORY|COMMON_DIR)$/.test(name)) delete process.env[name];
+  for (const { name, run, timeoutMinutes } of config.commands.checks) {
+    const result = await execShell(run, { cwd: root, timeoutMs: timeoutMinutes * 60_000 });
+    if (result.code !== 0) { console.error(`검사 실패: ${name}\n${tail(outputText(result), 40)}`); return false; }
+    console.error(`검사 통과: ${name}`);
+  }
+  return true;
 }
 
 /** 멈춘 작업의 질문. 답하지 않은 것만 보여 준다. */
@@ -215,6 +229,7 @@ async function main(): Promise<number> {
       console.log(`루프를 켬 (프로세스 ${started.pid}). 이 창을 닫아도 계속 돈다. 상태는 status, 출력은 ${LOG_FILE}, 멈출 때는 stop`);
       return 0;
     }
+    if (command === 'checks') return await runChecks(root, config) ? 0 : 1;
     if (command === 'review') return await review(root, config, rest[0]);
     if (command === 'start') return await start(root, config);
     if (command === 'status') {

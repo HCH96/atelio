@@ -197,15 +197,18 @@ const events = [
   { at: at(410), type: 'run', action: 'end', reason: '할 수 있는 작업을 모두 처리함' },
 ].map((event) => ({ v: 1, run: 'r', ...event })) as WorkflowEvent[];
 
-test('프로파일링: 병목 한 줄, 단계별 시간과 토큰, 다시 한 이유. 나를 기다린 시간은 따로 센다', () => {
-  const view = profileOf(events, new Map([['F01', '베기']]), new Map(), new Set(['F01-01', 'F09-01']), Date.parse(at(500)));
-  assert.equal(view.headline?.text, '구현 82%');
-  assert.deepEqual(view.total, { time: 110_000, tokens: 1000, merged: 1 });
-  assert.deepEqual(view.steps?.map(({ id, time, tokens }) => [id, time, tokens]), [['implement', 90_000, 1000], ['checks', 20_000, 0]]);
-  assert.deepEqual(view.features?.map(({ name, time, count }) => [name, time, count]), [['베기', 110_000, 1]]);
-  assert.deepEqual(view.redo.map(({ step, time, reason }) => [step, time, reason]), [['자동 검사', 40_000, '기대 2, 실제 1']]);
-  assert.deepEqual(view.human, { total: 300_000, items: [{ what: '루프 질문', title: '베기 고치기', time: 300_000 }] });
-  assert.equal(profileOf([], new Map(), new Map(), new Set()).headline, undefined);
+const NAMES = (depends: Record<string, string[]> = {}, live: string[] = []) => ({ features: new Map([['F01', '베기']]), tasks: new Map(Object.entries(depends).map(([id, list]) => [id, { title: id, depends: list }])), live: new Set(live) });
+
+test('프로파일링: 토큰, 단계별 시간, 다시 한 까닭, 걸러낸 문제를 센다', () => {
+  const view = profileOf(events, NAMES({}, ['F01-01', 'F09-01']), [], 'all', Date.parse(at(500)));
+  assert.ok(!view.empty);
+  assert.deepEqual([view.total.time, view.total.tokens, view.total.merged, view.total.tasks], [110_000, 1000, 1, 1]);
+  assert.deepEqual(view.slow.steps.map(({ id, time }) => [id, time]), [['implement', 90_000], ['checks', 20_000]]);
+  assert.deepEqual(view.check.judges.map(({ id, runs, caught, missed }) => [id, runs, caught, missed]), [['check-tests', 0, 0, 0], ['checks', 2, 1, 0], ['review', 0, 0, 0]]);
+  assert.deepEqual(view.check.items.map(({ caught, step, reason }) => [caught, step, reason]), [[true, '자동 검사', '기대 2, 실제 1']]);
+  assert.equal(view.jobs['F01-01'].redo, 40_000);
+  assert.equal(view.jobs['F01-01'].why, '자동 검사 실패');
+  assert.equal(profileOf([], NAMES()).empty, true);
 });
 
 test('로그: 기록을 시간 순서의 한 줄들로 바꾼다', () => {
@@ -287,16 +290,68 @@ test('깃 그래프: 합친 작업의 브랜치는 처음 돌기 시작한 때�
   assert.deepEqual(branches(one).branches.slice(1).map((branch) => ('base' in branch ? [branch.base, branch.ahead] : [])), [[base, 0]]);
 });
 
-test('프로파일링 그림: 날짜별 합과 시간 줄의 합이 전체와 같고, 쉰 날은 0이다', () => {
-  const at = (day: number, hour: number, minute = 0): string => new Date(2026, 0, day, hour, minute).toISOString();
-  const state = (when: string, values: object): WorkflowEvent => ({ v: 1, at: when, run: 'loop', type: 'state', feature: 'F01', task: 'F01-01', ...values }) as unknown as WorkflowEvent;
-  const found = profileOf([
-    { v: 1, at: at(1, 23, 0), run: 'loop', type: 'run', action: 'start', slots: 2 } as unknown as WorkflowEvent,
-    state(at(1, 23, 30), { state: 'running', step: 'implement' }), state(at(2, 0, 30), { state: 'human', reason: '질문' }), state(at(2, 1, 0), { state: 'running', step: 'review' }), state(at(2, 1, 10), { state: 'done' }),
-    state(at(4, 9), { task: 'F01-02', state: 'running', step: 'implement' }), state(at(4, 9, 5), { task: 'F01-02', state: 'done' }),
-  ], new Map([['F01', '베기']]), new Map(), new Set(['F01-01', 'F01-02']), Date.parse(at(4, 10)));
-  assert.ok('days' in found && found.days && found.lanes && found.total);
-  assert.deepEqual(found.days.map(({ day, time, merged }) => [day, time / 60_000, merged]), [['2026-01-01', 30, 0], ['2026-01-02', 40, 1], ['2026-01-03', 0, 0], ['2026-01-04', 5, 1]]);
-  assert.equal(found.lanes.filter(({ kind }) => kind === 'work').reduce((sum, { start, end }) => sum + end - start, 0), found.total.time);
-  assert.equal(found.lanes.filter(({ kind }) => kind === 'human').length, 1);
+/** 분으로 적은 기록. 두 자리에서 앞 작업, 뒤 작업이 돈다. */
+const T0 = new Date(2026, 0, 5, 10).getTime();
+const mark = (minute: number, values: object): WorkflowEvent => ({ v: 1, at: new Date(T0 + minute * 60_000).toISOString(), run: 'loop', feature: 'F01', ...values }) as unknown as WorkflowEvent;
+const flow = (minute: number, task: string, state: string, step?: string): WorkflowEvent => mark(minute, { type: 'state', task, state, ...(step ? { step } : {}) });
+
+test('프로파일링 병목: 자리가 남은 까닭을 앞 작업, 내 답, 남은 작업 없음으로 나눈다', () => {
+  const told = ['F01-01', 'F01-02', 'F01-03'].map((task) => mark(0, { type: 'task', task, title: task, grade: 'light', reason: '' }));
+  const view = profileOf([
+    mark(0, { type: 'run', action: 'start', slots: 2 }), ...told, flow(0, 'F01-02', 'ready'), flow(0, 'F01-01', 'running', 'implement'), flow(10, 'F01-01', 'done'),
+    flow(10, 'F01-02', 'running', 'implement'), flow(10, 'F01-03', 'human'), flow(14, 'F01-03', 'running', 'implement'), flow(16, 'F01-03', 'done'), flow(20, 'F01-02', 'done'), mark(20, { type: 'run', action: 'end', reason: '' }),
+  ], NAMES({ 'F01-01': [], 'F01-02': ['F01-01'], 'F01-03': [] }), [], 'all', T0 + 3_600_000);
+  assert.ok(!view.empty);
+  assert.deepEqual(Object.fromEntries(view.slow.why.map(({ id, time }) => [id, time / 60_000])), { order: 10, human: 4, none: 4 });
+  assert.equal(view.slow.main.kind, 'order');
+  const [run] = view.slow.runs;
+  assert.deepEqual(run.rows.map((row) => row.map(({ id }) => id)), [['F01-01', 'F01-02'], ['F01-03']]);
+  assert.deepEqual(run.waited.map(({ id, time, need }) => [id, time / 60_000, need.map((one) => one.id)]), [['F01-02', 10, ['F01-01']]]);
+  assert.equal(run.least! / 60_000, 12);
+  assert.equal(view.todo[0].title, '앞 작업을 기다리느라 못 돌린 작업');
+});
+
+test('프로파일링 병목: 순서를 없애도 같은 파일 때문에 함께 못 돌 작업은 파일 탓으로 센다', () => {
+  const told = ['F01-01', 'F01-02', 'F01-03'].map((task) => mark(0, { type: 'task', task, title: task, grade: 'light', reason: '' }));
+  const names = NAMES({ 'F01-01': [], 'F01-02': ['F01-01'], 'F01-03': ['F01-02'] });
+  for (const [id, one] of names.tasks) names.tasks.set(id, { ...one, files: ['js/a.js', `js/${id}.js`], checks: 3 } as typeof one);
+  const view = profileOf([
+    mark(0, { type: 'run', action: 'start', slots: 2 }), ...told, flow(0, 'F01-02', 'ready'), flow(0, 'F01-03', 'ready'), flow(0, 'F01-01', 'running', 'implement'), flow(10, 'F01-01', 'done'),
+    flow(10, 'F01-02', 'running', 'implement'), flow(20, 'F01-02', 'done'), flow(20, 'F01-03', 'running', 'implement'), flow(30, 'F01-03', 'done'), mark(30, { type: 'run', action: 'end', reason: '' }),
+  ], names, [], 'all', T0 + 3_600_000);
+  assert.ok(!view.empty);
+  assert.deepEqual(Object.fromEntries(view.slow.why.map(({ id, time }) => [id, time / 60_000])), { files: 20, none: 10 });
+  assert.equal(view.slow.runs[0].least, undefined, '순서를 없애도 줄지 않는 시간은 보이지 않음');
+  assert.deepEqual([view.todo[0].key, view.todo[0].note], ['files|js/a.js', '작업 3개 중 3개가 `a.js` 수정']);
+});
+
+test('프로파일링 검증: 점검을 통과한 테스트를 다시 쓰면 점검이 놓친 것이고, 점검에서 떨어져 다시 쓰면 걸러낸 것이다', () => {
+  const ended = (minute: number, step: string, ok: boolean, reason?: string): WorkflowEvent => mark(minute, { type: 'result', task: 'F01-01', step, attempt: 1, ok, ...(reason ? { reason } : {}) });
+  const used = (minute: number, step: string, tokens: number): WorkflowEvent => mark(minute, { type: 'ai', task: 'F01-01', step, role: 'implement', attempt: 1, provider: 'claude', model: 'opus', durationMs: 60_000, result: 'ok', tokens: { input: tokens, cached: 0, output: 0 } });
+  const view = profileOf([
+    mark(0, { type: 'run', action: 'start', slots: 1 }), mark(0, { type: 'task', task: 'F01-01', title: '베기', grade: 'normal', reason: '' }),
+    flow(0, 'F01-01', 'running', 'write-tests'), used(1, 'write-tests', 1), ended(1, 'write-tests', true), flow(1, 'F01-01', 'running', 'check-tests'), used(2, 'check-tests', 2), ended(2, 'check-tests', false, '조건과 다름'),
+    flow(2, 'F01-01', 'running', 'write-tests'), used(3, 'write-tests', 10), ended(3, 'write-tests', true), flow(3, 'F01-01', 'running', 'check-tests'), used(4, 'check-tests', 10), ended(4, 'check-tests', true),
+    flow(4, 'F01-01', 'running', 'implement'), used(5, 'implement', 4), flow(5, 'F01-01', 'running', 'answer'), used(6, 'answer', 100), mark(6, { type: 'answer', task: 'F01-01', step: 'implement', question: '테스트가 틀렸는데 고칠지', answer: '고침', reason: '' }),
+    flow(6, 'F01-01', 'running', 'write-tests'), used(7, 'write-tests', 100), ended(7, 'write-tests', true), flow(7, 'F01-01', 'running', 'check-tests'), used(8, 'check-tests', 100), ended(8, 'check-tests', true),
+    flow(8, 'F01-01', 'running', 'implement'), used(9, 'implement', 100), ended(9, 'implement', true), flow(9, 'F01-01', 'running', 'review'), used(10, 'review', 5), ended(10, 'review', true), flow(10, 'F01-01', 'done'), mark(10, { type: 'run', action: 'end', reason: '' }),
+  ], NAMES(), [], 'all', T0 + 3_600_000);
+  assert.ok(!view.empty);
+  const [judge] = view.check.judges;
+  assert.deepEqual([judge.caught, judge.missed, judge.verdict], [1, 1, '기준 보강']);
+  assert.deepEqual(view.tokens.redo.map(({ why, tokens, time }) => [why, tokens, time / 60_000]), [['잘못된 테스트', 400, 4], ['테스트 점검 실패', 20, 2]]);
+  assert.equal(view.tokens.again, 420);
+  assert.equal(view.jobs['F01-01'].redo / 60_000, 6);
+  assert.equal(view.check.items.find(({ caught }) => !caught)?.reason, '테스트가 틀렸는데 고칠지');
+  assert.ok(view.todo.some(({ title }) => title === '틀린 테스트가 점검을 통과'));
+});
+
+test('프로파일링 기간: 마지막 실행은 마지막 루프만, 7일은 그 안의 것만 센다', () => {
+  const loop = (run: string, minute: number, task: string): WorkflowEvent[] => [mark(minute, { type: 'run', action: 'start', slots: 1, run }), { ...flow(minute, task, 'running', 'implement'), run }, { ...flow(minute + 5, task, 'done'), run }, mark(minute + 5, { type: 'run', action: 'end', reason: '', run })];
+  const all = [...loop('a', 0, 'F01-01'), ...loop('b', 60 * 24 * 9, 'F01-02'), ...loop('c', 60 * 24 * 10, 'F01-03')];
+  const now = T0 + (60 * 24 * 10 + 30) * 60_000;
+  const tasks = (period: 'all' | 'week' | 'last'): string[] => { const view = profileOf(all, NAMES(), [], period, now); return view.empty ? [] : Object.keys(view.jobs); };
+  assert.deepEqual([tasks('all'), tasks('week'), tasks('last')], [['F01-01', 'F01-02', 'F01-03'], ['F01-02', 'F01-03'], ['F01-03']]);
+  const later = profileOf(all, NAMES(), [], 'week', now + 30 * 86_400_000);
+  assert.ok(later.empty && later.any);
 });

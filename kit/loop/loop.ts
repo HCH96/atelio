@@ -557,7 +557,7 @@ class Loop {
     this.tools.log(`${task.id} 테스트 검사`);
     const conditions = testConditions(task);
     const { data, session } = await this.ask(job, 'checkTests', 'check-tests', {
-      prompt: checkTestsPrompt(task, job.specs, record, worktree.taskDiff(record.testFiles)), schema: CHECK_TESTS_SCHEMA,
+      prompt: checkTestsPrompt(task, job.specs, record, worktree.taskDiff(record.testFiles), this.config.criteria?.checkTests), schema: CHECK_TESTS_SCHEMA,
       valid: (value) => isTestReview(value, conditions), access: 'isolated', attempt: record.testAttempts,
     });
     if (session && session === record.testWriter) throw new StopLoop(`테스트 검사가 작성과 같은 세션에서 돌았음: ${session}`);
@@ -757,7 +757,7 @@ class Loop {
     this.tools.log(`${task.id} 리뷰`);
     const change = { files: worktree.taskFiles(), diff: worktree.taskDiff() };
     const { data, choice, session } = await this.ask(job, 'review', 'review', {
-      prompt: reviewPrompt(task, job.specs, record, change, (file) => worktree.fileAt(file)), schema: REVIEW_SCHEMA,
+      prompt: reviewPrompt(task, job.specs, record, change, (file) => worktree.fileAt(file), this.config.criteria?.review), schema: REVIEW_SCHEMA,
       valid: (value) => isReview(value, reviewConditions(task)), access: 'isolated', attempt: record.totalAttempts,
     });
     if (session && session === record.implementer?.session) throw new StopLoop(`리뷰가 구현과 같은 세션에서 돌았음: ${session}`);
