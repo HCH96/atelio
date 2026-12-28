@@ -11,7 +11,7 @@ import { commit, leftovers, project, read, subjects, taskText, write, type TaskO
 function cli(t: TestContext, options: TaskOptions) {
   const root = project(t, { 'F01-01': options }, (config) => {
     for (const role of ROLES) config.roles[role] = { provider: 'codex', model: `fake-${role}` };
-    config.notify = { type: 'discord', webhookEnv: 'ATELIO_TEST_NO_SUCH_HOOK' };
+    config.notify = { type: 'none' };
   });
   const bin = join(dirname(root), 'bin');
   cpSync(join(import.meta.dirname, 'testing/fake-codex.js'), join(bin, 'node_modules/@openai/codex/bin/codex.js'));
@@ -28,11 +28,10 @@ function cli(t: TestContext, options: TaskOptions) {
   return { root, run };
 }
 
-test('명령으로 루프를 돌리고, 답하고, 이어서 끝낸다. 디스코드 주소가 없어도 멈추지 않는다', (t) => {
+test('명령으로 루프를 돌리고, 답하고, 이어서 끝낸다', (t) => {
   const { root, run } = cli(t, {});
   const first = run('start');
   assert.equal(first.status, 1, first.stderr);
-  assert.match(first.stdout, /ATELIO_TEST_NO_SUCH_HOOK가 없어 알림을 건너뜀/);
   assert.match(first.stdout, /답변 대기: F01-01[\s\S]*질문: 이름은\?[\s\S]*추천: a/);
   assert.equal(run('answer', 'F01-01', 'b로 한다').status, 0);
   const second = run('start');

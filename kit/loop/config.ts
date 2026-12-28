@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { RATIO_NAMES, type Ratio } from '../../engines/ratio.ts';
 import { pathProblem } from './paths.ts';
 
 export const CONFIG_FILE = 'workflow.config.json';
@@ -32,12 +33,14 @@ export interface Command {
   timeoutMinutes: number;
 }
 
-export type NotifyConfig = { type: 'none' } | { type: 'windows' } | { type: 'discord'; webhookEnv: string };
+export interface NotifyConfig { type: 'none' | 'windows' }
 
 export interface Config {
   version: 1;
   /** engines/ 아래의 폴더 이름. 비우면 웹 */
   engine?: string;
+  /** 게임 화면의 비율. 비우면 게임의 설정에서 찾고, 못 찾으면 16:9 */
+  ratio?: Ratio;
   mainBranch: string;
   docs: { design: string; specs: string; tasks: string };
   paths: {
@@ -165,13 +168,10 @@ function readCommand(reader: Reader, value: unknown, at: string): Command {
 }
 
 function readNotify(reader: Reader, value: unknown): NotifyConfig {
-  const notify = reader.object(value, 'notify', ['type', 'webhookEnv']);
-  const type = reader.oneOf(notify.type, 'notify.type', ['none', 'windows', 'discord']);
-  if (type !== 'discord') return { type };
-  // 틀린 값이 비밀 주소일 수 있으므로 메시지에 값을 넣지 않는다.
-  const webhookEnv = reader.text(notify.webhookEnv, 'notify.webhookEnv');
-  if (webhookEnv && !/^[A-Za-z_]\w*$/.test(webhookEnv)) reader.add('notify.webhookEnv', '주소가 아니라 주소를 담은 환경 변수의 이름을 적는다');
-  return { type: 'discord', webhookEnv };
+  // 디스코드 알림은 없앴다. 예전 설정도 열리게 윈도우 알림으로 읽는다.
+  const old = (value as { type?: unknown } | undefined)?.type === 'discord';
+  const notify = reader.object(value, 'notify', old ? ['type', 'webhookEnv'] : ['type']);
+  return { type: old ? 'windows' : reader.oneOf(notify.type, 'notify.type', ['none', 'windows']) };
 }
 
 const ENGINES = join(dirname(dirname(import.meta.dirname)), 'engines');
@@ -188,7 +188,7 @@ export function parseConfig(text: string): Config {
     throw new ConfigError([`JSON 형식이 아님${place ? ` (${place})` : ''}`]);
   }
   const reader = new Reader();
-  const root = reader.object(json, CONFIG_FILE, ['version', 'engine', 'mainBranch', 'docs', 'paths', 'commands', 'screen', 'roles', 'slots', 'maxAttempts', 'notify']);
+  const root = reader.object(json, CONFIG_FILE, ['version', 'engine', 'ratio', 'mainBranch', 'docs', 'paths', 'commands', 'screen', 'roles', 'slots', 'maxAttempts', 'notify']);
   if (root.version !== 1) reader.add('version', '1이어야 함');
   const docs = reader.object(root.docs, 'docs', ['design', 'specs', 'tasks']);
   const paths = reader.object(root.paths, 'paths', ['editable', 'protected', 'tests', 'heavy', 'exclusive']);
@@ -201,6 +201,7 @@ export function parseConfig(text: string): Config {
   const config: Config = {
     version: 1,
     ...(engine === undefined ? {} : { engine }),
+    ...(root.ratio === undefined ? {} : { ratio: reader.oneOf(root.ratio, 'ratio', RATIO_NAMES) }),
     mainBranch: reader.text(root.mainBranch, 'mainBranch'),
     docs: {
       design: reader.path(docs.design, 'docs.design'),

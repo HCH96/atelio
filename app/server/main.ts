@@ -13,17 +13,16 @@ import { plan as usage, stopAll } from './claude.ts';
 import { features } from './docs.ts';
 import { Problem, PROTOS, ROOT } from './files.ts';
 import { addFeedback, approveFeedback, dropFeedback, feedbacks, fixesToTry, fixTried, resumeFeedback, retryFeedback, sayFeedback, goBack, handleTask, settleFeedback, tuneFeedback, type Feedback } from './fix.ts';
-import { askGame, buildAhead, configOf, isWanted, engineIdOf, engineOf, openingOf, play, playPast, protoUrl, stopPast, stopGames } from './games.ts';
+import { askGame, buildAhead, configOf, isWanted, engineIdOf, engineOf, openingOf, play, ratioOf, playPast, stopPast, stopGames } from './games.ts';
 import { featureGroups, featurePage, saveDoc } from './feature.ts';
 import { branches, commit, commits, undoDoc } from './gitlog.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
 import { dropDecided, editDecided, handDecided, handProto, meet, meetProtos, meets, protoMeet, resumeMeets, retryMeet, sayMeet, startMeet, type About, type Meet, type To } from './meet.ts';
-import { noticeTurns } from './notice.ts';
-import { approvePlanItem, dropPlan, editPlan, planDetail, plans, retryPlan, sayPlan, trackPlan } from './plan.ts';
+import { applyProto, approvePlanItem, dropPlan, editPlan, planDetail, plans, protoPlan, retryPlan, sayPlan, trackPlan } from './plan.ts';
 import { profile } from './profile.ts';
-import { deleteProto, dropProto, makeReal, proto, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
+import { deleteProto, dropProto, makeReal, playProto, proto, protoRatio, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
 import { resumeTalks, startTalk, talks, toTry, tryDone } from './talk.ts';
 import { asksOf, chooseTask, taskLog, workView } from './work.ts';
 import { board, openBoard, scanBoard, settleBoard } from './board.ts';
@@ -50,7 +49,7 @@ const needsOf = (game: Game, tasks: ReturnType<typeof taskViews>): number => tas
 function gameState(game: Game) {
   const tasks = taskViews(game);
   return {
-    id: game.id, name: game.name, engine: { id: engineIdOf(game), name: engineOf(game).name, can: engineOf(game).can }, opening: openingOf(game), loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
+    id: game.id, name: game.name, engine: { id: engineIdOf(game), name: engineOf(game).name, can: engineOf(game).can }, opening: openingOf(game), ratio: ratioOf(game).ratio, loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
     feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, talked: ___, background: ____, edits: _____, paper: ______, ...item }) => item),
     dropped: feedbacks(game).filter(({ status, droppedAt, way }) => status === 'dropped' && droppedAt && !way).sort((a, b) => b.droppedAt! - a.droppedAt!).slice(0, 8).map(({ id, text, droppedAt }) => ({ id, text, droppedAt })),
     meets: meets(game).map(({ id, title, status, said, retryAt, decided, about, protos: made }) => ({ id, title, status, proto: meetProtos({ protos: made } as Meet).at(-1)?.status, at: said.at(-1)?.at, retryAt, open: decided.filter(({ to }) => !to).length, about })), plans: plans(game), notify: configOf(game).notify.type,
@@ -79,13 +78,13 @@ const GET: Record<string, Handler> = {
   busy: () => ({ busy: listGames().some((game) => runningLoop(game.root) !== undefined || feedbacks(game).some(({ status }) => status === 'thinking') || talks(game).some(({ status }) => status === 'thinking') || meets(game).some(({ status }) => status === 'thinking') || mapJob(game)?.status === 'thinking') || protos().some(({ status }) => status === 'thinking') }),
   start: () => { const { location, options } = defaults(); return { engines: templates(), location, options, name: freeName(location, '새 게임') }; },
   'game/*': inGame((game) => gameState(game)),
-  'game/*/settings': inGame((game) => settingsOf(game)),
+  'game/*/settings': inGame((game) => ({ ...settingsOf(game), ratio: ratioOf(game) })),
   'game/*/task/*': inGame((game, _, [id]) => ({ ...(taskDetail(game, id) ?? { missing: true }), asks: asksOf(game, id), said: feedbacks(game).find(({ task }) => task === id) })),
   'game/*/task/*/log/*': inGame((game, _, [id, file]) => taskLog(game, id, file)),
   'game/*/features': inGame((game) => featureGroups(game)),
   'game/*/feature/*': inGame((game, _, [id]) => featurePage(game, id)),
   'game/*/meet/*': inGame((game, _, [id]) => { const { session: _s, pending: _p, removed: _r, ...item } = meet(game, id); return { ...item, protos: meetProtos(item as Meet).map(({ id: own, title, status, version }) => ({ id: own, title, status, version })) }; }),
-  'proto/*': ({ path: [id] }) => { const { session: _s, usage: _u, idea: _i, pending: _p, ...item } = proto(id); return item; },
+  'proto/*': ({ path: [id] }) => { const { session: _s, usage: _u, idea: _i, pending: _p, ...item } = proto(id); return { ...item, ratio: protoRatio(item) }; },
   'game/*/plan/*': inGame((game, _, [id]) => planDetail(game, id)),
   'game/*/work': inGame((game) => workView(game)),
   'game/*/git': inGame((game) => branches(game)),
@@ -150,6 +149,8 @@ const POST: Record<string, Handler> = {
   'game/*/meet/*/decided/*': inGame((game, body, [id, which]) => editDecided(game, id, which, word(body, 'text'))),
   'game/*/meet/*/decided/*/hand': inGame((game, body, [id, which]) => handDecided(game, id, which, word(body, 'to') as To)),
   'game/*/meet/*/decided/*/drop': inGame((game, _, [id, which]) => dropDecided(game, id, which)),
+  'game/*/plan/*/proto': inGame((game, _, [id]) => ({ id: protoPlan(game, id).id })),
+  'game/*/plan/*/proto/*/apply': inGame((game, _, [id, which]) => applyProto(game, id, which)),
   'game/*/plan/*/say': inGame((game, body, [id]) => sayPlan(game, id, word(body, 'text'))),
   'game/*/plan/*/retry': inGame((game, _, [id]) => retryPlan(game, id)),
   'game/*/plan/*/drop': inGame((game, _, [id]) => dropPlan(game, id)),
@@ -181,8 +182,8 @@ const POST: Record<string, Handler> = {
   'game/*/board/settle': inGame((game, body) => settleBoard(game, (body.held ?? []) as Parameters<typeof settleBoard>[1])),
   'game/*/map': inGame((game) => startMap(game)),
   proto: ({ body }) => ({ id: startProto(word(body, 'text'), word(body, 'game') || undefined).id }),
-  'proto/*/play': async ({ path: [id], body }) => ({ url: await protoUrl(proto(id).id, body.version ? Number(body.version) : undefined) }),
-  'proto/*/say': ({ path: [id], body }) => sayProto(id, word(body, 'text'), picture(body.image)),
+  'proto/*/play': async ({ path: [id], body }) => ({ url: await playProto(id, body.version ? Number(body.version) : undefined) }),
+  'proto/*/say': ({ path: [id], body }) => sayProto(id, word(body, 'text'), picture(body.image), body.context as Feedback['context']),
   'proto/*/retry': ({ path: [id] }) => retryProto(id),
   'proto/*/restore': ({ path: [id], body }) => restoreProto(id, Number(body.version)),
   'proto/*/drop': ({ path: [id] }) => dropProto(id),
@@ -282,7 +283,6 @@ function tick(): void {
     try {
       parts.push(game.id, game.name, stampOf(game), openingOf(game) ?? '');
       buildAhead(game, headStamp(game));
-      noticeTurns(game);
       shootNext(game);
     } catch (error) {
       parts.push((error as Error).message);

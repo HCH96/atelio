@@ -76,4 +76,4 @@ function Circle({ hit, box = { x: 0, y: 0, part: 1 } }) {
 }
 
 /** 그림에서 달라진 곳만 크게. hit이 있으면 그곳에 동그라미를 두른다. */
-export const Zoomed = ({ src, box, hit, alt }) => html`<span class="zoomed"><img src=${src} alt=${alt} draggable=${false} style=${box ? { width: `${100 / box.part}%`, height: `${100 / box.part}%`, maxWidth: 'none', left: `${(-box.x / box.part) * 100}%`, top: `${(-box.y / box.part) * 100}%` } : {}} />${hit && html`<${Circle} hit=${hit} box=${box} />`}</span>`;
+export const Zoomed = ({ src, box, hit, alt }) => html`<span class="zoomed"><img onLoad=${({ target }) => { target.parentNode.style.aspectRatio = target.naturalWidth / target.naturalHeight; }} src=${src} alt=${alt} draggable=${false} style=${box ? { width: `${100 / box.part}%`, height: `${100 / box.part}%`, maxWidth: 'none', left: `${(-box.x / box.part) * 100}%`, top: `${(-box.y / box.part) * 100}%` } : {}} />${hit && html`<${Circle} hit=${hit} box=${box} />`}</span>`;

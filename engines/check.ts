@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { git } from '../app/server/files.ts';
 import { takePort } from './common.ts';
 import { loadEngines } from './index.ts';
+import { sizeOf } from './ratio.ts';
 import { rest, STORE } from './native.ts';
 
 const [id = 'unity', asked] = process.argv.slice(2);
@@ -89,7 +90,7 @@ try {
   });
   await step('자동으로 찍기: 같은 조작이면 같은 그림, 키를 누르면 다른 그림', async () => {
     const { driver } = await import(`./${id}/screen.ts`) as { driver: import('./common.ts').ScreenDriver };
-    const take = async (name: string, actions: string[]): Promise<Buffer> => { const { file, errors } = await driver.capture(root, name, actions, false); need(errors.length === 0, errors.join(' / ')); const path = join(root, '.workflow/screens', file); cpSync(path, join(shots, file)); return readFileSync(path); };
+    const take = async (name: string, actions: string[]): Promise<Buffer> => { const { file, errors } = await driver.capture(root, name, actions, false, sizeOf(driver.ratioOf(root))); need(errors.length === 0, errors.join(' / ')); const path = join(root, '.workflow/screens', file); cpSync(path, join(shots, file)); return readFileSync(path); };
     await take('check-warm', ['wait:500']); // 앱이 켜 둔 게임과 상관없이 따로 켜지는지도 함께 본다.
     const still = await take('check-still', ['wait:500']); const again = await take('check-again', ['wait:500']); const moved = await take('check-moved', ['wait:500', 'hold:D=>800']);
     need(!still.equals(moved), '키를 눌러도 화면이 그대로임');

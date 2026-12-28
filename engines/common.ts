@@ -1,6 +1,7 @@
 // 엔진마다 채워야 하는 것. 화면, 서버, 루프는 여기 적힌 것만 알고 어떤 엔진인지는 모른다.
 import { createServer, type AddressInfo } from 'node:net';
 import type { Config } from '../kit/loop/config.ts';
+import type { Ratio, Size } from './ratio.ts';
 
 /** 워크트리 안에서 화면 주소와 찍은 화면을 두는 곳. .workflow/는 커밋되지 않는다. */
 export const SCREEN_FILE = '.workflow/screen.json';
@@ -24,7 +25,9 @@ export interface ScreenDriver {
   guide: string[];
   start: (screen: NonNullable<Config['screen']>, folder: string, logFile: string) => Promise<Opened>;
   /** steady는 전후를 견줄 때. 난수를 고정하고, 못 누르는 단추가 있어도 거기까지 찍는다. */
-  capture: (folder: string, name: string, actions: string[], steady: boolean) => Promise<Shot>;
+  capture: (folder: string, name: string, actions: string[], steady: boolean, size: Size) => Promise<Shot>;
+  /** 게임의 설정에서 화면 비율을 찾는다. */
+  ratioOf: (root: string) => Ratio | undefined;
   /** 작업을 남기기 직전에 부른다. 엔진이 소스마다 짝으로 두는 파일을 맞춰 놓는다. */
   settle?: (folder: string) => void;
 }
@@ -61,6 +64,8 @@ export interface OpenRequest {
   /** 켤 폴더. 고치기 전 게임은 다른 폴더에 있다. */
   root: string;
   config: Config;
+  /** 이 게임의 화면 비율로 정한 창 크기 */
+  size: Size;
   /** 게임마다 늘 같은 포트 */
   port: number;
   log: string;
@@ -85,8 +90,10 @@ export interface Engine {
   missing?: string;
   /** 새 프로젝트 화면에 덧붙일 말 */
   note?: string;
-  /** 새 프로젝트에 이름과 버전을 채운다. */
-  fill: (root: string, title: string, version?: string) => void;
+  /** 새 프로젝트에 이름, 버전, 화면 비율을 채운다. */
+  fill: (root: string, title: string, version: string | undefined, ratio: Ratio) => void;
+  /** 게임의 설정에서 화면 비율을 찾는다. 없으면 undefined */
+  ratioOf: (root: string) => Ratio | undefined;
   /** 폴더 경로에 영어만 되는 엔진이면, 이름에 한글이 있을 때 대신 쓸 폴더 이름 */
   latin?: string;
   /** 이 폴더가 이 엔진의 게임이면 켜는 방법. 아니면 undefined, 게임이지만 열 수 없으면 이유를 던진다. */

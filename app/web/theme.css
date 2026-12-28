@@ -1,5 +1,5 @@
 /* 화면의 모든 색, 글자, 간격, 모서리. 갈아입힐 때는 이 파일만 고친다. style.css와 화면 코드에는 색을 직접 적지 않는다(app/tests/theme.test.ts가 확인).
-   바탕은 검정, 나눌 때는 가는 선. 색은 뜻이 있을 때만 쓴다: 호박색은 내 차례, 파랑은 도는 중, 초록은 끝남, 주홍은 막힘. */
+   바탕은 검정, 나눌 때는 가는 선. 색은 뜻이 있을 때만 쓴다: 호박색은 확인 필요, 파랑은 도는 중, 초록은 끝남, 주홍은 막힘. */
 :root {
   color-scheme: dark;
 
@@ -28,6 +28,7 @@
   --me: #f2c14e;
   --me-soft: #f2c14e17;
   --me-edge: #f2c14e59;
+  --me-pick: #f2c14e26;
   --on-me: #171102;
   --run: #6fb1ff;
   --run2: #2a5d92;
@@ -45,6 +46,13 @@
   --line: #4b545b;
   --pencil: #ff4133;
   --on-pencil: #ffffff;
+  /* 멈춘 화면에 표시하는 색. 빨강은 --pencil. 어떤 배경에서도 보이게 --mark-edge를 두른다. */
+  --mark-blue: #2f7dff;
+  --mark-yellow: #ffd23f;
+  --mark-green: #37c871;
+  --mark-purple: #b06bff;
+  --mark-white: #ffffff;
+  --mark-edge: #000000b3;
 
   /* 게임 둘레. 어두운 게임도 어디서 끝나는지 보인다. */
   --bezel: #353b40;

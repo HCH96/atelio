@@ -73,7 +73,7 @@ Claude Code에서 말로 부른다. `link`는 본문을 복사하지 않고 [ski
 
 `commands.runTests`는 먼저 쓴 테스트만 골라 돌리는 명령이다. `{files}` 자리에 파일 경로가 들어간다.
 
-알림을 디스코드로 받으려면 `"notify": { "type": "discord", "webhookEnv": "환경 변수 이름" }`으로 적고, 그 환경 변수에 웹훅 주소를 넣는다. 주소가 없으면 알림만 건너뛴다. 보내는 곳을 바꿀 때는 [loop/notify.ts](loop/notify.ts)만 고친다.
+알림은 `"notify": { "type": "windows" }`이면 윈도우 알림으로 보내고, `"none"`이면 보내지 않는다. 예전 설정의 `"discord"`는 윈도우 알림으로 읽는다. 보내는 곳을 바꿀 때는 [loop/notify.ts](loop/notify.ts)만 고친다.
 
 ## 작업 문서
 

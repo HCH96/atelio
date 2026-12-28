@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { SHOTS_FOLDER, type Opened, type Shot } from './common.ts';
+import type { Size } from './ratio.ts';
 
 export interface State { ready: boolean; frozen: boolean; marks: number; focused: boolean; w: number; h: number; map: string; errors: string[] }
 
@@ -53,7 +54,7 @@ export async function launch({ exe, args, cwd, log, port, minutes, waiting, why 
 
 export const ACTIONS = '[press:키] [hold:키=>밀리초] [down:키] [up:키] [point:x,y] [run:콘솔 명령] [wait:밀리초] [shot:이름]';
 export const GUIDE = [
-  '찍을 때마다 지금 코드로 빌드하고 게임을 처음부터 켠 뒤, 조작을 적은 순서대로 하고 마지막에 찍는다. 창은 보이지 않는다. 화면 크기는 1280×720이다.',
+  '찍을 때마다 지금 코드로 빌드하고 게임을 처음부터 켠 뒤, 조작을 적은 순서대로 하고 마지막에 찍는다. 창은 보이지 않는다.',
   '게임은 켜지자마자 멈춰 있고, `wait`와 `hold`에 적은 시간만큼만 흐른다. 같은 조작이면 늘 같은 순간이 찍힌다. 켠 직후에는 아무것도 흐르지 않았으므로 `wait:500`부터 시작한다.',
   '`hold`는 누르고 있다가 뗀다. 두 키를 함께 누르려면 `down:D` `press:SpaceBar` `wait:300` `up:D`처럼 쓴다. 누른 채로 찍으려면 `up`을 적지 않는다. `point:640,360`은 그 자리를 왼쪽 단추로 누른다.',
   '한 번 켜는 데 20초에서 1분 걸린다. 움직임의 꼭대기처럼 순간을 찾아야 하면 여러 번 켜지 말고 `down:SpaceBar` `wait:100` `shot:a` `wait:100` `shot:b` `wait:100` `shot:c`처럼 한 번에 여러 장 찍는다. 도중에 찍은 것은 `<화면 이름>-a.png`가 된다.',
@@ -61,7 +62,7 @@ export const GUIDE = [
 ];
 
 /** 켜지자마자 멈춰 둔 게임을 조작하고 찍는다. 게임은 step에 적은 만큼만 흐른다. */
-export async function shoot(url: string, folder: string, name: string, actions: string[], steady: boolean): Promise<Shot> {
+export async function shoot(url: string, folder: string, name: string, actions: string[], steady: boolean, size: Size): Promise<Shot> {
   const problems: string[] = [];
   const also: string[] = [];
   const press = (key: string, down: number): Promise<unknown> => ask(url, 'key', { name: key, down });
@@ -84,7 +85,7 @@ export async function shoot(url: string, folder: string, name: string, actions: 
       else if (kind === 'point') {
         const [x, y] = value.split(',').map(Number);
         if (![x, y].every(Number.isFinite)) throw new Error(`조작 형식이 틀림: ${action}`);
-        for (const part of ['move', 'down', 'up']) { await ask(url, 'point', { x: x / 1280, y: y / 720, kind: part }); await flow(40); }
+        for (const part of ['move', 'down', 'up']) { await ask(url, 'point', { x: x / size.w, y: y / size.h, kind: part }); await flow(40); }
       } else if (kind === 'run') await ask(url, 'exec', { line: value });
       else if (kind === 'wait') await flow(Math.min(Number(value) || 0, 30_000));
       else if (kind === 'shot') {

@@ -8,7 +8,7 @@ function draw() {
   context.fillStyle = '#f2f2ee';
   context.font = '20px "Malgun Gothic", sans-serif';
   context.textAlign = 'center';
-  context.fillText('빈 게임', innerWidth / 2, innerHeight / 2);
+  context.fillText('빈 프로젝트', innerWidth / 2, innerHeight / 2);
 }
 
 addEventListener('resize', draw);

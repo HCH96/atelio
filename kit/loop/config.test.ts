@@ -89,13 +89,17 @@ test('슬롯이 여러 개면 화면 포트가 겹치지 않게 {port}를 요구
   assert.deepEqual(fixed(1), []);
 });
 
-test('알림 주소를 설정에 직접 적으면 주소를 드러내지 않고 거절한다', () => {
-  const secret = 'https://discord.com/api/webhooks/1/secret';
-  const found = problems((config) => { config.notify = { type: 'discord', webhookEnv: secret }; });
-  assert.equal(found.length, 1);
-  assert.doesNotMatch(found[0], /secret/);
+test('예전의 디스코드 설정은 윈도우 알림으로 읽는다', () => {
+  assert.deepEqual(problems((config) => { config.notify = { type: 'discord', webhookEnv: 'HOOK' }; }), []);
+  assert.equal(problems((config) => { config.notify = { type: 'slack' }; }).length, 1);
 });
 
 test('JSON이 깨졌으면 위치를 알린다', () => {
   assert.throws(() => parseConfig('{\n  "version": 1,,\n}'), (error) => error instanceof ConfigError && /JSON 형식이 아님 \(line 2/.test(error.message));
+});
+
+test('화면 비율은 네 가지만 받고, 비워도 된다', () => {
+  assert.equal(parseConfig(JSON.stringify({ ...sample(), ratio: '9:16' })).ratio, '9:16');
+  assert.equal(parseConfig(JSON.stringify(sample())).ratio, undefined);
+  assert.ok(problems((config) => { config.ratio = '21:9'; }).some((line) => line.includes('ratio')));
 });

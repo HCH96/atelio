@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Config } from './config.ts';
 import type { Step } from './events.ts';
 import type { ScreenDriver } from '../../engines/common.ts';
+import { sizeOf, USUAL, type Ratio } from '../../engines/ratio.ts';
 import { screenCommand, SHOTS_FOLDER } from './screen.ts';
 import type { CodePlace, Option, Plan, Question, TaskRecord } from './store.ts';
 import { conditionIds, conditionsWith, GRADE_NAMES, screenConditions, testConditions, type Task } from './tasks.ts';
@@ -162,9 +163,14 @@ export function checkTestsPrompt(task: Task, specs: Document[], record: TaskReco
   return fill('check-tests.md', { ...taskValues(task, specs, record), TEST_CONDITIONS: testConditions(task), RUN_RESULT: record.testRun, DIFF: diff });
 }
 
-function screenText(task: Task, config: Config, driver?: ScreenDriver): string {
-  if (!config.screen || !driver || !screenConditions(task)) return '';
+/** 화면이 있는 게임이면 언제나 알린다. 화면을 보지 않는 작업도 글자와 버튼을 놓는다. */
+export const ratioText = (ratio: Ratio): string => `화면 비율은 ${ratio}이고, 찍는 크기는 ${sizeOf(ratio).w}×${sizeOf(ratio).h}이다. 글자, 버튼, 게임 판이 이 비율에서 잘리거나 겹치지 않게 놓는다.`;
+
+function screenText(task: Task, config: Config, driver?: ScreenDriver, ratio: Ratio = USUAL): string {
+  if (!config.screen || !driver) return '';
+  if (!screenConditions(task)) return `- ${ratioText(ratio)}`;
   return [
+    `- ${ratioText(ratio)} \`point\`의 좌표도 이 크기 안의 자리다.`,
     '- `[화면]` 조건은 화면을 직접 띄워 보며 고친다. 화면은 루프가 띄워 두었고, 아래 명령이 첫 화면에서 조작한 뒤 찍는다.',
     `- \`${screenCommand} <화면 이름> ${driver.actions}\``,
     ...driver.guide.map((line) => `- ${line}`),
@@ -173,7 +179,7 @@ function screenText(task: Task, config: Config, driver?: ScreenDriver): string {
   ].join('\n');
 }
 
-export function implementPrompt(task: Task, specs: Document[], record: TaskRecord, config: Config, codeKept: boolean, driver?: ScreenDriver): string {
+export function implementPrompt(task: Task, specs: Document[], record: TaskRecord, config: Config, codeKept: boolean, driver?: ScreenDriver, ratio?: Ratio): string {
   const retry: string[] = [];
   if (record.history.length > 0) {
     retry.push(
@@ -189,7 +195,7 @@ export function implementPrompt(task: Task, specs: Document[], record: TaskRecor
     EDITABLE: config.paths.editable.join(', '),
     PROTECTED: `${[...config.paths.protected, ...config.paths.tests].join(', ') || '없음'}${record.mayFixTests ? `\n- 예외: 질문의 답대로 ${config.paths.tests.join(', ')}에 이미 있는 테스트의 기대값과 이름은 고친다. 확인하는 동작을 빼거나 새 테스트 파일을 만들지는 않는다. 무엇을 고쳤는지 \`decisions\`에 적는다` : ''}`,
     CHECKS: bullets(config.commands.checks.map(({ run }) => `\`${run}\``)),
-    SCREEN: screenText(task, config, driver),
+    SCREEN: screenText(task, config, driver, ratio),
     RETRY: retry.join('\n\n'),
   });
 }

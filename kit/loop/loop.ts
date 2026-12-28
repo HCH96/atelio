@@ -18,7 +18,7 @@ import {
   REVIEW_SCHEMA, reviewConditions, reviewFailures, reviewPrompt, TESTS_SCHEMA, testsPrompt, type Document, type Implementation, type NewQuestion,
 } from './prompts.ts';
 import { driverOf } from '../../engines/index.ts';
-import { capture, screenCommand, SHOTS_FOLDER, startScreen } from './screen.ts';
+import { capture, ratioFor, screenCommand, SHOTS_FOLDER, startScreen } from './screen.ts';
 import { acquireLock, STOP_FILE, Store, storeStamp, type CodePlace, type Phase, type Question, type TaskRecord } from './store.ts';
 import { conditionIds, conditionsWith, GRADE_NAMES, label, readTasks, screenConditions, TaskError, taskHash, testConditions, type Task } from './tasks.ts';
 
@@ -597,7 +597,7 @@ class Loop {
       const fixed = await this.applyFixed(job, screen !== undefined);
       if (fixed) return { data: fixed };
       const { data, choice, session } = await this.ask(job, 'implement', 'implement', {
-        prompt: implementPrompt(task, job.specs, record, this.config, job.codeKept, needsScreen ? await driverOf(this.config.engine) : undefined), schema: IMPLEMENT_SCHEMA, valid: isImplementation,
+        prompt: implementPrompt(task, job.specs, record, this.config, job.codeKept, this.config.screen ? await driverOf(this.config.engine) : undefined, await ratioFor(this.config, worktree.path)), schema: IMPLEMENT_SCHEMA, valid: isImplementation,
         access: 'write', attempt: record.totalAttempts + 1, commands: needsScreen ? [...commands, `${screenCommand} *`] : commands,
         after: () => { moved = worktree.restorePosition(head) || moved; },
         interrupted: () => worktree.discard(),

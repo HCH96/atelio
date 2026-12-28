@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { knobsFor, numberAt } from '../../app/server/tune.ts';
 import { EngineProblem, type Engine, type Way } from '../common.ts';
 import { ask, call, launch } from '../native.ts';
+import { sizeOf } from '../ratio.ts';
+import { ratioOf } from './ratio.ts';
 import { bridgeFor, build, codeStamp, editor, gameArgs, keepConfig, projectFile, projectOf, why } from './build.ts';
 import { unreals } from './versions.ts';
 
@@ -55,13 +57,16 @@ export const engine: Engine = {
   versions: unreals,
   missing: '언리얼 설치 안 됨. 에픽 게임즈 런처에서 설치하면 목록에 표시',
   note: '첫 실행은 빌드로 1~2분 걸림. 게임 창은 플레이 화면 안에 표시. 한글 경로 빌드가 안 되어 폴더 이름만 영문으로 생성',
-  fill: (root, title, version) => {
+  ratioOf,
+  fill: (root, title, version, ratio) => {
+    const { w, h } = sizeOf(ratio);
+    writeFileSync(join(root, 'Config/DefaultGameUserSettings.ini'), `[/Script/Engine.GameUserSettings]\nResolutionSizeX=${w}\nResolutionSizeY=${h}\nFullscreenMode=2\n`);
     for (const file of ['MyGame.uproject', 'Config/DefaultGame.ini', 'AGENTS.md']) writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', title.replace(/["\\]/g, '')).replaceAll('{{버전}}', version ?? ''));
   },
   detect, looks: (root) => projectFile(root) !== undefined, hint: '.uproject 파일', titleOf,
   prepared: () => false, // 빌드는 바뀐 것이 없으면 몇 초 만에 끝난다.
   skip: ['checks/rules.mjs'],
-  open: async ({ game, root, port, log, say }) => {
+  open: async ({ game, root, port, log, say, size }) => {
     const project = projectOf(root);
     const stamp = codeStamp(root);
     await build(project, say);
@@ -70,7 +75,7 @@ export const engine: Engine = {
     const file = log.replace(/\.log$/, '-unreal.log');
     const restore = keepConfig(root);
     const { url, stop } = await launch({
-      exe: editor(project), args: gameArgs(project, plugin, file, ['-ResX=1280', '-ResY=720', '-WinX=-20000', '-WinY=0']), cwd: root, log, port, minutes: 30, why: () => why(file),
+      exe: editor(project), args: gameArgs(project, plugin, file, [`-ResX=${size.w}`, `-ResY=${size.h}`, '-ForceRes', '-WinX=-20000', '-WinY=0']), cwd: root, log, port, minutes: 30, why: () => why(file),
       waiting: (seconds) => { if (seconds > 25) say(`언리얼 셰이더 준비 중 (${seconds}초). 첫 실행만 오래 걸림`); },
     }).catch((error: Error) => { throw new EngineProblem(error.message); }).finally(restore);
     /** 이 게임에서 바꿔 본 숫자. 맞추기를 끝내면 원래 값으로 돌려놓을 때도 쓴다. */

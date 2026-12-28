@@ -31,7 +31,7 @@ const meets = [
   { id: 'm4', title: '저장 버전을 올려야 하나', status: 'ready', at: before(60 * 30), open: 0, about: { kind: 'task', id: 'F14-03', title: '의뢰 진행을 저장하고 다시 불러오기' } },
 ];
 const state = {
-  id: 'lamp', name: '등대지기', tasks, plans, meets, feedback: [], dropped: [], talks: [], notify: 'windows',
+  id: 'lamp', name: '등대지기', ratio: '16:9', tasks, plans, meets, feedback: [], dropped: [], talks: [], notify: 'windows',
   toTry: [{ id: 'f03', name: '기름이 다 닳으면 느려지기', tasks: ['F03-01'], items: [{ text: '기름 0에서 걸음 느려짐', state: null }] }],
   engine: { id: 'web', can: { scene: true, past: true, numbers: true } }, setup: { done: true, checks: [] }, loop: { running: true }, slots: 2, names: {},
 };
@@ -50,7 +50,7 @@ said: [
     questions: [{ question: '안개 낀 밤의 적 변화', why: '기존 적을 쓰면 새 그림 없음', options: [{ label: '날개 달린 적이 두 배로 나온다', result: '기존 적 재사용' }, { label: '안개에서만 나오는 적을 새로 만든다', result: '그림과 소리 새로 제작' }, { label: '적은 그대로 두고 소리로만 알 수 있게 한다', result: '긴장감 큼, 무음 플레이 불리' }], recommended: 0 }] }] };
 
 const spec = '# F15 날씨와 적\n\n날씨가 바뀌면 나오는 적과 싸우는 방법이 달라진다.\n\n## 규칙\n- R1 안개 낀 밤에는 날개 달린 적이 평소의 2배로 나온다.\n- R2 비 오는 밤에는 등불 반경이 20% 줄고 적의 움직임이 10% 느려진다.\n- R3 날씨는 해가 질 때 한 번 정하고 해가 뜰 때까지 바뀌지 않는다.\n- R4 같은 날씨가 사흘 이어지지 않는다.\n\n## 하지 않는 것\n- 날씨마다 새 적을 만들지 않는다.\n';
-const plan = { id: 'p1', kind: 'feature', title: '날씨에 따라 달라지는 적', status: 'ready', at: before(6), reviewed: true,
+const plan = { id: 'p1', kind: 'feature', title: '날씨에 따라 달라지는 적', status: 'ready', at: before(6), reviewed: true, way: 'copy', protos: [],
   review: { verdict: '추가할 만함. 기존 적과 날씨 재사용, 늘어지던 4~5일째 보완', points: ['F03 R6 걷는 거리 유지, 충돌 없음', '날씨 저장 칸 추가로 저장 버전 올림. 이 작업만 무거움', '적 2배 시 저사양 지연 우려, 최대 12마리로 제한'] },
   said: [{ who: 'me', text: '안개 낀 밤에는 날개 달린 적이 두 배로 나온다' }, { who: 'ai', text: '명세 1개, 작업 3개로 나눔. 저장을 바꾸는 작업만 무거움' }],
   tasks: [{ id: 'F15-01', title: '해 질 때 날씨를 정하고 저장하기', grade: 'heavy', gradeReason: '저장 형식이 바뀜', depends: [], files: ['js/save.js', 'js/weather.js'] }, { id: 'F15-02', title: '안개 낀 밤에 날개 달린 적 늘리기', grade: 'normal', gradeReason: '새 규칙', depends: ['F15-01'], files: ['js/spawn.js'] }, { id: 'F15-03', title: '비 오는 밤에 등불과 적 움직임 줄이기', grade: 'light', gradeReason: '있는 숫자에 곱하기만 함', depends: ['F15-01'], files: ['js/lamp.js', 'js/enemy.js'] }],
@@ -107,6 +107,6 @@ export async function fake(path, body) {
   if (kind === 'feature') { const one = groups.flatMap(({ features }) => features).find((item) => item.id === id); const own = tasks.filter((item) => item.feature === id); return { ...one, ...(own.length ? { total: own.length, done: own.filter(({ status }) => status === 'done').length } : {}), docs: [{ path: `docs/specs/${one.category}/${id}_${one.name.replaceAll(' ', '_')}.md`, kind: 'spec', title: one.name, text: spec.replace('F15 날씨와 적', `${id} ${one.name}`) }, plan.docs[2]], tasks: tasks.filter((item) => item.feature === id), changes: [{ at: before(600), what: '밤마다 나오는 적의 수를 줄임', why: '초반에 기름이 모자라 버틸 수 없었다.' }] }; }
   if (kind === 'git') return { commits: id === 'main' ? commits.map((one, index) => ({ files: index ? index + 1 : 2, ...one })) : [{ ...commits[0], files: 2, title: '의뢰 상태를 저장 칸에 더하기' }] };
   if (kind === 'commit') return { body: '기름이 0이 되면 걸음이 60%가 된다.', files: [{ path: 'js/run.js', added: 2, cut: 1, lines }, { path: 'tests/oil.test.mjs', added: 1, cut: 0, lines: ["+test('기름이 없으면 느려진다', () => {});"] }] };
-  if (kind === 'settings') return { name: '등대지기', root: 'D:\\games\\lampkeeper', running: true, setup: { done: true, checks: [] }, options: { slots: 2, heavy: ['js/save.js'], notify: 'discord', webhookEnv: 'ATELIO_DISCORD_WEBHOOK', roles: Object.fromEntries(['implement', 'writeTests', 'checkTests', 'review', 'answer'].map((role) => [role, { model: role === 'implement' ? 'opus' : 'sonnet' }])) } };
+  if (kind === 'settings') return { ratio: { ratio: '16:9', from: 'found' }, name: '등대지기', root: 'D:\\games\\lampkeeper', running: true, setup: { done: true, checks: [] }, options: { slots: 2, heavy: ['js/save.js'], notify: 'windows', roles: Object.fromEntries(['implement', 'writeTests', 'checkTests', 'review', 'answer'].map((role) => [role, { model: role === 'implement' ? 'opus' : 'sonnet' }])) } };
   return {};
 }

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { SCREEN_FILE, SHOTS_FOLDER, type Opened, type Shot } from '../../engines/common.ts';
 import { driverOf } from '../../engines/index.ts';
+import { sizeOf, USUAL, type Ratio, type Size } from '../../engines/ratio.ts';
 import type { Config } from './config.ts';
 
 export { SCREEN_FILE, SHOTS_FOLDER };
@@ -11,13 +12,16 @@ export { SCREEN_FILE, SHOTS_FOLDER };
 /** 구현 AI에게 알려 줄 명령의 앞부분 */
 export const screenCommand = `node "${join(import.meta.dirname, 'screen.ts').replaceAll('\\', '/')}"`;
 
+/** 설정에 적은 비율, 없으면 게임의 설정에서 찾은 비율 */
+export const ratioFor = async ({ engine, ratio }: Pick<Config, 'engine' | 'ratio'>, folder: string): Promise<Ratio> => ratio ?? (await driverOf(engine)).ratioOf(folder) ?? USUAL;
+
 /** 워크트리의 화면을 띄운다. 뜨지 않으면 오류를 낸다. */
-export async function startScreen({ engine, screen }: Pick<Config, 'engine' | 'screen'>, folder: string, logFile: string): Promise<Opened> {
+export async function startScreen({ engine, ratio, screen }: Pick<Config, 'engine' | 'ratio' | 'screen'>, folder: string, logFile: string): Promise<Opened> {
   const driver = await driverOf(engine);
   rmSync(join(folder, SCREEN_FILE), { force: true });
   const opened = await driver.start(screen!, folder, logFile);
   mkdirSync(join(folder, SHOTS_FOLDER), { recursive: true });
-  writeFileSync(join(folder, SCREEN_FILE), JSON.stringify({ engine, url: opened.url }));
+  writeFileSync(join(folder, SCREEN_FILE), JSON.stringify({ engine, url: opened.url, size: sizeOf(await ratioFor({ engine, ratio }, folder)) }));
   return opened;
 }
 
@@ -26,8 +30,8 @@ export async function capture(folder: string, name: string, actions: string[], {
   if (!/^[\p{L}\p{N}_-]+$/u.test(name)) throw new Error('화면 이름은 글자, 숫자, -, _만 쓴다');
   const setting = join(folder, SCREEN_FILE);
   if (!existsSync(setting)) throw new Error('루프가 화면을 띄워 두지 않았음');
-  const { engine } = JSON.parse(readFileSync(setting, 'utf8')) as { engine?: string };
-  const shot = await (await driverOf(engine)).capture(folder, name, actions, steady);
+  const { engine, size = sizeOf() } = JSON.parse(readFileSync(setting, 'utf8')) as { engine?: string; size?: Size };
+  const shot = await (await driverOf(engine)).capture(folder, name, actions, steady, size);
   writeFileSync(join(folder, SHOTS_FOLDER, `${name}.json`), JSON.stringify(actions)); // 같은 조작으로 고치기 전 화면도 찍을 수 있게 남긴다.
   return shot;
 }

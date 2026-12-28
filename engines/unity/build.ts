@@ -6,6 +6,7 @@ import { cp } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { EngineProblem } from '../common.ts';
 import { alone, launch, rest, run, type Ran } from '../native.ts';
+import { sizeOf, type Size } from '../ratio.ts';
 import { json, noteLicense, unities, type Unity } from './versions.ts';
 
 const BRIDGE = join(import.meta.dirname, 'bridge');
@@ -215,8 +216,8 @@ export function readResults(xml: string): Ran {
 
 // ---- 켜기 ----
 
-export const start = (project: Project, { log, port, more, say }: { log: string; port: number; more: string[]; say?: (text: string) => void }) => launch({
-  exe: game(project.root), args: (at, key) => ['-atelioPort', String(at), '-atelioKey', key, '-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720', '-logFile', log, ...more], cwd: dirname(game(project.root)), log: log.replace(/\.log$/, '-out.log'), port, minutes: 3, why: () => why(log),
+export const start = (project: Project, { log, port, more, say, size = sizeOf() }: { log: string; port: number; more: string[]; say?: (text: string) => void; size?: Size }) => launch({
+  exe: game(project.root), args: (at, key) => ['-atelioPort', String(at), '-atelioKey', key, '-screen-fullscreen', '0', '-screen-width', String(size.w), '-screen-height', String(size.h), '-logFile', log, ...more], cwd: dirname(game(project.root)), log: log.replace(/\.log$/, '-out.log'), port, minutes: 3, why: () => why(log),
   waiting: (seconds) => { if (seconds > 5) say?.(`게임 실행 대기 (${seconds}초)`); },
 });
 const why = (log: string): string => (existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/).filter((line) => /Exception|Error|Crash/i.test(line)).slice(-8).join('\n') : '');

@@ -1,13 +1,13 @@
 // 작은 파일 도구. 쓰는 도중에 꺼져도 이전 내용이 남게 새 파일을 만든 뒤 바꿔 끼운다.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 export const ROOT = join(import.meta.dirname, '../..');
 export const KIT = join(ROOT, 'kit');
-export const GAMES = process.env.ATELIO_GAMES ?? join(ROOT, 'games');
-export const PROTOS = process.env.ATELIO_PROTOS ?? join(ROOT, 'prototypes');
-export const HOME = process.env.ATELIO_HOME ?? join(ROOT, '.atelio');
+export const GAMES = resolve(process.env.ATELIO_GAMES ?? join(ROOT, 'games'));
+export const PROTOS = resolve(process.env.ATELIO_PROTOS ?? join(ROOT, 'prototypes'));
+export const HOME = resolve(process.env.ATELIO_HOME ?? join(ROOT, '.atelio'));
 
 /** 사용자에게 그대로 보여 줄 수 있는 오류 */
 export class Problem extends Error {}

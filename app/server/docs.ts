@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import type { Config } from '../../kit/loop/config.ts';
 import { GRADES, readDraftTasks, TaskError, type Mark, type Task } from '../../kit/loop/tasks.ts';
 import { KIT, readJson, readText, writeText } from './files.ts';
-import { configOf, type Game } from './games.ts';
+import { ratioText } from '../../kit/loop/prompts.ts';
+import { configOf, ratioOf, type Game } from './games.ts';
 
 export interface TaskDraft {
   id: string;
@@ -170,6 +171,7 @@ export function gameBrief(game: Game): string {
 - 테스트 경로: ${config.paths.tests.join(', ')}
 - 건드리면 무거움이 되는 경로: ${config.paths.heavy.join(', ') || '없음'}
 - 화면을 띄워 확인하는 방법: ${config.screen?.guide ?? '없음'}
+- ${ratioText(ratioOf(game).ratio)}
 
 ## 지금 있는 기능
 ${list || '아직 문서로 적힌 기능이 없다.'}${tuned.length > 0 ? `\n\n## 사람이 게임을 하면서 직접 맞춘 값\n아래로 갈수록 나중에 맞춘 것이다. 지금 코드와 같은 값은 사람이 고른 것이니, 말하지 않았는데 바꾸지 않는다. 꼭 바꿔야 하면 먼저 묻거나 바뀌는 것에 분명히 적는다.\n${tuned.map((line) => `- ${line}`).join('\n')}` : ''}`;

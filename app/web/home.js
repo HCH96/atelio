@@ -5,7 +5,7 @@ import { ago, api, Button, go, Head, html, Icon, inGame, link, useData, Wait } f
 const flowCover = ({ id, cover }) => `/flow/${encodeURIComponent(id)}/cover.png?${cover}`;
 /** 긴 위치는 앞을 줄인다. 중요한 것은 끝이다. */
 const tail = (path) => { const parts = path.split(/[\\/]/); return path.length > 48 && parts.length > 4 ? `… \\ ${parts.slice(-3).join(' \\ ')}` : path; };
-const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정 읽기 실패</span>` : game.needs > 0 ? html`<span class="mark ask">내 차례 <b class="badge">${game.needs}</b></span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : game.left > 0 ? html`<small>남은 작업 ${game.left}개</small>` : '');
+const State = ({ game }) => (!game ? '' : game.problem ? html`<span class="mark stuck"><${Icon} of="■" /> 설정 읽기 실패</span>` : game.needs > 0 ? html`<span class="mark ask">확인 필요 <b class="badge">${game.needs}</b></span>` : game.running ? html`<span class="mark run"><${Icon} of="▶" /> 루프 실행 중</span>` : game.left > 0 ? html`<small>남은 작업 ${game.left}개</small>` : '');
 
 const Project = ({ item, game, twin }) => (item.found ? html`<a title=${item.root} class="project" href=${link(item.id, 'meet')}>
     <span class="cover">${item.cover ? html`<img src=${flowCover(item)} alt="" />` : html`<b>${item.name.slice(0, 1)}</b>`}</span>
@@ -38,8 +38,12 @@ function Options({ value, change }) {
     <label><b>슬롯</b><select value=${value.slots} onChange=${(event) => set({ slots: Number(event.target.value) })}>${[1, 2, 3, 4].map((count) => html`<option value=${count}>${count}개</option>`)}</select><small>동시 실행 작업 수. 많을수록 빠르고 사용량도 큼</small></label>
     <fieldset><legend><b>에이전트별 모델</b></legend>${Object.entries(ROLES).map(([role, name]) => { const choice = value.roles[role]; return html`<label class="role"><span>${name}</span><select value=${choice.model} onChange=${(event) => set({ roles: { ...value.roles, [role]: { ...choice, model: event.target.value } } })}>${MODELS.map(([model, title]) => html`<option value=${model}>${title}</option>`)}${!MODELS.some(([model]) => model === choice.model) && html`<option value=${choice.model}>${choice.model}</option>`}</select></label>`; })}</fieldset>
     <label><b>무거움 트랙 파일</b><textarea rows="3" value=${value.heavy.join('\n')} onInput=${(event) => set({ heavy: event.target.value.split('\n') })}></textarea><small>한 줄에 하나. 해당 파일을 바꾸는 작업은 무거움 트랙, 계획부터 승인</small></label>
-    <label><b>알림</b><select value=${value.notify} onChange=${(event) => set({ notify: event.target.value })}><option value="windows">윈도우 알림</option><option value="discord">디스코드</option><option value="none">끄기</option></select>${value.notify === 'discord' && html`<small>환경 변수 ${value.webhookEnv ?? 'ATELIO_DISCORD_WEBHOOK'}의 웹훅으로 전송. 내 차례, 완료, 중단 시 알림</small>`}</label></div>`;
+    <label><b>알림</b><select value=${value.notify} onChange=${(event) => set({ notify: event.target.value })}><option value="windows">윈도우 알림</option><option value="none">끄기</option></select></label></div>`;
 }
+const RATIOS = { '16:9': [16, 9, 'PC, 콘솔'], '16:10': [16, 10, '노트북, 스팀 덱'], '4:3': [4, 3, '도트, 고전풍'], '9:16': [9, 16, '모바일 세로'] };
+/** 게임 화면의 비율. 플레이 화면과 AI가 보는 화면이 이 비율로 켜진다. */
+const Ratios = ({ value, pick, children }) => html`<fieldset class="ratios"><legend>화면 비율</legend><div>${Object.entries(RATIOS).map(([name, [w, h, about]]) => html`<label class=${value === name ? 'on' : ''}><input type="radio" class="sr" name="ratio" checked=${value === name} onChange=${() => pick(name)} />
+  <svg viewBox="0 0 48 48" aria-hidden="true"><rect x=${24 - (w / Math.max(w, h)) * 22} y=${24 - (h / Math.max(w, h)) * 22} width=${(w / Math.max(w, h)) * 44} height=${(h / Math.max(w, h)) * 44} rx="2" /></svg><b>${name}</b><small>${about}</small></label>`)}</div>${children}</fieldset>`;
 const clean = (options) => ({ ...options, heavy: options.heavy.map((line) => line.trim()).filter(Boolean) });
 
 const Folder = ({ value, change, label, title, kind }) => { const [typing, setTyping] = useState(false); return html`<label class="folder"><b>${label}</b><span><input type="text" title=${value} onFocus=${() => setTyping(true)} onBlur=${() => setTyping(false)} value=${typing ? value : tail(value)} spellcheck="false" onInput=${(event) => change(event.target.value)} /><${Button} kind=${kind} run=${async () => { const picked = await window.atelio.pickFolder(title); if (picked) change(picked); }}>폴더 선택</${Button}></span></label>`; };
@@ -47,15 +51,16 @@ const Folder = ({ value, change, label, title, kind }) => { const [typing, setTy
 export function NewProject() {
   const { data, error } = useData('start');
   const [form, setForm] = useState();
-  useEffect(() => { if (data && !form) setForm({ name: data.name, location: data.location, engine: data.engines[0].id, version: data.engines[0].versions[0]?.id, template: data.engines[0].templates[0].id, options: data.options }); }, [data]);
-  if (!form) return html`<${Wait} error=${error} text='여는 중' />`;
+  useEffect(() => { if (data && !form) setForm({ name: data.name, location: data.location, engine: data.engines[0].id, version: data.engines[0].versions[0]?.id, template: data.engines[0].templates[0].id, ratio: '16:9', options: data.options }); }, [data]);
+  if (!form) return html`<${Wait} error=${error} />`;
   const set = (part) => setForm({ ...form, ...part });
   const engine = data.engines.find(({ id }) => id === form.engine);
-  const make = async () => { const made = await api('projects/new', { ...form, options: clean(form.options) }); go(made.id, 'meet'); };
+  const make = async () => { const made = await api('projects/new', { ...form, options: { ...clean(form.options), ratio: form.ratio } }); go(made.id, 'meet'); };
   return html`<div class="screen"><${Head} title="새 프로젝트"><a class="btn small" href="#/">취소</a></${Head}><form class="page new" onSubmit=${(event) => event.preventDefault()} onKeyDown=${(event) => { if (event.key === 'Escape') location.hash = '#/'; }}>
     <${Engines} engines=${data.engines} engine=${form.engine} version=${form.version} pick=${(id, version) => { const next = data.engines.find((one) => one.id === id); set(id === form.engine ? { version } : { engine: id, version, template: next.templates[0].id, options: next.options }); }} />
-    <fieldset class="templates"><legend class="sr">시작 템플릿</legend>${engine.templates.map(({ id, name, about, cover }) => html`<label class=${form.template === id ? 'on' : ''}><input type="radio" class="sr" name="template" checked=${form.template === id} onChange=${() => set({ template: id })} />
+    <fieldset class="templates"><legend>시작 템플릿</legend>${engine.templates.map(({ id, name, about, cover }) => html`<label class=${form.template === id ? 'on' : ''}><input type="radio" class="sr" name="template" checked=${form.template === id} onChange=${() => set({ template: id })} />
       <span class="cover">${id === 'empty' ? html`<${Icon} of="plus" />` : cover && html`<img src=${`/template/${form.engine}/${id}`} alt="" />`}</span><span class="about"><b>${name}</b><small>${about}</small></span></label>`)}</fieldset>
+    <${Ratios} value=${form.ratio} pick=${(ratio) => set({ ratio })} />
     <div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onFocus=${(event) => event.target.select()} onInput=${(event) => set({ name: event.target.value })} /></label>
       <${Folder} label="위치" title="프로젝트 위치" value=${form.location} change=${(location) => set({ location })} />
       <details><summary>자세히</summary><${Options} value=${form.options} change=${(options) => set({ options })} /></details>
@@ -85,7 +90,7 @@ export function OpenProject() {
       ${plan?.ready && html`<p><b>${plan.name}</b> · 준비됨, 추가할 파일 없음</p>`}
       ${plan && !plan.ready && html`<h2>${plan.name}</h2><p>파일 ${plan.add.length}개 추가 · 기존 파일 변경 없음</p>
         <ul class="adds">${groups.map(([why, files]) => html`<li><b>${why}</b><span>${files.map(({ file }) => file).filter((file) => !file.endsWith('.gitkeep')).join(', ')}</span></li>`)}</ul>
-        <dl class="facts"><dt>엔진</dt><dd>${plan.engine}${plan.version ? ` ${plan.version}` : ''}</dd><dt>실행 방법</dt><dd>${plan.how}</dd><dt>자동 검사</dt><dd>${plan.checks.join(', ')}</dd>
+        <dl class="facts"><dt>엔진</dt><dd>${plan.engine}${plan.version ? ` ${plan.version}` : ''}</dd><dt>화면 비율</dt><dd>${plan.ratio ?? '게임 설정에 없음. 16:9로 시작, 설정에서 변경'}</dd><dt>실행 방법</dt><dd>${plan.how}</dd><dt>자동 검사</dt><dd>${plan.checks.join(', ')}</dd>
           <dt>깃</dt><dd>${plan.commits ? `${plan.branch}에 추가한 파일만 커밋` : '저장소 새로 만들고 현재 상태를 첫 커밋'}</dd></dl>
         ${plan.changed > 0 && html`<p class="mark ask"><${Icon} of="?" /> 커밋 안 된 변경 ${plan.changed}개. 그대로 유지되지만 AI는 커밋된 내용만 읽음</p>`}
         ${plan.kept.length > 0 && html`<p class="quiet">유지되는 기존 파일: ${plan.kept.join(', ')}</p>`}
@@ -110,9 +115,11 @@ export function Settings({ game }) {
   const [saved, setSaved] = useState(false);
   const [touched, setTouched] = useState(false);
   useEffect(() => { if (data && !form) setForm({ name: data.name, options: data.options }); }, [data]);
-  if (!form) return html`<${Wait} error=${error} text='읽는 중' />`;
+  if (!form) return html`<${Wait} error=${error} />`;
+  const ratio = form.options.ratio ?? data.ratio.ratio;
   const change = (part) => { setForm({ ...form, ...part }); setSaved(false); setTouched(true); };
   return html`<div class="screen"><${Head} title="설정" /><div class="page settings"><div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onInput=${(event) => change({ name: event.target.value })} /></label>
+      <${Ratios} value=${ratio} pick=${(next) => change({ options: { ...form.options, ratio: next } })}>${ratio !== data.ratio.ratio ? html`<p class="mark ask"><${Icon} of="?" /> 게임 화면 배치도 고쳐야 할 수 있음</p>` : data.ratio.from === 'found' ? html`<p class="quiet">게임 설정에서 찾은 비율</p>` : data.ratio.from === 'none' && html`<p class="quiet">게임 설정에 비율 없음. 직접 선택</p>`}</${Ratios}>
       <${Options} value=${form.options} change=${(options) => change({ options })} />
       <div class="row-buttons"><${Button} kind="main" disabled=${!touched} run=${async () => { await api(inGame(game, 'settings'), { ...form, options: clean(form.options) }); setSaved(true); setTouched(false); }}>저장</${Button}>${saved && html`<span class="mark done"><${Icon} of="✓" /> 저장됨${data.running ? '. 실행 중인 루프는 다음 시작부터 적용' : ''}</span>`}</div></div>
     <div class="paper make"><${Setup} game=${game} setup=${data.setup ?? { done: true, checks: [] }} always /><section><h2>게임 폴더</h2><p class="quiet long">${data.root.split(/(?<=[\\/])/).map((part) => html`${part}<wbr />`)}</p></section></div></div></div>`;

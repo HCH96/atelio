@@ -6,6 +6,7 @@ import { CONFIG_FILE, loadConfig, ROLES, type Config, type ModelChoice, type Not
 import { capture, SHOTS_FOLDER, startScreen } from '../../kit/loop/screen.ts';
 import { EngineProblem, type Can, type Engine, type Version, type Way } from '../../engines/common.ts';
 import { DEFAULT, ENGINES, loadEngines } from '../../engines/index.ts';
+import { USUAL, type Ratio } from '../../engines/ratio.ts';
 import { initProject } from '../../kit/loop/setup.ts';
 import { runningLoop } from '../../kit/loop/store.ts';
 import { commitFiles, GAMES, git, HOME, Problem, readJson, writeJson, writeText } from './files.ts';
@@ -84,7 +85,7 @@ export function saveCover(game: Game, image: Buffer): void {
 
 // ---- 템플릿과 설정 ----
 
-export interface EngineView { id: string; name: string; hint: string; can: Can; versions: Version[]; missing?: string; note?: string; options: Required<Options>; templates: { id: string; name: string; about: string; how: string; order: number; cover: boolean }[] }
+export interface EngineView { id: string; name: string; hint: string; can: Can; versions: Version[]; missing?: string; note?: string; options: ReturnType<typeof optionsOf>; templates: { id: string; name: string; about: string; how: string; order: number; cover: boolean }[] }
 export const templates = (): EngineView[] => [...engines].map(([id, engine]) => ({
   id, name: engine.name, hint: engine.hint, can: engine.can, versions: engine.versions(), ...(engine.missing ? { missing: engine.missing } : {}), ...(engine.note ? { note: engine.note } : {}), options: optionsOf(commonConfig(id)),
   templates: readdirSync(templatesOf(id)).flatMap((template) => {
@@ -94,23 +95,23 @@ export const templates = (): EngineView[] => [...engines].map(([id, engine]) => 
 }));
 const commonConfig = (engine: string): Config => readJson<Config>(join(templatesOf(engine), '_common', CONFIG_FILE))!;
 
-/** 웹훅 주소를 담는 환경 변수. 키트의 새 프로젝트 설정과 같은 이름이다. */
-const WEBHOOK = 'ATELIO_DISCORD_WEBHOOK';
-export interface Options { slots?: number; roles?: Partial<Record<Role, ModelChoice>>; heavy?: string[]; notify?: NotifyConfig['type']; webhookEnv?: string }
+export interface Options { slots?: number; roles?: Partial<Record<Role, ModelChoice>>; heavy?: string[]; notify?: NotifyConfig['type']; ratio?: Ratio }
 
-export const optionsOf = (config: Config): Required<Options> => ({
+export const optionsOf = (config: Config): Required<Omit<Options, 'ratio'>> & Pick<Options, 'ratio'> => ({
+  ...(config.ratio ? { ratio: config.ratio } : {}),
   slots: config.slots, roles: Object.fromEntries(ROLES.map((role) => [role, { provider: config.roles[role].provider, model: config.roles[role].model, ...(config.roles[role].effort ? { effort: config.roles[role].effort } : {}) }])) as Record<Role, ModelChoice>,
-  heavy: config.paths.heavy, notify: config.notify.type, webhookEnv: config.notify.type === 'discord' ? config.notify.webhookEnv : WEBHOOK,
+  heavy: config.paths.heavy, notify: config.notify.type,
 });
 
 /** 설정 파일에서 고른 것만 바꾼다. 모르는 항목은 그대로 둔다. */
 function applyOptions(root: string, options: Options): void {
   const file = join(root, CONFIG_FILE);
-  const config = JSON.parse(readFileSync(file, 'utf8')) as { slots: number; roles: Record<string, object>; paths: { heavy: string[] }; notify: { type: string; webhookEnv?: string } };
+  const config = JSON.parse(readFileSync(file, 'utf8')) as { slots: number; roles: Record<string, object>; paths: { heavy: string[] }; notify: { type: string }; ratio?: string };
   if (options.slots !== undefined) config.slots = options.slots;
   for (const [role, choice] of Object.entries(options.roles ?? {})) config.roles[role] = { ...config.roles[role], ...choice };
   if (options.heavy) config.paths.heavy = options.heavy.map((line) => line.trim().replaceAll('\\', '/')).filter(Boolean);
-  if (options.notify && options.notify !== config.notify.type) config.notify = options.notify === 'discord' ? { type: 'discord', webhookEnv: options.webhookEnv || WEBHOOK } : { type: options.notify };
+  if (options.notify && options.notify !== config.notify.type) config.notify = { type: options.notify };
+  if (options.ratio) config.ratio = options.ratio;
   writeJson(file, config);
 }
 
@@ -176,11 +177,12 @@ export function createProject({ name, location = defaults().location, engine: en
     cpSync(join(templatesOf(engineId), '_common'), root, { recursive: true });
     cpSync(from, root, { recursive: true, filter: (path) => !['template.json', 'cover.png'].includes(basename(path)) });
     const title = name.trim().replace(/[<>&]/g, '');
-    engine.fill(root, title, picked?.id);
+    const ratio = options.ratio ?? USUAL;
+    engine.fill(root, title, picked?.id, ratio);
     // 다른 저장소 안의 위치를 골랐어도 이 게임은 자기 기록을 따로 가진다.
     if (run(root, 'init', '-q', '-b', 'main').status !== 0) throw new Problem('깃 실행 실패. git-scm.com에서 설치 후 재시도');
     initProject(root, { skip: engine.skip });
-    applyOptions(root, options);
+    applyOptions(root, { ...options, ratio });
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', `${name.trim()} 시작`);
     loadConfig(root);
@@ -243,7 +245,7 @@ export function inspect(path: string) {
   const ignore = !commits && way.ignore ? [{ file: '.gitignore', why: '기록에 남기지 않을 것(만들어진 파일)' }] : [];
   const add = ignore.concat(ownFiles(way), initProject(root, { dry: true, skip: SKIP }).done.map((file) => ({ file, why: whyOf(file) }))).filter(({ file }, index, all) => all.findIndex((other) => other.file === file) === index);
   return {
-    root, name: titleOf(root) ?? basename(root), ready: false as const, how: way.how, engine: engines.get(engineId)!.name, version: way.version, branch, repository, commits, changed,
+    root, name: titleOf(root) ?? basename(root), ready: false as const, how: way.how, engine: engines.get(engineId)!.name, version: way.version, ratio: engines.get(engineId)!.ratioOf(root), branch, repository, commits, changed,
     add: add.filter(({ file }) => !existsSync(join(root, file))), kept: add.filter(({ file }) => existsSync(join(root, file))).map(({ file }) => file).concat(initProject(root, { dry: true, skip: SKIP }).skipped),
     checks: way.checks,
   };
@@ -279,8 +281,9 @@ export function openProject(path: string, options: Options = {}): Game {
   for (const { file, text } of way.files) put(file, text);
   put('AGENTS.md', `# 프로젝트 규칙\n\n무엇을 만드는지: ${plan.name}. ${way.rules}\n\n- 지금 코드의 구조와 쓰던 방식을 따른다. 새 라이브러리나 도구를 더하지 않는다.\n- 문서에 없는 기능은 만들지 않는다. 필요해 보이면 묻는다.\n- 요청과 관계없는 정리는 하지 않는다.\n\n기획, 명세, 작업 문서의 위치는 \`docs/README.md\`에 있다.\n`);
   const base = commonConfig(engineId);
+  const ratio = engines.get(engineId)!.ratioOf(root);
   put(CONFIG_FILE, `${JSON.stringify({
-    ...base, ...way.config, mainBranch: plan.branch,
+    ...base, ...way.config, ...(ratio ? { ratio } : {}), mainBranch: plan.branch,
   }, null, 2)}\n`);
   added.push(...initProject(root, { exclude: true, skip: SKIP }).done);
   applyOptions(root, options);

@@ -1,4 +1,4 @@
-// 작업. 왼쪽은 작업이 기다림, 슬롯, 합치기, 메인으로 흘러가는 모습. 오른쪽은 내 차례. 내 차례가 쌓여도 슬롯은 그 자리에 있다.
+// 작업. 왼쪽은 작업이 기다림, 슬롯, 합치기, 메인으로 흘러가는 모습. 오른쪽은 확인 필요. 확인할 것이 쌓여도 슬롯은 그 자리에 있다.
 import { useEffect, useRef, useState } from './vendor/preact.js';
 import { ago, api, Branch, Button, clock, Head, html, Icon, inGame, Left, link, Mark, span, Stages, Track, useData, Wait } from './core.js';
 import { Edges, useSlide } from './draw.js';
@@ -71,7 +71,7 @@ export function Work({ game, state }) {
       ${loop.stopped && html`<p class="notice mark stuck long"><${Icon} of="■" /> ${loop.stopped}</p>`}
       <${Flow} game=${game} state=${state} work=${work} still=${still} />
       ${log.length > 0 && html`<section><h2>로그</h2><${LoopLog} lines=${log} /></section>`}</div>
-      <aside class="pane mine" aria-label="내 차례"><h2>내 차례 ${turns > 0 && html`<b class="badge">${turns}</b>`}${away.length > 0 && html`<small>${[...new Set(away.map(({ what }) => what.split(' ')[0]))].join(', ')} 포함</small>`}</h2>
+      <aside class="pane mine" aria-label="확인 필요"><h2>확인 필요 ${turns > 0 && html`<b class="badge">${turns}</b>`}${away.length > 0 && html`<small>${[...new Set(away.map(({ what }) => what.split(' ')[0]))].join(', ')} 포함</small>`}</h2>
         ${turns === 0 && html`<p class="quiet">없음</p>`}
         ${mine.map((task, index) => html`<details class="my-turn" key=${task.id} open=${index === 0}><summary><b>${task.title}</b><span><${Mark} status=${task.status} /><span class="id">${task.id}</span></span></summary><${Needs} game=${game} task=${task} /></details>`)}
         ${mine.length > 0 && !loop.running && !loop.starting && html`<p class="quiet">루프 꺼짐. 답변 후 루프를 시작하면 재개</p>`}

@@ -19,7 +19,7 @@ test('쓰는 값은 모두 theme.css에 있고, 안 쓰는 값은 없다', () =>
   const all = readdirSync(web).filter((name) => /\.(js|css)$/.test(name)).map(read).join('\n');
   const used = new Set([...all.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name));
   for (const name of all.matchAll(/getPropertyValue\('(--[\w-]+)'\)/g)) used.add(name[1]);
-  const own = new Set(['--side', '--at']); // 화면 안에서 정하는 크기
+  const own = new Set(['--side', '--at', '--r', '--w', '--rest', '--tools']); // 화면 안에서 정하는 크기
   assert.deepEqual([...used].filter((name) => !known.has(name) && !own.has(name)), []);
   assert.deepEqual([...known].filter((name) => !used.has(name)), []);
 });

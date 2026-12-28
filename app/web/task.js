@@ -14,7 +14,7 @@ const PlanText = ({ plan }) => html`<dl class="facts">${Object.entries(PLAN).map
 /** 질문, 계획 승인, 실패. 셋 다 같은 선택지로 답한다. */
 export function Needs({ game, task }) {
   const { data } = useData(inGame(game, `task/${task.id}`));
-  if (!data?.asks) return html`<p class="quiet">${data?.missing ? '없는 작업' : '읽는 중'}</p>`;
+  if (!data?.asks) return html`<p class="quiet">${data?.missing ? '없는 작업' : '불러오는 중'}</p>`;
   const asks = data.asks.map((ask) => ({ ...ask, more: ask.raw && html`<details><summary>에이전트 원문</summary><p class="long quiet">${ask.raw}</p></details>` }));
   return html`${data.planToApprove && html`<${PlanText} plan=${data.planToApprove} />`}
     <${Ask} key=${asks.map(({ question }) => question).join()} keep=${task.id} questions=${asks} send=${(answers) => api(inGame(game, `task/${task.id}/choose`), { answers: answers.map(({ question, direct, answer, option }) => ({ question, text: direct ? answer : '', option: option?.id })) })} />`;
@@ -24,7 +24,7 @@ export function Needs({ game, task }) {
 function Log({ game, id }) {
   const [file, setFile] = useState('');
   const { data } = useData(inGame(game, `task/${id}/log/${encodeURIComponent(file || 'last')}`));
-  if (!data) return html`<p class="quiet">읽는 중</p>`;
+  if (!data) return html`<p class="quiet">불러오는 중</p>`;
   if (data.files.length === 0) return html`<p class="quiet">기록 없음</p>`;
   return html`<select aria-label="기록 선택" value=${data.file} onChange=${(event) => setFile(event.target.value)}>${data.files.map((one) => html`<option value=${one.file}>${one.name}, ${clock(one.at)}</option>`)}</select>
     <ol class="log">${data.lines.map(({ kind, text }) => html`<li class=${kind}>${text}</li>`)}</ol>`;
@@ -37,7 +37,7 @@ export function TaskSheet({ game, state, id, close, tryOut, showScene, can }) {
   const [asking, setAsking] = useState(false);
   const [overlap, setOverlap] = useState();
   const [handed, setHanded] = useState('');
-  if (!task || task.missing) return html`<${Sheet} title=${state.tasks.find((one) => one.id === id)?.title ?? id} close=${close}><p class="quiet">${task ? '작업 없음. 문서에서 빠졌거나 주소가 다름' : error ?? '읽는 중'}</p></${Sheet}>`;
+  if (!task || task.missing) return html`<${Sheet} title=${state.tasks.find((one) => one.id === id)?.title ?? id} close=${close}><p class="quiet">${task ? '작업 없음. 문서에서 빠졌거나 주소가 다름' : error ?? '불러오는 중'}</p></${Sheet}>`;
   const path = inGame(game, `task/${id}`);
   const { said } = task;
   const needs = ['ask', 'plan', 'stuck'].includes(task.status);
@@ -74,7 +74,7 @@ export function TaskSheet({ game, state, id, close, tryOut, showScene, can }) {
 /** 커밋 하나에서 변경 코드. 파일 이름과 크기만 보이고, 누르면 코드가 나온다. */
 export function Commit({ game, hash }) {
   const { data, error } = useData(inGame(game, `commit/${hash}`));
-  if (!data) return html`<p class="quiet">${error ?? '읽는 중'}</p>`;
+  if (!data) return html`<p class="quiet">${error ?? '불러오는 중'}</p>`;
   const { files } = data;
   const most = Math.max(...files.map(({ added, cut }) => added + cut), 1);
   return html`<div class="changes"><p class="changed"><b>변경 파일 ${files.length}개</b> <span class="plus">+${files.reduce((all, { added }) => all + added, 0)}</span> ${files.some(({ cut }) => cut > 0) && html`<span class="minus">-${files.reduce((all, { cut }) => all + cut, 0)}</span>`}</p>${data.body && html`<details><summary>커밋 메시지</summary><p class="long quiet">${data.body}</p></details>`}

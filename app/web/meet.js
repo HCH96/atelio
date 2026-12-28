@@ -6,6 +6,7 @@ import { Proto, ProtoCard } from './proto.js';
 const TONE = { thinking: ['▶', 'run', '답변 중'], asking: ['?', 'ask', '질문'], failed: ['■', 'stuck', '멈춤'] };
 export const Dot = ({ status }) => { const [sign, tone, name] = TONE[status] ?? []; return sign ? html`<span class=${`mark ${tone}`} title=${name}><${Icon} of=${sign} /> ${name}</span>` : null; };
 const TO = { feature: '새 기능', fix: '수정', note: '기록' };
+const NEXT = { feature: '새 기능 기획', fix: '수정 기획', note: '기록만' };
 const TELL = { feature: '기획에서 명세와 작업 작성', fix: '기획에서 원인 확인 후 수정 작업 작성', note: '기획 문서에만 기록' };
 const SENT = { feature: '새 기능으로 전달됨', fix: '수정으로 전달됨', note: '기록됨' };
 
@@ -20,7 +21,7 @@ function Decided({ game, meet, item }) {
   return html`<li class="decided">
     ${text === undefined ? html`<p class="decided-top"><span class="id">${item.id}</span><span class="grow"></span><button type="button" class="icon" title="편집" aria-label="편집" onClick=${() => setText(item.text)}><${Icon} of="edit" /></button><button type="button" class="icon" title="삭제. 이 결정만 목록에서 사라지고 대화는 유지" aria-label="삭제" onClick=${() => api(`${path}/drop`, {})}><${Icon} of="×" /></button></p>${open ? html`<${Text} source=${item.text.replace(/ - (?=[^ ]{1,12}: )/g, '\n- ')} />` : html`<p class="decided-text">${item.text}</p>`}${open && item.why && html`<small>${item.why}</small>`}${(item.text.length > 40 || item.why) && html`<button type="button" class="text-button quiet" aria-expanded=${open} onClick=${() => setOpen(!open)}>${open ? '접기' : '자세히'}</button>`}` : html`<textarea rows="4" aria-label="결정 사항 수정" value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`}
     ${text !== undefined ? html`<div class="row-buttons"><${Button} small kind="main" run=${async () => { await api(path, { text }); setText(undefined); }}>저장</${Button}><button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button></div>`
-      : html`<div class="hand"><small>전달</small>${Object.entries(TO).map(([to, name]) => html`<${Button} small kind=${item.hint === to ? 'hint' : ''} title=${item.hint === to ? `AI 추천. ${TELL[to]}` : TELL[to]} run=${() => api(`${path}/hand`, { to })}>${name}${item.hint === to && html`<em>추천</em>`}</${Button}>`)}</div>`}</li>`;
+      : html`<div class="hand"><small>다음 단계</small>${Object.entries(NEXT).map(([to, name]) => html`<${Button} small kind=${item.hint === to ? 'hint' : ''} title=${item.hint === to ? `AI 추천. ${TELL[to]}` : TELL[to]} run=${() => api(`${path}/hand`, { to })}>${name}${item.hint === to && html`<em>추천</em>`}</${Button}>`)}</div>`}</li>`;
 }
 
 export function DecidedList({ game, talk }) {

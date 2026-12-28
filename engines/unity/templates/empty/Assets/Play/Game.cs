@@ -26,5 +26,5 @@ public class Game : MonoBehaviour
 
     void Update() => rules.Step(Time.deltaTime);
 
-    void OnGUI() => GUI.Label(new Rect(0, Screen.height / 2 - 20, Screen.width, 60), "여기서 시작해요", new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 26 });
+    void OnGUI() => GUI.Label(new Rect(0, Screen.height / 2 - 20, Screen.width, 60), "빈 프로젝트", new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 26 });
 }

@@ -7,7 +7,7 @@ import { isPlanReview, PLAN_REVIEW_SCHEMA, planReviewPrompt } from '../../kit/lo
 import type { Task } from '../../kit/loop/tasks.ts';
 import { ask, type Reply, type Usage } from './claude.ts';
 import { checkDraft, cleanCategory, features, fileName, gameBrief, listOf, nextFeature, object, SPEC_RULES, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
-import { commitFiles, Problem, readJson, writeJson, writeText } from './files.ts';
+import { commitFiles, Problem, PROTOS, readJson, writeJson, writeText } from './files.ts';
 import { explain } from './fix.ts';
 import { configOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
@@ -278,20 +278,34 @@ export function startTalk(game: Game, idea: string, proto?: { id: string; html: 
   return item;
 }
 
-export function sayTalk(game: Game, id: string, text: string): void {
+/** 승인하기 전에 해 본 프로토타입을 이 기획에 붙이고, 어디에 있는지 AI에게 알릴 말을 돌려준다. */
+export function holdProto(game: Game, id: string, { id: which, diff }: { id: string; diff?: string }): string {
+  if (diff !== undefined) {
+    writeText(join(folder(game), `${id}.diff`), diff);
+    return `프로토타입은 게임의 사본에 만들었고 바뀐 코드는 \`.workflow/talks/${id}.diff\`에 있다. 읽고 정해진 값과 규칙을 명세와 작업에 글로 옮긴다. 구현하는 AI는 이 파일을 볼 수 없고, 코드를 그대로 옮기라고 하지 않는다.`;
+  }
+  const file = `${configOf(game).docs.design}/prototypes/${which}.html`;
+  const html = `.workflow/talks/${id}.html`;
+  writeText(join(game.root, html), readFileSync(join(PROTOS, which, 'index.html')));
+  save(game, { ...talk(game, id), proto: { id: which, file, html } });
+  return `프로토타입은 \`${html}\`에 있다. 꼭 읽는다. 승인하면 \`${file}\`로 커밋되므로, 작업의 범위에서 이 경로를 가리켜 구현하는 AI가 느낌과 값을 따라 하게 한다. 코드를 그대로 옮기라고 하지 않는다.`;
+}
+
+/** more는 AI에게만 보낼 자세한 내용 */
+export function sayTalk(game: Game, id: string, text: string, more = ''): void {
   if (!text.trim()) throw new Problem('내용이 비어 있음');
   const item = talk(game, id);
   if (item.status === 'thinking') throw new Problem('작성 중. 끝난 뒤 전송 가능');
   save(game, { ...item, said: [...item.said, { who: 'me', at: Date.now(), text: text.trim() }] });
-  if (item.session) run(game, id, `${editsText(item.edits)}${text.trim()}`);
-  else retryTalk(game, id);
+  if (item.session) run(game, id, `${editsText(item.edits)}${text.trim()}${more}`);
+  else retryTalk(game, id, more);
 }
 
-export function retryTalk(game: Game, id: string): void {
+export function retryTalk(game: Game, id: string, more = ''): void {
   const item = talk(game, id);
   if (item.session && item.pending) return run(game, id, item.pending);
   const words = item.said.map((line) => (line.who === 'me' ? line.text : `(AI: ${line.text}${line.questions.map(({ question }) => ` / ${question}`).join('')})`)).join('\n\n');
-  run(game, id, firstPrompt(game, { ...item, session: undefined }, words));
+  run(game, id, `${firstPrompt(game, { ...item, session: undefined }, words)}${more}`);
 }
 
 /** 다 만들어졌는데 아직 해 보지 않은 것. 새 기능이 바란 대로인지 확인하는 목록이다. */

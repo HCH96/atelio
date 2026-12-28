@@ -7,6 +7,7 @@ import { execShell, outputText, tail } from '../../kit/loop/exec.ts';
 import { mergeCommit } from '../../kit/loop/revert.ts';
 import { DEFAULT, loadEngines } from '../../engines/index.ts';
 import { EngineProblem, type Engine, type Opened } from '../../engines/common.ts';
+import { sizeOf, USUAL, type Ratio } from '../../engines/ratio.ts';
 import { protoUrl as protoPage } from '../../engines/web/serve.ts';
 import { HOME, Problem, PROTOS, readJson, writeJson } from './files.ts';
 import type { Game } from './projects.ts';
@@ -27,6 +28,16 @@ export function configOf({ root }: Game): Config {
 const engines = await loadEngines();
 export const engineIdOf = (game: Game): string => configOf(game).engine ?? DEFAULT;
 export const engineOf = (game: Game): Engine => engines.get(engineIdOf(game))!;
+
+const ratios = new Map<string, { at: number; ratio: Ratio | undefined }>();
+/** 게임 화면의 비율과 어떻게 정해졌는지. set 설정에 적음, found 게임의 설정에서 찾음, none 못 찾아 16:9 */
+export function ratioOf(game: Game): { ratio: Ratio; from: 'set' | 'found' | 'none' } {
+  const { ratio } = configOf(game);
+  if (ratio) return { ratio, from: 'set' };
+  let known = ratios.get(game.root);
+  if (!known || Date.now() - known.at > 30_000) ratios.set(game.root, known = { at: Date.now(), ratio: engineOf(game).ratioOf(game.root) });
+  return known.ratio ? { ratio: known.ratio, from: 'found' } : { ratio: USUAL, from: 'none' };
+}
 
 // ---- 켜기 ----
 
@@ -49,7 +60,7 @@ export const openingOf = (game: Game): string | undefined => opening.get(game.id
 
 async function openGame(game: Game, root = game.root, name = game.id, tries = 0): Promise<Opened> {
   try {
-    return await engineOf(game).open({ game, root, config: configOf(game), port: portOf(name, tries > 2), log: join(game.root, '.workflow/logs/play.log'), now: root === game.root, say: (text) => opening.set(game.id, text) });
+    return await engineOf(game).open({ game, root, config: configOf(game), size: sizeOf(ratioOf(game).ratio), port: portOf(name, tries > 2), log: join(game.root, '.workflow/logs/play.log'), now: root === game.root, say: (text) => opening.set(game.id, text) });
   } catch (error) {
     // 다른 프로그램이 그 번호를 잡고 있다. 잠깐이면 기다리고, 계속이면 다음 번호로 옮긴다.
     if ((error as NodeJS.ErrnoException).code === 'EACCES' && tries < 20) { await new Promise((done) => { setTimeout(done, 500); }); return await openGame(game, root, name, tries + 1); }
@@ -104,6 +115,19 @@ export async function play(game: Game, again = false): Promise<string> {
 
 // ---- 고치기 전 게임 ----
 
+/** 따로 꺼낸 게임의 준비 명령(라이브러리 설치 등). 폴더마다 한 번만 */
+const readied = new Map<string, Promise<void>>();
+export function setUp(game: Game, folder: string): Promise<void> {
+  const { setup } = configOf(game).commands;
+  if (!setup) return Promise.resolve();
+  if (!readied.has(folder)) {
+    const work = execShell(setup.run, { cwd: folder, timeoutMs: setup.timeoutMinutes * 60_000 }).then((result) => { if (result.code !== 0) throw new Problem(`게임 준비 실패.  ${tail(outputText(result), 5)}`); });
+    readied.set(folder, work);
+    work.catch(() => readied.delete(folder));
+  }
+  return readied.get(folder)!;
+}
+
 const past = new Map<string, { task: string; opened: Promise<Opened> }>();
 const git = (root: string, ...args: string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true });
 const pastFolder = ({ root }: Game): string => join(root, '.workflow/past');
@@ -125,11 +149,8 @@ export async function playPast(game: Game, task: string): Promise<string> {
     clearPast(game);
     const added = git(game.root, 'worktree', 'add', '-q', '--detach', pastFolder(game), `${commit}^`);
     if (added.status !== 0) throw new Problem(`수정 전 버전을 불러오지 못함.  ${added.stderr}`);
-    const { setup } = config.commands;
-    if (setup) {
-      const result = await execShell(setup.run, { cwd: pastFolder(game), timeoutMs: setup.timeoutMinutes * 60_000 });
-      if (result.code !== 0) throw new Problem(`수정 전 버전 준비 실패.  ${tail(outputText(result), 5)}`);
-    }
+    readied.delete(pastFolder(game));
+    await setUp(game, pastFolder(game));
     return openGame(game, pastFolder(game), `${game.id}/past`);
   })();
   past.set(game.id, { task, opened });
@@ -147,6 +168,27 @@ export async function stopPast(game: Game): Promise<void> {
 /** 프로토타입은 어느 엔진의 게임이든 HTML 하나로 만들어 본다. */
 export const protoUrl = (id: string, version?: number): Promise<string> => protoPage(PROTOS, portOf('프로토타입'), id, version).catch((error) => { throw error instanceof EngineProblem ? new Problem(error.message) : error; });
 
+/** 게임의 사본에 만든 프로토타입. 한 번에 하나만 켜 둔다. */
+let copy: { id: string; folder: string; opened: Promise<Opened> } | undefined;
+export async function playCopy(game: Game, id: string, folder: string): Promise<string> {
+  if (copy?.folder === folder) return (await copy.opened).url;
+  const before = copy;
+  const opened = (async () => {
+    if (before) await before.opened.then(({ stop }) => stop()).catch(() => {});
+    await setUp(game, folder);
+    return openGame(game, folder, '프로토타입 게임');
+  })();
+  copy = { id, folder, opened };
+  opened.catch(() => { if (copy?.opened === opened) copy = undefined; });
+  return (await opened).url;
+}
+export async function stopCopy(id?: string): Promise<void> {
+  if (!copy || (id && copy.id !== id)) return;
+  const { opened } = copy;
+  copy = undefined;
+  await opened.then(({ stop }) => stop()).catch(() => {});
+}
+
 export async function stopGames(): Promise<void> {
-  await Promise.allSettled([...playing.values(), ...[...past.values()].map(({ opened }) => opened)].map(async (opened) => (await opened).stop()));
+  await Promise.allSettled([stopCopy(), ...[...playing.values(), ...[...past.values()].map(({ opened }) => opened)].map(async (opened) => (await opened).stop())]);
 }

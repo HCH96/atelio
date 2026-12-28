@@ -31,7 +31,7 @@ function One({ game, commit }) {
 function Live({ game, branch }) {
   const { data } = useData(inGame(game, `git/${encodeURIComponent(branch.name)}`));
   return html`<section class="main-pane commit"><header><p><code class="branch"><${Icon} of="git" />${branch.name}</code>${branch.status && html`<${Mark} status=${branch.status} />`}</p><h2>${branch.task ? html`<a href=${link(game, 'work', branch.task)}><span class="id">${branch.task}</span> ${branch.title}</a>` : branch.title}</h2><p class="quiet">main에 병합 전 · 커밋 ${branch.ahead}개</p></header>
-    <div class="changes">${!data ? html`<p class="quiet">읽는 중</p>` : data.commits.length === 0 ? html`<p class="quiet">커밋 없음. 진행 내용은 작업 로그에 있음</p>` : data.commits.map((one) => html`<details class="file" key=${one.hash}><summary><b>${one.title}</b><${Files} count=${one.files} /><small>${when(one.at)}</small></summary><${Commit} game=${game} hash=${one.hash} /></details>`)}</div></section>`;
+    <div class="changes">${!data ? html`<p class="quiet">불러오는 중</p>` : data.commits.length === 0 ? html`<p class="quiet">커밋 없음. 진행 내용은 작업 로그에 있음</p>` : data.commits.map((one) => html`<details class="file" key=${one.hash}><summary><b>${one.title}</b><${Files} count=${one.files} /><small>${when(one.at)}</small></summary><${Commit} game=${game} hash=${one.hash} /></details>`)}</div></section>`;
 }
 
 const ROW = 60;

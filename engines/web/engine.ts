@@ -2,7 +2,12 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Engine, Way } from '../common.ts';
+import type { Ratio } from '../ratio.ts';
+import { ratioOf } from './ratio.ts';
 import { openGame } from './serve.ts';
+
+/** 탑다운 템플릿은 판의 크기가 곧 화면이다. 넓이는 비슷하게 두고 비율만 맞춘다. */
+const FIELD: Record<Ratio, string> = { '16:9': 'width: 1008, height: 567', '16:10': 'width: 960, height: 600', '4:3': 'width: 880, height: 660', '9:16': 'width: 567, height: 1008' };
 
 const textOf = (file: string): string | undefined => (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
 const titleOf = (root: string): string | undefined => /<title>([^<]+)<\/title>/.exec(textOf(join(root, 'index.html')) ?? '')?.[1].trim();
@@ -55,7 +60,11 @@ export const engine: Engine = {
   can: { numbers: true, scene: true, past: true },
   code: /\.(?:[cm]?[jt]sx?|html?)$/,
   versions: () => [],
-  fill: (root, title) => {
+  ratioOf,
+  fill: (root, title, _, ratio) => {
+    const world = join(root, 'src/logic/world.js');
+    const rules = textOf(world);
+    if (rules) writeFileSync(world, rules.replace('width: 960, height: 600', FIELD[ratio]));
     for (const file of ['index.html', 'AGENTS.md']) { const text = textOf(join(root, file)); if (text) writeFileSync(join(root, file), text.replaceAll('{{이름}}', title)); }
   },
   detect, looks: (root) => existsSync(join(root, 'index.html')), hint: 'index.html', prepared: (root) => existsSync(join(root, 'node_modules')), titleOf, open: openGame,

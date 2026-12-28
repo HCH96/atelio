@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { knobsFor, numberAt } from '../../app/server/tune.ts';
 import { EngineProblem, type Engine, type Way } from '../common.ts';
 import { ask, call } from '../native.ts';
+import { sizeOf, type Size } from '../ratio.ts';
 import { build, codeStamp, isProject, LICENSE, pairUp, projectOf, start } from './build.ts';
+import { ratioOf } from './ratio.ts';
 import { json, seenLicense, unities, type Unity } from './versions.ts';
 
 const SETTINGS = 'ProjectSettings/ProjectSettings.asset';
@@ -42,7 +44,7 @@ function detect(root: string): Way | undefined {
 }
 
 /** 설정 파일의 모양은 버전마다 다르다. 그래서 깔린 유니티에 든 새 프로젝트 견본에서 가져온다. 견본이 없으면 유니티가 켜질 때 스스로 만든다. */
-function takeSettings(root: string, title: string, { data }: Unity): void {
+function takeSettings(root: string, title: string, { data }: Unity, { w, h }: Size): void {
   const folder = join(data, 'Resources/PackageManager/ProjectTemplates');
   const sample = existsSync(folder) ? readdirSync(folder).find((name) => /urp-blank|3d|2d/.test(name) && name.endsWith('.tgz')) : undefined;
   if (!sample) return;
@@ -58,7 +60,7 @@ function takeSettings(root: string, title: string, { data }: Unity): void {
       let text = readFileSync(file, 'utf8');
       const set = (key: string, value: string): void => { text = text.replace(new RegExp(`^(  ${key}:).*$`, 'm'), `$1 ${value}`); };
       if (name === 'ProjectSettings.asset') {
-        for (const [key, value] of Object.entries({ productGUID: randomBytes(16).toString('hex'), companyName: 'Atelio', productName: JSON.stringify(title), defaultScreenWidth: '1280', defaultScreenHeight: '720', runInBackground: '1', resizableWindow: '1', fullscreenMode: '3', activeInputHandler: '0', templateDefaultScene: 'Assets/Scenes/Main.unity' })) set(key, value);
+        for (const [key, value] of Object.entries({ productGUID: randomBytes(16).toString('hex'), companyName: 'Atelio', productName: JSON.stringify(title), defaultScreenWidth: String(w), defaultScreenHeight: String(h), runInBackground: '1', resizableWindow: '1', fullscreenMode: '3', activeInputHandler: '0', templateDefaultScene: 'Assets/Scenes/Main.unity' })) set(key, value);
       }
       if (name === 'EditorSettings.asset') set('m_LineEndingsForNewScripts', '1');
       writeFileSync(join(root, 'ProjectSettings', name), text);
@@ -84,11 +86,12 @@ export const engine: Engine = {
   versions: unities,
   missing: '유니티 설치 안 됨. 유니티 허브에서 설치하면 목록에 표시',
   get note() { return `${seenLicense() === false ? `지난번에 켤 때 ${LICENSE}. ` : seenLicense() ? '' : '유니티 허브 라이선스 있어야 실행 가능. '}첫 실행은 에셋 임포트와 빌드로 몇 분 걸림. 게임 창은 플레이 화면 안에 표시`; },
-  fill: (root, title, version) => {
+  ratioOf,
+  fill: (root, title, version, ratio) => {
     for (const file of ['ProjectSettings/ProjectVersion.txt', 'AGENTS.md']) writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', title).replaceAll('{{버전}}', version ?? ''));
     const picked = unities().find(({ id }) => id === version);
     if (picked) {
-      takeSettings(root, title, picked);
+      takeSettings(root, title, picked, sizeOf(ratio));
       // 엔진에 함께 든 패키지는 그 버전에 맞는 것을 적는다.
       const file = join(root, 'Packages/manifest.json');
       const { dependencies } = json<{ dependencies: Record<string, string> }>(file)!;
@@ -101,12 +104,12 @@ export const engine: Engine = {
   prepared: () => false, // 바뀐 것이 없으면 다시 빌드하지 않는다.
   skip: ['checks/rules.mjs'],
   ahead: async (root) => { await build(projectOf(root)); },
-  open: async ({ game, root, port, log, say }) => {
+  open: async ({ game, root, port, log, say, size }) => {
     const project = projectOf(root);
     const stamp = codeStamp(root);
     await build(project, say);
     say('게임 시작 중');
-    const { url, stop } = await start(project, { log: log.replace(/\.log$/, '-unity.log'), port, more: ['-atelioAway'], say }).catch((error: Error) => { throw new EngineProblem(error.message); });
+    const { url, stop } = await start(project, { log: log.replace(/\.log$/, '-unity.log'), port, more: ['-atelioAway'], say, size }).catch((error: Error) => { throw new EngineProblem(error.message); });
     /** 이 게임에서 바꿔 본 숫자. 맞추기를 끝내면 원래 값으로 돌려놓을 때도 쓴다. */
     let knobs: { code: string; now: number }[] = [];
     const tune = async (values: number[]): Promise<{ applied: number }> => {

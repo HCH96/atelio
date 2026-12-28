@@ -7,6 +7,8 @@ import type { Browser, Page } from '../../kit/node_modules/playwright-core/index
 import type { Config } from '../../kit/loop/config.ts';
 import { tail } from '../../kit/loop/exec.ts';
 import { leavePort, SCREEN_FILE, SHOTS_FOLDER, takePort, type Opened, type ScreenDriver, type Shot } from '../common.ts';
+import type { Size } from '../ratio.ts';
+import { ratioOf } from './ratio.ts';
 
 const KIT = join(import.meta.dirname, '../../kit');
 const SERVER = join(KIT, 'loop/server.ts');
@@ -98,7 +100,7 @@ async function act(page: Page, action: string): Promise<void> {
 }
 
 /** 새 브라우저에서 첫 화면을 열고 조작한 뒤 화면을 찍는다. */
-async function capture(folder: string, name: string, actions: string[], steady: boolean): Promise<Shot> {
+async function capture(folder: string, name: string, actions: string[], steady: boolean, { w, h }: Size): Promise<Shot> {
   const { url } = JSON.parse(readFileSync(join(folder, SCREEN_FILE), 'utf8')) as { url: string };
   // 저장값은 처음 열 때 한 번만 넣는다. 그래야 새로고침한 뒤에 게임이 저장한 값이 보인다.
   const first = actions.findIndex((action) => !action.startsWith('store:'));
@@ -107,7 +109,7 @@ async function capture(folder: string, name: string, actions: string[], steady: 
   const browser = await launch();
   try {
     const page = await browser.newPage({
-      viewport: { width: 1280, height: 720 }, storageState: { cookies: [], origins: [{ origin: new URL(url).origin, localStorage }] },
+      viewport: { width: w, height: h }, storageState: { cookies: [], origins: [{ origin: new URL(url).origin, localStorage }] },
     });
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -144,5 +146,5 @@ export const driver: ScreenDriver = {
     '누를 버튼이 없는 캔버스 게임이면 `point:640,360`, `hold:KeyD=>500`, `open:?주소값`, `run:게임이 내놓은 객체를 바꾸는 코드`로 확인할 장면을 만든다. `run`은 화면을 찍을 때만 쓰고 게임 코드에는 남기지 않는다.',
     '선택자에 빈칸이 있으면 조작 전체를 큰따옴표로 감싼다.',
   ],
-  start, capture,
+  start, capture, ratioOf,
 };

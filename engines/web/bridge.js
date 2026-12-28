@@ -323,7 +323,9 @@
         else if (name === 'click') (await find(value)).click();
         else if (name === 'point') {
           const [x, y] = value.split(',').map(Number);
-          const spot = { clientX: x * innerWidth / 1280, clientY: y * innerHeight / 720, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+          // 루프가 찍은 크기의 좌표다. 자리의 비율이 게임과 같으므로 비율이 가장 가까운 것이 그 크기다(engines/ratio.ts).
+          const [w, h] = [[1280, 720], [1280, 800], [1024, 768], [720, 1280]].toSorted((a, b) => Math.abs(a[0] / a[1] - innerWidth / innerHeight) - Math.abs(b[0] / b[1] - innerWidth / innerHeight))[0];
+          const spot = { clientX: x * innerWidth / w, clientY: y * innerHeight / h, pointerId: 1, pointerType: 'mouse', isPrimary: true };
           for (const kind of ['pointermove', 'mousemove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) send(kind, { ...spot, ...(kind.endsWith('down') ? { buttons: 1 } : {}) });
         } else missed = true;
       } catch { missed = true; }

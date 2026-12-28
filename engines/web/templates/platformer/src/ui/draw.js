@@ -3,7 +3,8 @@ import { RULES } from '../logic/world.js';
 
 const canvas = document.getElementById('game');
 const pen = canvas.getContext('2d');
-const VIEW = 12 * TILE;
+const HIGH = 12 * TILE; // 판의 높이
+const LEAST = 10 * TILE; // 세로 화면에서도 좌우로 이만큼은 보인다.
 let camera;
 let sparks = [];
 let squash = 0; // 뛰면 길어지고 내려앉으면 납작해진다.
@@ -22,16 +23,18 @@ export function draw(world, seconds) {
   const ratio = devicePixelRatio || 1;
   canvas.width = innerWidth * ratio;
   canvas.height = innerHeight * ratio;
-  const scale = canvas.height / VIEW;
+  const view = Math.max(HIGH, (LEAST * canvas.height) / canvas.width);
+  const sky = view - HIGH; // 세로 화면이면 하늘이 높아진다.
+  const scale = canvas.height / view;
   const wide = canvas.width / scale;
   const target = Math.max(0, Math.min(level.width - wide, player.x + player.facing * 60 - wide / 2));
   camera = camera === undefined ? target : camera + (target - camera) * (1 - Math.exp(-seconds * 6));
   pen.setTransform(scale, 0, 0, scale, 0, 0);
   pen.fillStyle = '#bfe3f0';
-  pen.fillRect(0, 0, wide, VIEW);
+  pen.fillRect(0, 0, wide, view);
   pen.fillStyle = '#a3d2e2';
-  for (let index = 0; index < 9; index += 1) { pen.beginPath(); pen.arc(index * 260 - camera * 0.3, VIEW + 40, 190, 0, 7); pen.fill(); }
-  pen.translate(-camera, 0);
+  for (let index = 0; index < 9; index += 1) { pen.beginPath(); pen.arc(index * 260 - camera * 0.3, view + 40, 190, 0, 7); pen.fill(); }
+  pen.translate(-camera, sky);
   level.rows.forEach((row, y) => [...row].forEach((mark, x) => {
     if (mark !== '#') return;
     pen.fillStyle = '#5b4636';

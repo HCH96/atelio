@@ -15,7 +15,7 @@ AMyGameMode::AMyGameMode()
 void AMyGameMode::StartPlay()
 {
 	Super::StartPlay();
-	Overlay = SNew(SOverlay) + SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center) [ SNew(STextBlock).Text(FText::FromString(TEXT("빈 게임이에요. 아이디어를 말해 보세요"))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 26)) ];
+	Overlay = SNew(SOverlay) + SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center) [ SNew(STextBlock).Text(FText::FromString(TEXT("빈 프로젝트"))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 26)) ];
 	if (UGameViewportClient* View = GetWorld()->GetGameViewport()) View->AddViewportWidgetContent(Overlay.ToSharedRef());
 }
 

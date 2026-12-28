@@ -1,13 +1,14 @@
 // 기획 화면. 새 기능(talk)과 회의에서 넘어온 수정(feedback)을 같은 모양으로 보여 주고, 문서와 트랙을 고치고, 한 번에 승인한다.
+import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkDraft } from './docs.ts';
+import { checkDraft, features } from './docs.ts';
 import { Problem, writeJson } from './files.ts';
 import { approveFeedback, documents, dropFeedback, feedback, feedbacks, retryFeedback, sayFeedback, type Feedback } from './fix.ts';
-import type { Game } from './games.ts';
+import { engineIdOf, type Game } from './games.ts';
 import { paperOf, regrade, type Paper } from './paper.ts';
-import { changesOf, proto } from './proto.ts';
-import { approveTalk, draftFiles, dropTalk, retryTalk, sayTalk, talk, talks, type Talk } from './talk.ts';
+import { changesOf, copyDiff, dropProto, markApplied, planProtos, proto, startProto, type Proto } from './proto.ts';
+import { approveTalk, draftFiles, dropTalk, holdProto, retryTalk, sayTalk, talk, talks, type Talk } from './talk.ts';
 import { headStamp, remember } from './view.ts';
 
 export type PlanStatus = Talk['status'];
@@ -55,7 +56,7 @@ function papers(game: Game, id: string): { docs: Paper[]; tasks: { id: string; t
 /** 넘기기 전에 해 본 프로토타입과 판마다 고친 내용 */
 function protoOf({ proto: from }: Talk) {
   if (!from) return undefined;
-  try { const { id, title, version, cover, meet } = proto(from.id); return { id, title, version, cover, meet, changes: changesOf(proto(from.id)) }; } catch { return undefined; } // 폴더를 지웠을 수 있다. 문서에는 HTML이 남아 있다.
+  try { const { id, title, version, cover, meet, plan } = proto(from.id); return { id, title, version, cover, meet, plan, changes: changesOf(proto(from.id)) }; } catch { return undefined; } // 폴더를 지웠을 수 있다. 문서에는 HTML이 남아 있다.
 }
 
 export function planDetail(game: Game, id: string) {
@@ -65,7 +66,7 @@ export function planDetail(game: Game, id: string) {
     const { draft } = item;
     return {
       id, kind: 'feature', title: titleOf(item), status: item.status, at: item.startedAt, said: item.said, progress: item.progress, error: item.error, retryAt: item.retryAt, reviewed: item.reviewed,
-      review: draft?.review, changes: [], ...(done(item) ?? papers(game, id)), decided: draft?.decided ?? [], leftOut: draft?.leftOut ?? [], playCheck: draft?.playCheck ?? [], made: item.tasks, proto: protoOf(item),
+      review: draft?.review, changes: [], ...(done(item) ?? papers(game, id)), decided: draft?.decided ?? [], leftOut: draft?.leftOut ?? [], playCheck: draft?.playCheck ?? [], made: item.tasks, proto: protoOf(item), protos: planProtos(id).map(({ id: own, title, status, version }) => ({ id: own, title, status, version })), way: item.status === 'ready' ? wayOf(game) : undefined,
     };
   }
   const item = fix(game, id);
@@ -85,8 +86,43 @@ export const sayPlan = (game: Game, id: string, text: string): void => {
   sayFeedback(game, id, text);
 };
 export const retryPlan = (game: Game, id: string): void => (isFix(id) ? retryFeedback(game, fix(game, id).id) : retryTalk(game, id));
-export const dropPlan = (game: Game, id: string): void => (isFix(id) ? dropFeedback(game, fix(game, id).id) : dropTalk(game, id));
+export const dropPlan = (game: Game, id: string): void => (isFix(id) ? dropFeedback(game, fix(game, id).id) : dropOwn(game, id));
+function dropOwn(game: Game, id: string): void { dropTalk(game, id); for (const one of planProtos(id)) dropProto(one.id); }
 export const approvePlanItem = (game: Game, id: string): Promise<string[]> => (isFix(id) ? approveFeedback(game, [fix(game, id).id]) : approveTalk(game, id));
+
+// ---- 승인하기 전에 해 보기 ----
+
+/** 아직 빈 프로젝트인지. 적힌 기능이 없고 처음 받은 빈 화면이 그대로다. */
+const isEmpty = (game: Game): boolean => features(game).length === 0 && spawnSync('git', ['grep', '-q', '-e', '빈 프로젝트', '-e', '여기서 시작해', '--', '*.js', '*.cs', '*.cpp'], { cwd: game.root, windowsHide: true }).status === 0;
+/** whole: 게임이 없어 흐름 전체를 HTML로, copy: 웹 게임의 사본에 붙임, page: 새 기능만 HTML로 */
+const wayOf = (game: Game): 'whole' | 'copy' | 'page' => (isEmpty(game) ? 'whole' : engineIdOf(game) === 'web' ? 'copy' : 'page');
+
+export function protoPlan(game: Game, id: string): Proto {
+  if (isFix(id)) throw new Problem('새 기능 기획에서만 생성 가능');
+  const item = talk(game, id);
+  const { draft } = item;
+  if (item.status !== 'ready' || !draft) throw new Problem('초안이 나온 뒤 생성 가능');
+  if (planProtos(id).length > 0) throw new Problem('이 기획에 프로토타입이 있음. 수정하거나 삭제 후 새로 생성');
+  const files = Object.entries(draftFiles(game, item)).filter(([file]) => !file.includes('/tasks/')).map(([, text]) => text.trim());
+  const mine = item.said.filter(({ who }) => who === 'me').map(({ text }) => `- ${text.replace(/\s+/g, ' ')}`).join('\n');
+  const idea = `${titleOf(item)}\n\n하고 싶다고 한 말:\n${mine}\n\n기획과 명세:\n${files.join('\n\n')}\n\n묻지 않고 정한 것:\n${draft.decided.map((line) => `- ${line}`).join('\n') || '- 없음'}\n\n해 보며 확인할 것:\n${draft.playCheck.map((line) => `- ${line}`).join('\n') || '- 없음'}`;
+  const way = wayOf(game);
+  return startProto(idea, game.id, { plan: id, title: titleOf(item), shown: '기획 내용으로 만들어 보기', ...(way === 'copy' ? { kind: 'copy' } : way === 'whole' ? { whole: true } : {}) });
+}
+
+/** 해 보며 바뀐 것을 명세와 작업에 옮긴다. 승인은 그다음에 사람이 한다. */
+export function applyProto(game: Game, id: string, which: string): void {
+  const item = proto(which);
+  if (item.plan !== id) throw new Problem('다른 기획의 프로토타입');
+  if (item.status !== 'ready') throw new Problem('아직 실행할 수 없음');
+  const plan = talk(game, id);
+  if (plan.status !== 'ready') throw new Problem('기획 작성 중이거나 이미 승인됨');
+  const changes = changesOf(item).filter(({ version }) => version > 1).map(({ version, asked, made }) => `- ${version}판: ${asked} → ${made}`);
+  const text = `프로토타입을 해 보고 정한 것을 명세에 반영\n${changes.join('\n')}`.trim();
+  const kept = holdProto(game, id, item.kind === 'copy' ? { id: which, diff: copyDiff(which) } : { id: which });
+  markApplied(which);
+  sayTalk(game, id, text, `\n\n프로토타입에서 정해진 것과 이유:\n${item.decided.map(({ what, why }) => `- ${what} (이유: ${why})`).join('\n') || '- 없음'}\n\n${kept}\n지금 초안과 다른 것은 프로토타입 쪽으로 명세, 작업, \`decided\`, \`playCheck\`를 고치고 전체를 다시 답한다. 이미 정해진 것은 다시 묻지 않는다.`);
+}
 
 /** 문서 하나를 고친다. 키트의 검사에 떨어지면 넣지 않는다. */
 export function editPlan(game: Game, id: string, path: string, text: string, was: string): void {

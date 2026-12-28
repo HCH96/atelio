@@ -82,7 +82,7 @@ export function logOf(events: WorkflowEvent[]): { at: number; text: string; kind
       case 'state': {
         if (!event.task) return [];
         if (event.state === 'running') return event.step && !['split', 'spec', 'design'].includes(event.step) ? line(`${event.task} ${STEP_TITLES[event.step] ?? event.step} 시작`) : [];
-        if (event.state === 'human') return ['고칠 내용 승인', '값 맞추기'].includes(event.reason ?? '') ? [] : line(`${event.task} 내 차례: ${short(event.reason ?? '')}`, 'mine');
+        if (event.state === 'human') return ['고칠 내용 승인', '값 맞추기'].includes(event.reason ?? '') ? [] : line(`${event.task} 확인 필요: ${short(event.reason ?? '')}`, 'mine');
         if (event.state === 'merge-wait') return line(`${event.task} 병합 대기${event.reason ? `: ${short(event.reason)}` : ''}`);
         if (event.state === 'done') return line(`${event.task} ${event.reason ?? 'main에 병합'}`, event.reason ? '' : 'good');
         return event.reason ? line(`${event.task} ${short(event.reason)}`) : line(`${event.task} 대기`);

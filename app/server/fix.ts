@@ -43,6 +43,13 @@ export interface Proposal {
   knobs?: Knob[];
 }
 
+/** 멈춘 화면에 그린 표시 하나. 자리는 화면 크기(w×h) 안의 값 */
+export interface Marked { color: string; name?: string; shape: string; box: [number, number, number, number]; from?: [number, number]; to?: [number, number]; elements?: string[] }
+/** 그림만 보고는 헷갈릴 수 있어, 색마다 붙인 이름과 자리를 글로도 알려 준다. */
+export function marksText({ marks = [], w, h }: { marks?: Marked[]; w: number; h: number }): string {
+  if (marks.length === 0) return '';
+  return `화면에 그린 표시 (화면 크기 ${w}x${h}, 왼쪽 위가 0,0). 말에 색이나 이름이 나오면 그 표시를 가리킨다:\n${marks.map(({ color, name, shape, box: [x, y, wide, high], from, to, elements }) => `- ${color} ${shape}${name ? ` "${name}"` : ''}: ${from && to ? `(${from.join(', ')})에서 (${to.join(', ')})${shape === '화살표' ? '를 가리킴' : '까지'}` : `(${x}, ${y})부터 가로 ${wide}, 세로 ${high}`}${elements?.length ? `. 그 자리의 요소: ${elements.join(' > ')}` : ''}`).join('\n')}`;
+}
 export interface Feedback {
   id: string;
   /** 회의에서 넘어왔으면 기획 화면에서 다룬다. */
@@ -62,7 +69,7 @@ export interface Feedback {
   /** 찍은 화면. 없으면 말로만 한 것이다. */
   image?: string;
   /** 찍은 자리와 그때의 게임 상태 */
-  context?: { x: number; y: number; w: number; h: number; elements: string[]; errors: string[]; url: string };
+  context?: { w: number; h: number; marks?: Marked[]; errors: string[]; url: string };
   /** 찍은 화면이 멈추기 몇 초 전인지. 없으면 멈춘 순간이다. */
   ago?: number;
   /** 켠 뒤 멈출 때까지의 한 판. 같은 조작을 다시 흘려 그 장면으로 돌아간다. */
@@ -128,9 +135,9 @@ function prompt(game: Game, item: Feedback): string {
 
 # ${met ? '고치기로 정한 것' : '플레이하다가 한 말'}
 ${item.text}${item.background ? `\n\n# 정하기까지 나눈 말\n${item.background}` : ''}
-${item.image ? `\n찍은 화면: \`${item.image}\` 를 먼저 연다. 빨간 색연필 표시가 말하는 곳이다.${context ? ` 표시의 위치는 화면 크기 ${context.w}x${context.h}에서 (${Math.round(context.x)}, ${Math.round(context.y)}) 근처다.` : ''}${item.ago ? ` 게임을 멈추기 ${item.ago.toFixed(1)}초 전의 순간을 골라 찍었다.` : ''}` : ''}
+${item.image ? `\n찍은 화면: \`${item.image}\` 를 먼저 연다.${context?.marks?.length ? ' 색으로 표시한 곳이 말하는 곳이다.' : ''}${item.ago ? ` 게임을 멈추기 ${item.ago.toFixed(1)}초 전의 순간을 골라 찍었다.` : ''}` : ''}
 ${item.film ? `그 순간 앞뒤 몇 초의 흐름: \`${item.film}\` 에 차례로 있다. 움직임, 타이밍, 잠깐 나타난 것에 대한 말이면 꼭 연다. 값이나 글자에 대한 말이면 열지 않아도 된다.` : ''}
-${context?.elements.length ? `찍은 자리의 화면 요소: ${context.elements.join(' > ')}` : ''}
+${context ? marksText(context) : ''}
 ${context?.errors.length ? `그때까지 난 오류:\n${context.errors.map((line) => `- ${line}`).join('\n')}` : ''}
 ${item.diff ? `\n그 작업이 바꾼 내용: \`${item.diff}\` 를 먼저 읽는다. ${item.way === 'out' ? '그 뒤에 다른 작업이 같은 곳을 또 고쳤을 수 있다. 이 작업이 만든 결과만 없애고 나중에 한 것은 모두 그대로 살린다.' : '한 번 넣었다가 되돌린 것이다. 지금 코드에 맞게 같은 결과를 다시 만든다.'} 종류는 반드시 fix로 하고 되묻지 않는다. \`knobs\`는 비운다.\n` : ''}${item.exact ? `\n${item.exact}\n` : ''}
 ${gameBrief(game)}
@@ -196,7 +203,7 @@ export function documents(game: Game, item: Feedback): { id: string; files: Reco
 async function think(game: Game, id: string, message: string): Promise<void> {
   const first = feedback(game, id);
   const again = first.session !== undefined;
-  save(game, { ...first, status: 'thinking', progress: '피드백 확인 중', error: undefined, retryAt: undefined });
+  save(game, { ...first, status: 'thinking', progress: '요청 확인 중', error: undefined, retryAt: undefined });
   const { model, effort } = settings().fix;
   let session = first.session;
   let text = message;
@@ -257,7 +264,7 @@ export function addFeedback(game: Game, text: string, image: Buffer | undefined,
   if (more.film) writeText(join(folder(game), `${id}-film.jpg`), more.film);
   if (more.tape) writeText(join(folder(game), `${id}-tape.json`), JSON.stringify(more.tape));
   const item: Feedback = {
-    id, at: Date.now(), text: text.trim(), ...(more.from ? { from: more.from } : {}), ...(more.background ? { background: more.background } : {}), talked: [{ who: 'me', at: Date.now(), text: text.trim() }], ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '피드백 확인 중', said: [], usage: [], ...(more.exact ? { auto: true, exact: more.exact } : {}), ...(more.fixed ? { fixed: more.fixed } : {}),
+    id, at: Date.now(), text: text.trim(), ...(more.from ? { from: more.from } : {}), ...(more.background ? { background: more.background } : {}), talked: [{ who: 'me', at: Date.now(), text: text.trim() }], ...(image ? { image: `.workflow/feedback/${id}.png` } : {}), ...(context ? { context } : {}), ...(more.ago ? { ago: more.ago } : {}), ...(more.film ? { film: `.workflow/feedback/${id}-film.jpg` } : {}), ...(more.tape ? { tape: `.workflow/feedback/${id}-tape.json` } : {}), status: 'thinking', progress: '요청 확인 중', said: [], usage: [], ...(more.exact ? { auto: true, exact: more.exact } : {}), ...(more.fixed ? { fixed: more.fixed } : {}),
   };
   save(game, item);
   run(game, id, prompt(game, item));
@@ -360,7 +367,7 @@ export function tuneFeedback(game: Game, id: string): void {
 /** 고친 게임에서 찍었던 장면으로 돌아갈 준비. 숫자만 바꾼 수정이면 그 장면까지는 옛 값으로 가야 같은 자리에 온다. */
 export function goBack(game: Game, id: string, plain: boolean): { after?: number[] } {
   const { tape, proposal } = feedback(game, id);
-  if (!tape) throw new Problem('이 피드백의 플레이 기록 없음');
+  if (!tape) throw new Problem('이 요청의 플레이 기록 없음');
   stopTuning(game);
   const old = proposal?.knobs ?? [];
   const knobs = plain ? [] : settled(game, old, engineOf(game).code);

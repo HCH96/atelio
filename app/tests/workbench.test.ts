@@ -13,9 +13,9 @@ import { featureGroups, featurePage, saveDoc } from '../server/feature.ts';
 import { configOf, type Game } from '../server/games.ts';
 import { branches, commit, commits, undoDoc } from '../server/gitlog.ts';
 import { dropDecided, editDecided, handDecided, handProto, meet, mergeDecided, protoMeet, type Decided } from '../server/meet.ts';
-import { turned } from '../server/notice.ts';
 import { edited, regrade } from '../server/paper.ts';
-import { approvePlanItem, editPlan, planDetail, plans, trackPlan } from '../server/plan.ts';
+import { marksText } from '../server/fix.ts';
+import { applyProto, approvePlanItem, editPlan, planDetail, plans, protoPlan, trackPlan } from '../server/plan.ts';
 import { changesOf, type Proto } from '../server/proto.ts';
 import { profileOf } from '../server/profile.ts';
 import { changeSettings, settingsOf } from '../server/projects.ts';
@@ -209,20 +209,18 @@ test('프로파일링: 병목 한 줄, 단계별 시간과 토큰, 다시 한 �
 });
 
 test('로그: 기록을 시간 순서의 한 줄들로 바꾼다', () => {
-  assert.deepEqual(logOf(events).map(({ text, kind }) => `${kind}|${text}`), ['|루프 켜짐 (슬롯 1)', '|F01-01 구현 시작', '|F01-01 자동 검사 시작', 'bad|F01-01 자동 검사 실패: 기대 2, 실제 1', '|F01-01 구현 시작', 'mine|F01-01 내 차례: 얼마로 할까요?', '|F01-01 자동 검사 시작', '|F01-01 자동 검사 통과', 'good|F01-01 main에 병합', '|루프 꺼짐: 할 수 있는 작업을 모두 처리함']);
+  assert.deepEqual(logOf(events).map(({ text, kind }) => `${kind}|${text}`), ['|루프 켜짐 (슬롯 1)', '|F01-01 구현 시작', '|F01-01 자동 검사 시작', 'bad|F01-01 자동 검사 실패: 기대 2, 실제 1', '|F01-01 구현 시작', 'mine|F01-01 확인 필요: 얼마로 할까요?', '|F01-01 자동 검사 시작', '|F01-01 자동 검사 통과', 'good|F01-01 main에 병합', '|루프 꺼짐: 할 수 있는 작업을 모두 처리함']);
 });
 
-test('알림: 생각하다가 내 차례가 된 것만 알리고, 알아서 다시 할 것은 알리지 않는다', () => {
-  const now = new Map([['meet m1', { status: 'asking', title: '가', waits: false }], ['plan t1', { status: 'failed', title: '나', waits: true }], ['plan t2', { status: 'ready', title: '다', waits: false }], ['meet m2', { status: 'ready', title: '라', waits: false }]]);
-  assert.deepEqual(turned(undefined, now), []);
-  assert.deepEqual(turned(new Map([['meet m1', 'thinking'], ['plan t1', 'thinking'], ['plan t2', 'ready'], ['meet m2', 'thinking']]), now), [{ kind: 'needs-human', title: '회의 질문', body: '가' }]);
-});
-
-test('설정에서 디스코드를 고르면 키트의 알림 설정으로 적는다', (t) => {
+test('알림을 끄고 켜면 키트의 설정에 적고, 예전의 디스코드 설정은 윈도우 알림으로 읽는다', (t) => {
   const one = game(t);
+  const file = join(one.root, 'workflow.config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), notify: { type: 'discord', webhookEnv: 'HOOK' } }));
+  one.git('commit', '-qam', '예전 설정');
   const { options } = settingsOf(one);
-  changeSettings(one, '', { ...options, notify: 'discord' });
-  assert.deepEqual(configOf(one).notify, { type: 'discord', webhookEnv: 'ATELIO_DISCORD_WEBHOOK' });
+  assert.equal(options.notify, 'windows');
+  changeSettings(one, '', options);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).notify, { type: 'windows' });
   changeSettings(one, '', { ...options, notify: 'none' });
   assert.deepEqual(configOf(one).notify, { type: 'none' });
 });
@@ -237,6 +235,39 @@ test('프로토타입: 없는 회의에서는 못 만들고, 다른 회의의 �
   assert.throws(() => protoMeet(one, 'm1'), /회의 없음/);
   one.put('.workflow/meets/m1.json', JSON.stringify({ id: 'm1', title: '칼 이야기', startedAt: 1, status: 'ready', said: [], decided: [], removed: [], protos: ['p1'] }));
   assert.throws(() => handProto(one, 'm1', 'p2'), /다른 회의의 프로토타입/);
+});
+
+test('기획의 프로토타입: 초안이 나온 새 기능에서만 만들고, 다른 기획의 것은 반영하지 못한다', (t) => {
+  const one = game(t);
+  assert.throws(() => protoPlan(one, 't1'), /기획 없음/);
+  assert.throws(() => protoPlan(one, 'n1'), /새 기능 기획에서만/);
+  one.put('.workflow/talks/t1.json', JSON.stringify({ id: 't1', title: '칼', startedAt: 1, status: 'asking', said: [], feature: 'F02', usage: [], waits: [] }));
+  assert.throws(() => protoPlan(one, 't1'), /초안이 나온 뒤/);
+  assert.throws(() => applyProto(one, 't1', 'p없음'), /프로토타입 없음/);
+});
+
+test('화면에 그린 표시를 색, 이름, 자리로 풀어 AI에게 알린다', () => {
+  assert.equal(marksText({ w: 1280, h: 720 }), '');
+  const text = marksText({ w: 1280, h: 720, marks: [{ color: '빨강', name: '학교 지점', shape: '사각형', box: [10, 20, 300, 200] }, { color: '노랑', shape: '화살표', box: [0, 0, 5, 5], from: [0, 0], to: [5, 5], elements: ['canvas#game'] }] });
+  assert.match(text, /빨강 사각형 "학교 지점": \(10, 20\)부터 가로 300, 세로 200/);
+  assert.match(text, /노랑 화살표: \(0, 0\)에서 \(5, 5\)를 가리킴\. 그 자리의 요소: canvas#game/);
+});
+
+test('화면 비율: 게임의 설정에서 찾고, 모르면 비워 둔다', async (t) => {
+  const one = game(t);
+  const [web, unity, unreal] = await Promise.all(['web', 'unity', 'unreal'].map(async (id) => ((await import(`../../engines/${id}/ratio.ts`)) as { ratioOf: (root: string) => string | undefined }).ratioOf));
+  assert.equal(web(one.root), undefined);
+  one.put('index.html', '<canvas id="game" width="800" height="600"></canvas>');
+  assert.equal(web(one.root), '4:3');
+  one.put('index.html', '<canvas></canvas><script src="main.js"></script>');
+  one.put('main.js', 'canvas.width = 720;\ncanvas.height = 1280;');
+  assert.equal(web(one.root), '9:16');
+  one.put('ProjectSettings/ProjectSettings.asset', '  defaultScreenWidth: 1920\n  defaultScreenHeight: 1200\n');
+  assert.equal(unity(one.root), '16:10');
+  one.put('Config/DefaultGameUserSettings.ini', 'ResolutionSizeX=1920\nResolutionSizeY=1080\n');
+  assert.equal(unreal(one.root), '16:9');
+  one.put('Config/DefaultGameUserSettings.ini', 'ResolutionSizeX=1000\nResolutionSizeY=1000\n');
+  assert.equal(unreal(one.root), undefined);
 });
 
 test('깃 그래프: 합친 작업의 브랜치는 처음 돌기 시작한 때의 메인 커밋에서 갈라진다', (t) => {

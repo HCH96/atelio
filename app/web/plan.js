@@ -2,6 +2,7 @@
 import { useEffect, useState } from './vendor/preact.js';
 import { ago, answersText, api, Ask, Button, clock, Doc, Erase, go, GRADES, Head, html, Icon, inGame, Lines, link, Say, Tabs, Track, Turn, useData, Wait } from './core.js';
 import { TaskGraph, TaskHead } from './draw.js';
+import { Proto } from './proto.js';
 
 const TAG = { thinking: ['▶', 'run', '작성 중'], asking: ['?', 'ask', '질문'], ready: ['plan', 'ask', '승인 대기'], approved: ['✓', 'done', '승인됨'], failed: ['■', 'stuck', '멈춤'], dropped: ['·', 'wait', '취소됨'] };
 const Tag = ({ status }) => { const [sign, tone, name] = TAG[status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${name}</span>`; };
@@ -27,9 +28,18 @@ function Review({ review, reviewed }) {
   return html`<section class="review"><p class=${`verdict ${first.length > 45 ? 'wordy' : ''}`}>${first.length > 45 ? first : first.replace(/\.$/, '')}</p>${rest && first.length <= 45 && html`<p>${rest}</p>`}${more.length > 0 && html`<details><summary>평가 근거 <small>${more.length}</small></summary><ul class="bullets">${more.map((line) => html`<li>${line}</li>`)}</ul></details>`}</section>`;
 }
 
+const home = (game, proto) => (proto.plan ? link(game, 'plan', proto.plan, proto.id) : link(game, 'meet', proto.meet ?? '', proto.id));
+/** 승인하기 전에 해 보기. 게임이 있으면 게임의 사본에, 없거나 웹이 아니면 HTML 하나로 */
+const WAYS = { whole: '기획 내용으로 게임 흐름을 HTML로 생성', copy: '게임 사본에 새 기능 추가. 원래 게임 변경 없음', page: '새 기능만 HTML로 생성' };
+function TryFirst({ game, plan }) {
+  const now = plan.protos?.[0];
+  if (now) return html`<a class="btn" href=${link(game, 'plan', plan.id, now.id)}><${Icon} of=${now.status === 'thinking' ? '▶' : now.status === 'failed' ? '■' : 'proto'} />프로토타입 <small>${{ thinking: now.version > 0 ? '수정 중' : '생성 중', failed: '생성 실패' }[now.status] ?? `${now.version}판`}</small></a>`;
+  return html`<${Button} title=${WAYS[plan.way]} run=${async () => { const made = await api(inGame(game, `plan/${plan.id}/proto`), {}); go(game, 'plan', plan.id, made.id); }}><${Icon} of="proto" />프로토타입 생성</${Button}>`;
+}
+
 /** 회의에서 해 보고 넘긴 HTML과, 판마다 고친 내용 */
-const FromProto = ({ game, proto }) => html`<section class="from-proto"><a class="thumb" href=${link(game, 'meet', proto.meet ?? '', proto.id)}>${proto.cover ? html`<img src=${`/proto-file/${proto.id}/.workflow/screens/cover.png?${proto.cover}`} alt="" />` : html`<${Icon} of="play" />`}</a>
-  <div><small>프로토타입</small><b>${proto.title}</b><details><summary>수정 내역 <small>${proto.version}판</small></summary><ol class="versions">${proto.changes.map(({ version, asked, made }) => html`<li key=${version}><span class="no">${version}판</span><div><p>${asked}</p><p class="quiet">${made}</p></div></li>`)}</ol></details></div><a class="btn small" href=${link(game, 'meet', proto.meet ?? '', proto.id)}><${Icon} of="proto" />프로토타입</a></section>`;
+const FromProto = ({ game, proto }) => html`<section class="from-proto"><a class="thumb" href=${home(game, proto)}>${proto.cover ? html`<img src=${`/proto-file/${proto.id}/.workflow/screens/cover.png?${proto.cover}`} alt="" />` : html`<${Icon} of="play" />`}</a>
+  <div><small>프로토타입</small><b>${proto.title}</b><details><summary>수정 내역 <small>${proto.version}판</small></summary><ol class="versions">${proto.changes.map(({ version, asked, made }) => html`<li key=${version}><span class="no">${version}판</span><div><p>${asked}</p><p class="quiet">${made}</p></div></li>`)}</ol></details></div><a class="btn small" href=${home(game, proto)}><${Icon} of="proto" />프로토타입</a></section>`;
 
 function Papers({ game, plan, tasks, settled }) {
   const [tab, setTab] = useState('sum');
@@ -50,7 +60,7 @@ function Papers({ game, plan, tasks, settled }) {
       <div class="sum-side"><${Fold} title="AI 결정" items=${plan.decided} show=${5} />
       <${Fold} title="제외" items=${plan.leftOut} />
       <${Fold} title="병합 후 확인 항목" items=${plan.playCheck} show=${3} /></div>`}</div>
-    ${change && html`<footer class="approve" data-enter><${Button} kind="main" run=${async () => { await api(inGame(game, `plan/${plan.id}/approve`), {}); go(game, 'work'); }}>승인 <kbd>Ctrl Enter</kbd></${Button}><span class="quiet">문서 ${plan.docs.length}개 커밋 · 작업 ${plan.tasks.length}개 추가 · 루프 시작</span>
+    ${change && html`<footer class="approve" data-enter><${Button} kind="main" run=${async () => { await api(inGame(game, `plan/${plan.id}/approve`), {}); go(game, 'work'); }}>승인 <kbd>Ctrl Enter</kbd></${Button}>${plan.kind === 'feature' && html`<${TryFirst} game=${game} plan=${plan} />`}<span class="quiet">문서 ${plan.docs.length}개 커밋 · 작업 ${plan.tasks.length}개 추가 · 루프 시작</span>
       <${Say} rows=${1} kind="" placeholder="변경 요청 입력" label="보내기" keep=${`plan ${plan.id}`} send=${(text) => api(inGame(game, `plan/${plan.id}/say`), { text })} /><${Erase} name="기획 취소" gone="초안과 대화 삭제. 게임 변경 없음" run=${async () => { await api(inGame(game, `plan/${plan.id}/drop`), {}); go(game, 'plan'); }} /></footer>`}
     ${plan.status === 'approved' && html`<footer class="approve"><span class="mark done"><${Icon} of="✓" /> 승인됨</span><span class="quiet">${made.length > 0 ? made.every(({ status }) => status === 'done') ? `작업 ${made.length}개 병합` : `작업 ${made.filter(({ status }) => status === 'done').length}/${made.length} 병합` : '문서 커밋됨'}</span><a class="btn small" href=${link(game, 'work')}>작업 보기</a></footer>`}`;
 }
@@ -70,16 +80,17 @@ function One({ game, plan, tasks }) {
     ${plan.docs.length > 0 && html`<section class="pane doc-pane"><${Papers} key=${plan.id} game=${game} plan=${plan} tasks=${tasks} /></section>`}`;
 }
 
-export function Plan({ game, state, id }) {
+export function Plan({ game, state, id, more }) {
   const { plans } = state;
   const { data: plan, error } = useData(id ? inGame(game, `plan/${id}`) : undefined);
+  const which = plan && plan.protos?.some((one) => one.id === more) ? more : undefined;
   const live = plans.filter(({ status }) => !['approved', 'dropped'].includes(status));
   const waiting = plans.filter((one) => ['asking', 'ready', 'failed'].includes(one.status) && !one.retryAt && one.id !== id);
   const old = plans.filter(({ status }) => status === 'approved');
   useEffect(() => { if (!id && plans.length > 0) go(game, 'plan', (live[0] ?? plans[0]).id); }, [id, plans.length]);
   const row = (one, _, group) => html`<li key=${one.id}><a href=${link(game, 'plan', one.id)} class=${one.id === id ? 'on' : ''}><b>${one.title}</b><small><span>${KIND[one.kind]}</span>${ago(one.at)}</small>${group !== old && html`<${Tag} status=${one.status} />`}</a></li>`;
-  return html`<div class="screen"><${Head} title="기획" note=${plan ? html`<span class="kind">${KIND[plan.kind]}</span> <span class="same">${plan.title}</span>` : ''}><${Turn} to=${link(game, 'plan', waiting[0]?.id ?? '')} count=${waiting.length} />${plans.length > 0 && html`<select class="narrow" aria-label="기획 선택" value=${id} onChange=${(event) => go(game, 'plan', event.target.value)}>${plans.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`}</${Head}>
+  return html`<div class="screen"><${Head} title="기획" note=${plan ? html`<span class="kind">${KIND[plan.kind]}</span> <span class="same">${plan.title}</span>` : ''}>${which && html`<a class="btn small" href=${link(game, 'plan', id)}><${Icon} of="←" />기획 보기</a>`}<${Turn} to=${link(game, 'plan', waiting[0]?.id ?? '')} count=${waiting.length} />${plans.length > 0 && html`<select class="narrow" aria-label="기획 선택" value=${id} onChange=${(event) => go(game, 'plan', event.target.value)}>${plans.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`}</${Head}>
     ${plans.length === 0 ? html`<div class="empty"><h2>기획 없음</h2><p>회의에서 넘긴 내용이 명세와 작업으로 작성됨</p><a class="btn main" href=${link(game, 'meet')}>회의 보기</a></div>`
-      : html`<div class=${`columns plan ${plan?.docs.length > 0 && !settledOf(plan) ? '' : 'no-doc'}`}><nav class="list" aria-label="기획 목록">${live.length > 0 && html`<h2>진행 중 <small>${live.length}</small></h2><ul>${live.map(row)}</ul>`}${old.length > 0 && html`<h2>승인됨 <small>${old.length}</small></h2><ul>${old.map(row)}</ul>`}</nav>
+      : which ? html`<${Proto} key=${which} game=${game} plan=${id} id=${which} />` : html`<div class=${`columns plan ${plan?.docs.length > 0 && !settledOf(plan) ? '' : 'no-doc'}`}><nav class="list" aria-label="기획 목록">${live.length > 0 && html`<h2>진행 중 <small>${live.length}</small></h2><ul>${live.map(row)}</ul>`}${old.length > 0 && html`<h2>승인됨 <small>${old.length}</small></h2><ul>${old.map(row)}</ul>`}</nav>
         ${plan ? html`<${One} key=${plan.id} game=${game} plan=${plan} tasks=${state.tasks} />` : html`<${Wait} error=${error} back=${[link(game, 'plan'), '최근 기획']} />`}</div>`}</div>`;
 }

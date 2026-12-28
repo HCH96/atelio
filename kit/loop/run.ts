@@ -141,7 +141,7 @@ async function review(root: string, config: Config, feature: string): Promise<nu
 
 async function start(root: string, config: Config): Promise<number> {
   const log = (message: string): void => console.log(`[${new Date().toTimeString().slice(0, 8)}] ${message}`);
-  const notify = createNotifier(config.notify, log);
+  const notify = createNotifier(config.notify);
   const summary = await runLoop(root, config, {
     callAi, notify, log,
     waitForLimit: async (reason, until) => {
@@ -249,9 +249,6 @@ async function main(): Promise<number> {
     console.log(`설정 확인 통과: ${file}\n${describe(config)}`);
     const tasks = readTasks(new Git(root, config.mainBranch), config);
     console.log(`- 커밋된 작업 문서: ${tasks.length}개`);
-    if (config.notify.type === 'discord' && !process.env[config.notify.webhookEnv]) {
-      console.log(`주의: 환경 변수 ${config.notify.webhookEnv}가 없어 알림은 건너뜀`);
-    }
     return 0;
   } catch (error) {
     if (error instanceof ConfigError) console.error(`시작할 수 없음: ${file}\n${error.problems.map((problem) => `- ${problem}`).join('\n')}`);

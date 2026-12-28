@@ -31,9 +31,8 @@ const ICONS = {
   gear: ['M3 4.6h6.4M12.6 4.6H13M3 11.4h.4M6.6 11.4H13M11 6.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM5 13a1.6 1.6 0 1 0 0-3.2A1.6 1.6 0 0 0 5 13z'], edit: ['M3 13l.7-2.9 7-7 2.2 2.2-7 7z'], lock: ['M4 7.2h8v6H4zM5.6 7.2V5a2.4 2.4 0 0 1 4.8 0v2.2'],
 };
 export const Icon = ({ of }) => { const [line, solid] = ICONS[of] ?? ICONS['·']; return html`<svg class=${`ico ${of === '▶' ? 'turn' : ''}`} viewBox="0 0 16 16" aria-hidden="true">${line && html`<path d=${line} />`}${solid && html`<path class="solid" d=${solid} />`}</svg>`; };
-/** 불러오는 동안. 오래 걸려도 멈춘 것처럼 보이지 않게 칸이 차례로 켜진다. */
-/** back은 [주소, 이름]. 없는 것을 열었을 때 나갈 곳 */
-export const Wait = ({ error, text = '읽는 중', back }) => html`<div class="empty">${error ? html`<h2>${error}</h2>${back && html`<a class="btn" href=${back[0]}>${back[1]}</a>`}` : html`<span class="loading" aria-hidden="true"><i></i><i></i><i></i></span><p>${text}</p>`}</div>`;
+/** 불러오는 동안. 멈춘 것처럼 보이지 않게 작은 원이 돈다. back은 [주소, 이름]. 없는 것을 열었을 때 나갈 곳 */
+export const Wait = ({ error, text = '불러오는 중', back }) => html`<div class="empty">${error ? html`<h2>${error}</h2>${back && html`<a class="btn" href=${back[0]}>${back[1]}</a>`}` : html`<span class="loading" aria-hidden="true"></span><p>${text}</p>`}</div>`;
 
 const seats = new Map();
 /** 게임이 보이는 자리. 엔진마다 달라서 그 엔진의 폴더에서 받아 온다. 받기 전에는 undefined */
@@ -240,7 +239,7 @@ export const Track = ({ grade, reason }) => { const name = GRADES[grade] ?? grad
 export const Branch = ({ name }) => html`<code class="branch"><${Icon} of="git" />${name}</code>`;
 
 /** 좁은 창에서는 목록이 고르기로 접혀 표시가 숨는다. 거기서 기다리는 것으로 바로 가게 한다. */
-export const Turn = ({ to, count }) => count > 0 && html`<a class="btn small turn" href=${to}><span class="mark ask"><${Icon} of="?" /> 다른 내 차례 ${count}</span></a>`;
+export const Turn = ({ to, count }) => count > 0 && html`<a class="btn small turn" href=${to}><span class="mark ask"><${Icon} of="?" /> 확인 필요 ${count}개 더</span></a>`;
 /** 화면의 제목 줄. 단추는 오른쪽에 모은다. */
 export const Head = ({ title, note, children }) => html`<header class="head"><h1>${title}</h1>${note && html`<span class="quiet">${note}</span>`}<span class="grow"></span>${children}</header>`;
 

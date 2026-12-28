@@ -57,8 +57,8 @@ void AMyGameMode::Build()
 	World->Tuning = Tuning;
 	const FRunLevel& Level = World->Level;
 	const float Tile = FRunLevel::Tile;
-	// 멀리 보이는 언덕. 규칙과는 상관없다.
-	Put(TEXT("Cube"), FVector2D(2400.0, -2050.0), FVector(30000.0, 100.0, 6000.0), Haze, 6000.0);
+	// 멀리 보이는 언덕. 규칙과는 상관없다. 배경은 세로로 긴 화면에서도 아래가 비지 않게 깊이 내린다.
+	Put(TEXT("Cube"), FVector2D(2400.0, -9050.0), FVector(30000.0, 100.0, 20000.0), Haze, 6000.0);
 	for (int32 Index = 0; Index < 9; ++Index) Put(TEXT("Sphere"), FVector2D(-2600.0 + Index * 1450.0, -900.0), FVector(2600.0, 900.0, 2300.0 + 400.0 * (Index % 3)), Hill, 3600.0);
 	// 옆으로 이어진 땅은 하나로 묶어 그린다.
 	for (int32 Row = 0; Row < Level.Rows.Num(); ++Row)
@@ -105,7 +105,7 @@ void AMyGameMode::StartPlay()
 	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", 26);
 	Overlay = SNew(SOverlay)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(28.f) [ SAssignNew(LeftText, STextBlock).Font(Font).ShadowOffset(FVector2D(1.5, 1.5)) ]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0.f, 110.f) [ SAssignNew(MiddleText, STextBlock).Font(Font).ShadowOffset(FVector2D(1.5, 1.5)) ];
+		+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Top).Padding(28.f, 110.f) [ SAssignNew(MiddleText, STextBlock).AutoWrapText(true).Justification(ETextJustify::Center).Font(Font).ShadowOffset(FVector2D(1.5, 1.5)) ];
 	if (UGameViewportClient* View = GetWorld()->GetGameViewport()) View->AddViewportWidgetContent(Overlay.ToSharedRef());
 }
 

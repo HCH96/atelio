@@ -2,23 +2,24 @@
 import { join } from 'node:path';
 import { leavePort, takePort, type ScreenDriver } from '../common.ts';
 import { ACTIONS, GUIDE, launch, shoot } from '../native.ts';
+import { ratioOf } from './ratio.ts';
 import { bridgeFor, build, editor, gameArgs, keepConfig, projectOf, why } from './build.ts';
 
 export const driver: ScreenDriver = {
-  actions: ACTIONS,
+  actions: ACTIONS, ratioOf,
   guide: [...GUIDE, '키 이름은 언리얼의 것이다: A, D, Left, Right, Up, Down, SpaceBar, Enter, Escape, LeftShift, One.'],
   // 켜 두면 빌드한 파일이 잠겨 다시 빌드할 수 없다. 그래서 미리 켜지 않고 찍을 때 켠다.
   start: async () => ({ url: 'unreal:', stop: async () => {} }),
-  capture: async (folder, name, actions, steady) => {
+  capture: async (folder, name, actions, steady, size) => {
     const project = projectOf(folder);
     await build(project);
     const plugin = await bridgeFor(project.engine);
     const port = await takePort();
     const log = join(folder, '.workflow/logs/unreal-screen.log');
     const restore = keepConfig(folder);
-    const opened = await launch({ exe: editor(project), args: gameArgs(project, plugin, log, ['-RenderOffscreen', '-ResX=1280', '-ResY=720', '-NoSound', '-AtelioSteady', '-FixedSeed']), cwd: folder, log: join(folder, '.workflow/logs/unreal-screen-out.log'), port, minutes: 20, why: () => why(log) }).catch((error: Error) => { restore(); leavePort(port); throw error; });
+    const opened = await launch({ exe: editor(project), args: gameArgs(project, plugin, log, ['-RenderOffscreen', `-ResX=${size.w}`, `-ResY=${size.h}`, '-ForceRes', '-NoSound', '-AtelioSteady', '-FixedSeed']), cwd: folder, log: join(folder, '.workflow/logs/unreal-screen-out.log'), port, minutes: 20, why: () => why(log) }).catch((error: Error) => { restore(); leavePort(port); throw error; });
     try {
-      return await shoot(opened.url, folder, name, actions, steady);
+      return await shoot(opened.url, folder, name, actions, steady, size);
     } finally {
       await opened.stop();
       restore();
