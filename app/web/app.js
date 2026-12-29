@@ -1,6 +1,6 @@
 // 앱의 틀: 왼쪽 메뉴, 여덟 화면, 알림
 import { render, useEffect, useRef, useState } from './vendor/preact.js';
-import { api, flow, go, html, Icon, inGame, link, listen, Usage, useData, Wait } from './core.js';
+import { api, flow, go, html, Icon, inGame, link, listen, LOBBY, Usage, useData, Wait } from './core.js';
 import { Features } from './features.js';
 import { GitLog } from './git.js';
 import { Home, NewProject, OpenProject, Settings } from './home.js';
@@ -105,6 +105,13 @@ function Game({ game, page, id, more, state, error }) {
   }[page]()}${sheet && html`<${TaskSheet} key=${sheet} game=${game} state=${state} id=${sheet} close=${() => { if (task) setTask(undefined); else if (read()[1] === 'work') go(game, 'work'); }} tryOut=${tryOut} showScene=${showScene} />`}`;
 }
 
+/** 프로젝트 없이 여는 회의. 만들 게임을 정하고 프로토타입까지 해 본다. */
+function Lobby({ id, more }) {
+  const { data: state, error } = useData('lobby');
+  useNews(LOBBY, state);
+  return state ? html`<${Meet} game=${LOBBY} state=${state} id=${id} more=${more} />` : html`<${Wait} error=${error} />`;
+}
+
 /** 손을 옮기지 않고 하는 것. Ctrl+1~8 화면, Ctrl+N 새 회의, Ctrl+Enter 그 화면의 가장 중요한 단추, 위아래 화살표로 목록 옮기기 */
 function useKeys(game) {
   useEffect(() => {
@@ -154,7 +161,7 @@ function App() {
   const page = OLD[asked] ?? (PAGES[asked] || asked === 'settings' ? asked : 'meet');
   const Page = { new: NewProject, open: OpenProject }[asked];
   return html`<${Menu} home=${home} game=${real?.id} page=${page} state=${state} linked=${linked} /><div class="strip" aria-hidden="true"></div>
-    <main class=${window.atelio ? 'windowed' : ''}>${real ? html`<${Game} key=${game} game=${game} page=${page} id=${OLD[asked] ? undefined : id} more=${more} state=${state} error=${error} />` : Page && game === '-' ? html`<${Page} />` : game && game !== '-' && fresh ? html`<${Wait} />` : html`<${Home} home=${home} />`}</main>`;
+    <main class=${window.atelio ? 'windowed' : ''}>${real ? html`<${Game} key=${game} game=${game} page=${page} id=${OLD[asked] ? undefined : id} more=${more} state=${state} error=${error} />` : Page && game === LOBBY ? html`<${Page} />` : game === LOBBY && asked === 'meet' ? html`<${Lobby} id=${id} more=${more} />` : game && game !== LOBBY && fresh ? html`<${Wait} />` : html`<${Home} home=${home} />`}</main>`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

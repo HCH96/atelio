@@ -57,13 +57,14 @@ export async function openGame({ game: { id }, root, config: { screen }, port, l
 
 let protoServer: Promise<string> | undefined;
 /** 프로토타입은 HTML 하나라 서버 하나가 모두 보여 준다. */
-export function protoUrl(folder: string, port: number, id: string, version?: number): Promise<string> {
+export function protoUrl(folderOf: (id: string) => string, port: number, id: string, version?: number): Promise<string> {
   protoServer ??= (async () => {
     await listen(createServer((request, response) => {
       const { pathname } = new URL(request.url ?? '/', 'http://x');
       if (pathname === '/__atelio/bridge.js') return void response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }).end(readFileSync(BRIDGE_FILE));
       const [, proto, file = 'index.html'] = /^\/([\w-]+)\/((?:index|v\d+)\.html)?$/.exec(pathname) ?? [];
-      const html = proto ? textOf(join(folder, proto, file)) : undefined;
+      let html: string | undefined;
+      try { html = proto ? textOf(join(folderOf(proto), file)) : undefined; } catch { html = undefined; } // 그사이 지운 것
       if (html === undefined) return void response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('없음');
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(inject(html));
     }), port);

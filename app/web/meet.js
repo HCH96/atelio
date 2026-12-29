@@ -1,6 +1,6 @@
 // 회의. 클로드와 자유롭게 이야기하고, 정해진 것은 옆에 모아 하나씩 넘긴다. 기능이나 작업 옆에 여는 대화도 같은 것이다.
 import { useEffect, useRef, useState } from './vendor/preact.js';
-import { ago, answersText, api, Ask, Button, clock, go, Head, html, Icon, inGame, Lines, link, Say, Text, Turn, useData, Wait } from './core.js';
+import { ago, answersText, api, Ask, Button, clock, go, Head, html, Icon, inGame, Lines, link, LOBBY, Say, Text, Turn, useData, Wait } from './core.js';
 import { Proto, ProtoCard } from './proto.js';
 
 const TONE = { thinking: ['▶', 'run', '답변 중'], asking: ['?', 'ask', '질문'], failed: ['■', 'stuck', '멈춤'] };
@@ -21,7 +21,7 @@ function Decided({ game, meet, item }) {
   return html`<li class="decided">
     ${text === undefined ? html`<p class="decided-top"><span class="id">${item.id}</span><span class="grow"></span><button type="button" class="icon" title="편집" aria-label="편집" onClick=${() => setText(item.text)}><${Icon} of="edit" /></button><button type="button" class="icon" title="삭제. 이 결정만 목록에서 사라지고 대화는 유지" aria-label="삭제" onClick=${() => api(`${path}/drop`, {})}><${Icon} of="×" /></button></p>${open ? html`<${Text} source=${item.text.replace(/ - (?=[^ ]{1,12}: )/g, '\n- ')} />` : html`<p class="decided-text">${item.text}</p>`}${open && item.why && html`<small>${item.why}</small>`}${(item.text.length > 40 || item.why) && html`<button type="button" class="text-button quiet" aria-expanded=${open} onClick=${() => setOpen(!open)}>${open ? '접기' : '자세히'}</button>`}` : html`<textarea rows="4" aria-label="결정 사항 수정" value=${text} onInput=${(event) => setText(event.target.value)} onKeyDown=${(event) => event.stopPropagation()}></textarea>`}
     ${text !== undefined ? html`<div class="row-buttons"><${Button} small kind="main" run=${async () => { await api(path, { text }); setText(undefined); }}>저장</${Button}><button type="button" class="btn small" onClick=${() => setText(undefined)}>취소</button></div>`
-      : html`<div class="hand"><small>다음 단계</small>${Object.entries(NEXT).map(([to, name]) => html`<${Button} small kind=${item.hint === to ? 'hint' : ''} title=${item.hint === to ? `AI 추천. ${TELL[to]}` : TELL[to]} run=${() => api(`${path}/hand`, { to })}>${name}${item.hint === to && html`<em>추천</em>`}</${Button}>`)}</div>`}</li>`;
+      : game !== LOBBY && html`<div class="hand"><small>다음 단계</small>${Object.entries(NEXT).map(([to, name]) => html`<${Button} small kind=${item.hint === to ? 'hint' : ''} title=${item.hint === to ? `AI 추천. ${TELL[to]}` : TELL[to]} run=${() => api(`${path}/hand`, { to })}>${name}${item.hint === to && html`<em>추천</em>`}</${Button}>`)}</div>`}</li>`;
 }
 
 export function DecidedList({ game, talk }) {
@@ -61,16 +61,16 @@ export function Meet({ game, state, id, more: which }) {
   const now = id ?? undefined;
   const { data: talk, error } = useData(now && now !== 'new' ? inGame(game, `meet/${now}`) : undefined);
   const { meets } = state;
-  const { data: known } = useData(meets.length === 0 ? inGame(game, 'features') : undefined);
-  const blank = known?.groups.length === 0;
+  const { data: known } = useData(meets.length === 0 && game !== LOBBY ? inGame(game, 'features') : undefined);
+  const blank = game === LOBBY || known?.groups.length === 0;
   // 처음 열면 하던 회의가 바로 나온다.
   useEffect(() => { if (!id && meets.length > 0) go(game, 'meet', meets[0].id); }, [id, meets.length]);
   const waiting = meets.filter((one) => ['asking', 'failed'].includes(one.status) && !one.retryAt && one.id !== id);
   const fresh = id === 'new' || meets.length === 0;
   const pick = html`<select class="narrow" aria-label="회의 선택" value=${id} onChange=${(event) => go(game, 'meet', event.target.value)}><option value="new">새 회의</option>${meets.map((one) => html`<option value=${one.id}>${one.title}</option>`)}</select>`;
-  return html`<div class="screen"><${Head} title="회의" note=${talk?.about && !which ? html`<a class="about-tag" href=${talk.about.kind === 'rules' ? link(game, 'rules') : link(game, talk.about.kind === 'feature' ? 'features' : 'work', talk.about.id)}>${talk.about.id} ${talk.about.title}</a>` : talk ? html`<span class="same">${talk.title}</span>` : ''}>${talk?.protos?.length > 0 && html`<span class="seg" role="group" aria-label="보기"><a class=${which ? '' : 'on'} href=${link(game, 'meet', id)}>대화</a><a class=${which ? 'on' : ''} href=${link(game, 'meet', id, which ?? talk.protos.at(-1).id)}>프로토타입</a></span>`}<${Turn} to=${link(game, 'meet', waiting[0]?.id ?? '')} count=${waiting.length} />${pick}<button type="button" class="btn small" disabled=${fresh} title="Ctrl+N" onClick=${() => go(game, 'meet', 'new')}><${Icon} of="plus" />새 회의</button></${Head}>
+  return html`<div class="screen"><${Head} title="회의" note=${talk?.about && !which ? html`<a class="about-tag" href=${talk.about.kind === 'rules' ? link(game, 'rules') : link(game, talk.about.kind === 'feature' ? 'features' : 'work', talk.about.id)}>${talk.about.id} ${talk.about.title}</a>` : talk ? html`<span class="same">${talk.title}</span>` : game === LOBBY ? '프로젝트 없음' : ''}>${talk?.protos?.length > 0 && html`<span class="seg" role="group" aria-label="보기"><a class=${which ? '' : 'on'} href=${link(game, 'meet', id)}>대화</a><a class=${which ? 'on' : ''} href=${link(game, 'meet', id, which ?? talk.protos.at(-1).id)}>프로토타입</a></span>`}<${Turn} to=${link(game, 'meet', waiting[0]?.id ?? '')} count=${waiting.length} />${pick}<button type="button" class="btn small" disabled=${fresh} title="Ctrl+N" onClick=${() => go(game, 'meet', 'new')}><${Icon} of="plus" />새 회의</button></${Head}>
     ${which ? html`<${Proto} key=${which} game=${game} meet=${id} id=${which} />` : html`<div class=${`columns meet ${meets.length === 0 ? 'first' : ''}`}><nav class="list" aria-label="회의 목록"><ul>${meets.map((one) => html`<li key=${one.id}><a href=${link(game, 'meet', one.id)} class=${one.id === id ? 'on' : ''}><b>${one.title}</b><small>${one.about && html`<span class="id">${one.about.id}</span>`}${ago(one.at)}${one.open > 0 && html`<span>결정 ${one.open}</span>`}</small>${one.proto === 'thinking' && one.status !== 'asking' ? html`<${Dot} status="thinking" />` : TONE[one.status] ? html`<${Dot} status=${one.status} />` : one.proto === 'ready' && html`<span class="quiet" title="프로토타입 준비됨"><${Icon} of="proto" /></span>`}</a></li>`)}</ul></nav>
-      ${fresh ? html`<section class="main-pane first-word"><div><h2>${blank ? '새 게임' : '새 회의'}</h2><p class="quiet">${blank ? '만들 게임을 한 줄로 입력. 결정한 내용은 기획으로 전달' : '게임 문서와 코드를 읽고 답변. 파일 변경 없음'}</p>
+      ${fresh ? html`<section class="main-pane first-word"><div><h2>${blank ? '새 게임' : '새 회의'}</h2><p class="quiet">${blank ? `만들 게임을 한 줄로 입력. ${game === LOBBY ? '프로토타입을 해 본 뒤 새 프로젝트로 시작 가능' : '결정한 내용은 기획으로 전달'}` : '게임 문서와 코드를 읽고 답변. 파일 변경 없음'}</p>
           <${Say} focus rows=${4} label="시작" placeholder=${blank ? '예: 어두운 숲에서 등불 하나로 버티는 게임. 빛이 곧 체력이면 좋겠어' : '예: 보스전이 지루함. 패턴을 늘릴지 시간을 줄일지'} keep="meet new" send=${async (text) => { const made = await api(inGame(game, 'meet'), { text }); go(game, 'meet', made.id); }} /></div></section>`
         : !talk ? html`<${Wait} error=${error} back=${[link(game, 'meet'), '최근 회의']} />` : html`<section class="main-pane"><${Talking} key=${talk.id} game=${game} talk=${talk} /></section><aside class="pane"><${DecidedList} game=${game} talk=${talk} /><${ProtoCard} game=${game} talk=${talk} /></aside>`}</div>`}</div>`;
 }

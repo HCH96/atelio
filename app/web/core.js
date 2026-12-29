@@ -73,6 +73,8 @@ export function listen(link) {
   source.onerror = () => onLink(false);
 }
 
+/** 프로젝트 없이 여는 회의의 자리. 주소에서 게임 번호가 들어갈 칸에 쓴다. */
+export const LOBBY = '-';
 export const go = (...parts) => { location.hash = `#/${parts.map(encodeURIComponent).join('/')}`; };
 export const link = (...parts) => `#/${parts.map(encodeURIComponent).join('/')}`;
 

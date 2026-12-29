@@ -9,8 +9,9 @@ import { DEFAULT, loadEngines } from '../../engines/index.ts';
 import { EngineProblem, type Engine, type Opened } from '../../engines/common.ts';
 import { sizeOf, USUAL, type Ratio } from '../../engines/ratio.ts';
 import { protoUrl as protoPage } from '../../engines/web/serve.ts';
-import { HOME, Problem, PROTOS, readJson, writeJson } from './files.ts';
+import { HOME, Problem, readJson, writeJson } from './files.ts';
 import type { Game } from './projects.ts';
+import { protoFolder } from './shelf.ts';
 
 export { findGame, listGames, type Game } from './projects.ts';
 
@@ -166,7 +167,7 @@ export async function stopPast(game: Game): Promise<void> {
 }
 
 /** 프로토타입은 어느 엔진의 게임이든 HTML 하나로 만들어 본다. */
-export const protoUrl = (id: string, version?: number): Promise<string> => protoPage(PROTOS, portOf('프로토타입'), id, version).catch((error) => { throw error instanceof EngineProblem ? new Problem(error.message) : error; });
+export const protoUrl = (id: string, version?: number): Promise<string> => protoPage(protoFolder, portOf('프로토타입'), id, version).catch((error) => { throw error instanceof EngineProblem ? new Problem(error.message) : error; });
 
 /** 게임의 사본에 만든 프로토타입. 한 번에 하나만 켜 둔다. */
 let copy: { id: string; folder: string; opened: Promise<Opened> } | undefined;

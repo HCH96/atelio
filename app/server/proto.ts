@@ -1,16 +1,17 @@
 // 아이디어를 HTML 하나로 바로 만들어 본다. 명세, 등급, 루프를 거치지 않는다.
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { capture, SCREEN_FILE, SHOTS_FOLDER, startScreen } from '../../kit/loop/screen.ts';
 import { ask, type Usage } from './claude.ts';
 import { features, listOf, object, textType } from './docs.ts';
-import { git, Problem, PROTOS, readJson, writeJson, writeText } from './files.ts';
+import { git, Problem, readJson, writeJson, writeText } from './files.ts';
 import { explain, marksText, type Feedback } from './fix.ts';
 import { configOf, engineOf, playCopy, protoUrl, ratioOf, setUp, stopCopy } from './games.ts';
 import { sizeOf, USUAL, type Ratio } from '../../engines/ratio.ts';
 import { ratioText } from '../../kit/loop/prompts.ts';
 import { createProject, defaults, findGame, freeName, type Game } from './projects.ts';
 import { settings } from './settings.ts';
+import { moveProto, newProtoFolder, protoFolder, protoFolders } from './shelf.ts';
 import { startTalk, type Talk } from './talk.ts';
 
 export interface Decision { what: string; why: string }
@@ -25,6 +26,8 @@ export interface Proto {
   plan?: string;
   /** page: HTML 하나, copy: 웹 게임의 사본에 기능을 붙인 것. 사본은 game/, 판마다의 모습은 v1/, v2/ … 원래 게임은 바뀌지 않는다. */
   kind?: 'page' | 'copy';
+  /** 이어서 만들었으면 바탕이 된 것과 그 판. 바탕의 HTML은 base.html로 복사해 둔다. */
+  base?: { id: string; title: string; version: number };
   /** 게임이 아직 없어 게임의 흐름 전체를 보는 것 */
   whole?: boolean;
   /** 명세에 반영한 판 */
@@ -52,16 +55,19 @@ export interface Proto {
 interface Made { title: string; say: string; how: string; decided: Decision[]; open: string[] }
 const SCHEMA = object({ title: textType, say: textType, how: textType, decided: listOf(object({ what: textType, why: textType })), open: listOf(textType) });
 
-const folder = (id: string): string => join(PROTOS, id);
+const folder = protoFolder;
 const fileOf = (id: string): string => join(folder(id), 'proto.json');
 const save = (item: Proto): void => writeJson(fileOf(item.id), item);
 
+/** 게임 폴더에 있으면 그 게임의 것이다. 폴더를 옮겨 번호가 바뀌어도 따라간다. */
+const readAt = ({ folder: at, game }: { folder: string; game?: string }): Proto | undefined => { const item = readJson<Proto>(join(at, 'proto.json')); return item && { ...item, ...(game ? { game } : {}) }; };
+const known = (id: string): Proto | undefined => { const found = protoFolders().find((one) => one.id === id); return found && readAt(found); };
+
 export function protos(): Proto[] {
-  if (!existsSync(PROTOS)) return [];
-  return readdirSync(PROTOS).map((id) => readJson<Proto>(fileOf(id))).filter((item) => item !== undefined).sort((a, b) => b.startedAt - a.startedAt);
+  return protoFolders().map(readAt).filter((item) => item !== undefined).sort((a, b) => b.startedAt - a.startedAt);
 }
 export function proto(id: string): Proto {
-  const item = /^\w+$/.test(id) ? readJson<Proto>(fileOf(id)) : undefined;
+  const item = known(id);
   if (!item) throw new Problem('프로토타입 없음. 삭제됐거나 주소가 다름');
   return item;
 }
@@ -112,15 +118,36 @@ ${game && !whole ? `\n# 들어갈 게임: ${game.name}\n이 게임에 넣을 새
 ${ANSWER}`;
 }
 
+/** 이미 만든 프로토타입에 회의에서 정한 것만 더한다. 바탕을 다시 만들지 않는다. */
+function growPrompt(idea: string, base: Proto['base'], decided: Decision[], ratio: Ratio): string {
+  return `혼자 게임을 만드는 사람이 이미 해 본 HTML 프로토타입에 기능을 더해 보려고 한다. 현재 폴더의 \`index.html\`이 그 프로토타입(${base!.title})이다. 처음부터 다시 만들지 않고 이 파일을 고친다.
+
+# 더할 것
+${idea}
+
+# 지금까지 정해진 것
+${decided.map(({ what, why }) => `- ${what}${why ? ` (${why})` : ''}`).join('\n') || '- 적어 둔 것 없음'}
+
+# 만드는 법
+- 더하기로 한 것만 붙인다. 말하지 않은 조작, 느낌, 숫자, 그림은 그대로 둔다. 파일을 통째로 새로 쓰지 말고 필요한 곳만 고친다.
+- \`index.html\` 파일 하나에 모두 넣는다. 다른 파일, 외부 주소, 라이브러리를 쓰지 않는다.
+- 켜고 10초 안에 더한 것을 만나게 한다. 느낌을 정하는 숫자는 코드 맨 위에 모아 둔다.
+- ${ratioText(ratio)} 화면에 나오는 글은 한국어다.
+- 다 고치면 문법이 틀린 곳이 없는지만 확인하고 답한다. \`decided\`에는 앞에서 정해진 것까지 전부 적는다.
+
+${ANSWER}`;
+}
+
 async function think(id: string, message: string): Promise<void> {
   const change = (values: Partial<Proto>): void => save({ ...proto(id), ...values });
   const start = proto(id);
   const game = start.game ? findGame(start.game) : undefined;
   change({ status: 'thinking', progress: '준비 중', error: undefined, retryAt: undefined, pending: message });
   const { model, effort } = settings().proto;
+  if (start.base && !start.session) copyFileSync(join(folder(id), 'base.html'), join(folder(id), 'index.html'));
   const work = ask<Made>({
-    model, effort, cwd: start.kind === 'copy' ? copyOf(id) : folder(id), ...(start.kind === 'copy' ? { timeoutMinutes: 30 } : {}), prompt: start.session ? message : start.kind === 'copy' ? copyPrompt(message, game!) : firstPrompt(message, game, start.whole), schema: SCHEMA, access: 'write', ...(start.session ? { resume: start.session } : {}),
-    onProgress: (progress) => { if (readJson<Proto>(fileOf(id))?.status === 'thinking') change({ progress }); },
+    model, effort, cwd: start.kind === 'copy' ? copyOf(id) : folder(id), ...(start.kind === 'copy' ? { timeoutMinutes: 30 } : {}), prompt: start.session ? message : start.kind === 'copy' ? copyPrompt(message, game!) : start.base ? growPrompt(message, start.base, start.decided, protoRatio(start)) : firstPrompt(message, game, start.whole), schema: SCHEMA, access: 'write', ...(start.session ? { resume: start.session } : {}),
+    onProgress: (progress) => { if (known(id)?.status === 'thinking') change({ progress }); },
   });
   jobs.set(id, work.stop);
   const reply = await work.done;
@@ -135,6 +162,7 @@ async function think(id: string, message: string): Promise<void> {
     keepCopy(id, version);
   } else {
     if (!existsSync(join(folder(id), 'index.html'))) return change({ ...base, status: 'failed', error: 'HTML 생성 안 됨. ‘재시도’로 다시 생성' });
+    if (version === 1 && now.base && readFileSync(join(folder(id), 'index.html')).equals(readFileSync(join(folder(id), 'base.html')))) return change({ ...base, status: 'failed', error: '바탕에서 바뀐 것 없음. ‘재시도’로 다시 생성' });
     copyFileSync(join(folder(id), 'index.html'), join(folder(id), `v${version}.html`));
   }
   const { title, say, how, decided, open } = reply.data;
@@ -143,7 +171,7 @@ async function think(id: string, message: string): Promise<void> {
 
 const run = (id: string, message: string): void => {
   think(id, message).catch((error: Error) => {
-    const now = readJson<Proto>(fileOf(id));
+    const now = known(id);
     if (now) save({ ...now, status: 'failed', progress: undefined, error: error.message });
   });
 };
@@ -188,18 +216,24 @@ export async function playProto(id: string, asked?: number): Promise<string> {
   return `${await playCopy(findGame(item.game!), id, versionOf(id, version))}?atelio=v${version}`;
 }
 
+/** 이어서 만들 수 있는 것. 같은 게임에서 만든 HTML이거나, 게임이 없으면 프로젝트 없이 만든 것 */
+export const growable = (game?: string): Proto[] => protos().filter((item) => item.game === game && item.kind !== 'copy' && item.version > 0 && ['ready', 'failed', 'real'].includes(item.status));
+
 /** shown은 대화에 보일 한마디. 회의에서 만들면 바탕이 되는 글이 길어서 따로 둔다. */
-export function startProto(idea: string, game?: string, from?: { meet?: string; plan?: string; kind?: 'copy'; whole?: boolean; title: string; shown: string }): Proto {
+export function startProto(idea: string, game?: string, from?: { meet?: string; plan?: string; kind?: 'copy'; whole?: boolean; base?: string; title: string; shown: string }): Proto {
   if (!idea.trim()) throw new Problem('내용이 비어 있음');
-  if (game) findGame(game);
+  const owner = game ? findGame(game) : undefined;
+  const base = from?.base ? growable(owner?.id).find(({ id }) => id === from.base) : undefined;
+  if (from?.base && !base) throw new Problem('이어서 만들 수 없는 프로토타입');
   const id = `p${Date.now().toString(36)}`;
-  mkdirSync(folder(id), { recursive: true });
+  const at = newProtoFolder(id, owner);
+  if (base) copyFileSync(join(folder(base.id), `v${base.version}.html`), join(at, 'base.html'));
   const item: Proto = {
-    id, title: (from?.title ?? idea.trim().split('\n')[0]).slice(0, 40), ...(game ? { game } : {}), ...(from ? { ...(from.meet ? { meet: from.meet } : {}), ...(from.plan ? { plan: from.plan } : {}), ...(from.kind ? { kind: from.kind } : {}), ...(from.whole ? { whole: true } : {}), idea: idea.trim() } : {}), startedAt: Date.now(), status: 'thinking', progress: '준비 중',
-    said: [{ who: 'me', at: Date.now(), text: from?.shown ?? idea.trim() }], how: '', decided: [], open: [], version: 0, usage: [],
+    id, title: (from?.title ?? idea.trim().split('\n')[0]).slice(0, 40), ...(game ? { game } : {}), ...(from ? { ...(from.meet ? { meet: from.meet } : {}), ...(from.plan ? { plan: from.plan } : {}), ...(from.kind ? { kind: from.kind } : {}), ...(from.whole ? { whole: true } : {}), ...(base ? { base: { id: base.id, title: base.title, version: base.version } } : {}), idea: idea.trim() } : {}), startedAt: Date.now(), status: 'thinking', progress: '준비 중',
+    said: [{ who: 'me', at: Date.now(), text: from?.shown ?? idea.trim() }], how: base?.how ?? '', decided: base?.decided ?? [], open: [], version: 0, usage: [],
   };
   if (game && from?.kind === 'copy') cloneGame(findGame(game), id);
-  else if (game && !from?.whole) copyGame(findGame(game), join(folder(id), 'game'));
+  else if (game && !from?.whole && !base) copyGame(findGame(game), join(folder(id), 'game'));
   save(item);
   run(id, idea.trim());
   return item;
@@ -271,7 +305,8 @@ export function makeReal(id: string, name: string, made: { engine?: string; vers
   const game = item.game ? findGame(item.game) : createProject({ name: freeName(defaults().location, name || item.title), ...made });
   const summary = `해 보며 고친 내용:\n${changesOf(item).map(({ version, asked, made }) => `- ${version}번째 판: ${asked} → ${made}`).join('\n')}\n\n프로토타입에서 정해진 것과 이유:\n${item.decided.map(({ what, why }) => `- ${what} (이유: ${why})`).join('\n')}\n\n아직 정하지 않은 것:\n${item.open.map((line) => `- ${line}`).join('\n') || '- 없음'}`;
   const talk = startTalk(game, `${item.title}: 프로토타입을 해 보니 괜찮아서 진짜로 만들고 싶다.${item.game ? '' : ` 이 게임의 첫 기능이다. 지금 게임은 빈 화면뿐이다. 프로토타입은 HTML이지만 진짜 게임은 ${engineOf(game).name}로 만든다. 느낌과 규칙을 옮기고 코드는 옮기지 않는다.`}`, { id, html: readFileSync(join(folder(id), 'index.html'), 'utf8'), summary }, background);
-  save({ ...item, status: 'real', talk: { game: game.id, id: talk.id } });
+  if (!item.game) moveProto(id, game);
+  save({ ...item, game: game.id, status: 'real', talk: { game: game.id, id: talk.id } });
   return { game: game.id, talk };
 }
 

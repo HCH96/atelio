@@ -7,11 +7,12 @@ import { isPlanReview, PLAN_REVIEW_SCHEMA, planReviewPrompt } from '../../kit/lo
 import type { Task } from '../../kit/loop/tasks.ts';
 import { ask, type Reply, type Usage } from './claude.ts';
 import { checkDraft, cleanCategory, features, fileName, gameBrief, listOf, nextFeature, object, SPEC_RULES, TASK_FIELDS, TASK_RULES, taskText, textType, type TaskDraft } from './docs.ts';
-import { commitFiles, Problem, PROTOS, readJson, writeJson, writeText } from './files.ts';
+import { commitFiles, Problem, readJson, writeJson, writeText } from './files.ts';
 import { explain } from './fix.ts';
 import { configOf, type Game } from './games.ts';
 import { ensureLoop } from './loop.ts';
 import { settings } from './settings.ts';
+import { protoFolder } from './shelf.ts';
 import { edited, editsText, paperOf, type Paper } from './paper.ts';
 import { hasReadyWork } from './view.ts';
 
@@ -286,7 +287,7 @@ export function holdProto(game: Game, id: string, { id: which, diff }: { id: str
   }
   const file = `${configOf(game).docs.design}/prototypes/${which}.html`;
   const html = `.workflow/talks/${id}.html`;
-  writeText(join(game.root, html), readFileSync(join(PROTOS, which, 'index.html')));
+  writeText(join(game.root, html), readFileSync(join(protoFolder(which), 'index.html')));
   save(game, { ...talk(game, id), proto: { id: which, file, html } });
   return `프로토타입은 \`${html}\`에 있다. 꼭 읽는다. 승인하면 \`${file}\`로 커밋되므로, 작업의 범위에서 이 경로를 가리켜 구현하는 AI가 느낌과 값을 따라 하게 한다. 코드를 그대로 옮기라고 하지 않는다.`;
 }

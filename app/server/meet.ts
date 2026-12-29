@@ -6,9 +6,10 @@ import { features, fileName, gameBrief, listOf, object, textType } from './docs.
 import { commitFiles, Problem, readJson, readText, writeJson, writeText } from './files.ts';
 import { addFeedback, explain, recordTalk } from './fix.ts';
 import { configOf, type Game } from './games.ts';
-import { makeReal, proto, sayProto, startProto, type Proto } from './proto.ts';
+import { growable, makeReal, proto, sayProto, startProto, type Proto } from './proto.ts';
 import { applyChanges, Caught, CHANGE_SCHEMA, draftOf, readChange, rehearse, rulesBrief, type Change } from './rules.ts';
 import { settings } from './settings.ts';
+import { isLobby } from './shelf.ts';
 import { startTalk, type Question, type Said } from './talk.ts';
 import { taskDetail } from './view.ts';
 
@@ -57,10 +58,10 @@ export interface Meet {
   retryAt?: number;
   pending?: string;
 }
-interface Turn { say: string; title: string; prototype: 'none' | 'make' | 'change'; prototypeWords: string; questions: Question[]; decided: Omit<Decided, 'to' | 'target'>[] }
+interface Turn { say: string; title: string; prototype: 'none' | 'make' | 'change'; prototypeWords: string; prototypeFrom: string; questions: Question[]; decided: Omit<Decided, 'to' | 'target'>[] }
 
 const SCHEMA = object({
-  say: textType, title: textType, prototype: { type: 'string', enum: ['none', 'make', 'change'] }, prototypeWords: textType,
+  say: textType, title: textType, prototype: { type: 'string', enum: ['none', 'make', 'change'] }, prototypeWords: textType, prototypeFrom: textType,
   questions: listOf(object({ question: textType, why: textType, options: listOf(object({ label: textType, result: textType })), recommended: { type: 'integer' } })),
   decided: listOf(object({ id: textType, text: textType, why: textType, hint: { type: 'string', enum: ['feature', 'fix', 'note'] }, feature: textType })),
 });
@@ -128,14 +129,18 @@ ${gameBrief(game)}
 - \`title\`: 이 대화가 무엇에 대한 것인지 20자 안쪽
 - \`questions\`: \`why\`는 이 답으로 무엇이 달라지는지 한 문장. \`options\`는 2~4개, \`label\`은 짧게, \`result\`는 고르면 어떻게 되는지 한 문장. \`recommended\`는 추천하는 것의 순서(0부터)`;
 
-const prompt = (game: Game, item: Meet, words: string): string => item.about?.kind === 'rules' ? rulesPrompt(game, item, words) : `혼자 게임을 만드는 개발자와 회의한다. 자유롭게 이야기하는 자리다. 게임의 문서와 코드를 읽고 근거를 대며 대답한다. 읽기만 하고 아무것도 고치지 않는다. 고치거나 만드는 일은 정해진 것을 넘긴 뒤 다른 AI가 한다.
+/** 이어서 만들 수 있는 프로토타입의 목록. 회의에 아직 프로토타입이 없을 때만 알린다. */
+function basesText(game: Game, item: Meet): string {
+  const list = current(item) && current(item)!.status !== 'real' ? [] : growable(isLobby(game) ? undefined : game.id).slice(0, 8);
+  return list.length === 0 ? '' : `\n\n(전에 만든 프로토타입. 이어서 만들 수 있다.\n${list.map(({ id, title, version, decided }) => `- ${id} 「${title}」 ${version}판${decided.length > 0 ? `: ${decided.slice(0, 4).map(({ what }) => what).join(', ')}` : ''}`).join('\n')})`;
+}
+
+const prompt = (game: Game, item: Meet, words: string): string => item.about?.kind === 'rules' ? rulesPrompt(game, item, words) : `${isLobby(game) ? '혼자 게임을 만드는 개발자와 회의한다. 자유롭게 이야기하는 자리다. 아직 프로젝트를 만들지 않아 읽을 문서와 코드가 없다. 어떤 게임을 만들지 함께 정한다. 파일을 찾거나 읽지 않는다.' : '혼자 게임을 만드는 개발자와 회의한다. 자유롭게 이야기하는 자리다. 게임의 문서와 코드를 읽고 근거를 대며 대답한다. 읽기만 하고 아무것도 고치지 않는다. 고치거나 만드는 일은 정해진 것을 넘긴 뒤 다른 AI가 한다.'}
 
 ${aboutText(game, item.about)}# 하는 말
-${words}
+${words}${basesText(game, item)}
 
-${gameBrief(game)}
-
-# 이야기하는 법
+${isLobby(game) ? '' : `${gameBrief(game)}\n\n`}# 이야기하는 법
 - 물은 것에 바로 답한다. 짧은 잡담이면 읽지 않고 짧게 답한다. 게임에 대한 말이면 관련 있는 명세와 코드를 찾아 읽고, 실제 값과 규칙 번호를 댄다.
 - 생각이 다르면 다르다고 말하고 까닭을 댄다. 맞장구치지 않는다.
 - 트랙, 슬롯, 브랜치, 파일 이름 같은 말은 그대로 써도 된다.
@@ -148,7 +153,8 @@ ${gameBrief(game)}
 - \`questions\`: \`why\`는 이 답으로 무엇이 달라지는지 한 문장. \`options\`는 2~4개, \`label\`은 짧게, \`result\`는 고르면 어떻게 되는지 한 문장. \`recommended\`는 추천하는 것의 순서(0부터)
 - \`decided\`: 지금까지 이야기해서 **사용자가 그러기로 한 것** 전체. 네가 권하기만 한 것이나 아직 묻고 있는 것은 넣지 않는다. 넘기면 하나마다 기획이 따로 생기므로, 함께 만들어야 쓸모가 있는 것은 하나로 묶는다. 이 회의를 못 본 사람도 알 수 있게 값과 조건까지 한두 문장으로 쓴다. 이미 있는 것의 범위나 값을 정한 것이면 새로 만들지 말고 그것을 고쳐 적는다. 이미 있는 것은 \`id\`를 그대로 두고, 새것은 d1, d2처럼 이어서 붙인다. \`why\`는 그렇게 정한 까닭. \`hint\`는 없던 것을 새로 만들면 feature, 있는 것을 고치면 fix, 만들 것이 없고 남겨만 두면 note. \`feature\`는 관련 있는 기능 번호, 없으면 빈 글자
 - \`prototype\`: 해 볼 수 있는 HTML 프로토타입을 **사용자가 만들어 보라고 했을 때만** make, 이미 있는 프로토타입을 고치라고 했을 때만 change, 나머지는 none. 만드는 것은 다른 AI가 바로 한다. make나 change면 \`say\`에는 무엇을 해 볼 수 있게 되는지 한두 문장만 적고 묻지 않는다
-- \`prototypeWords\`: make면 이번에 꼭 느껴 봐야 할 것 한두 문장, change면 바꿀 것. none이면 빈 글자`;
+- \`prototypeWords\`: make면 이번에 꼭 느껴 봐야 할 것 한두 문장, change면 바꿀 것. none이면 빈 글자
+- \`prototypeFrom\`: make이고 전에 만든 프로토타입에 더하자는 말이면 그 번호. 처음부터 새로 만들면 빈 글자. 이어 갈 것이 분명하지 않으면 만들지 말고 \`questions\`로 묻는다`;
 
 /** 지금 프로토타입이 어디까지 왔는지. 회의가 해 본 것을 알고 이야기한다. */
 function protoText(item: Meet): string {
@@ -243,7 +249,7 @@ async function think(game: Game, id: string, message: string): Promise<void> {
       ...(offer ? { offer } : {}),
     });
     if (!('prototype' in reply.data)) return;
-    if (reply.data.prototype === 'make' || reply.data.prototype === 'change') build(game, id, reply.data.prototypeWords);
+    if (reply.data.prototype === 'make' || reply.data.prototype === 'change') build(game, id, reply.data.prototypeWords, reply.data.prototypeFrom);
   } catch (error) {
     const now = readJson<Meet>(fileOf(game, id));
     if (now) save(game, { ...now, status: 'failed', progress: undefined, live: undefined, error: (error as Error).message });
@@ -266,7 +272,7 @@ export function sayMeet(game: Game, id: string, text: string): void {
   const item = meet(game, id);
   if (item.status === 'thinking') throw new Problem('답변 중. 끝난 뒤 전송 가능');
   save(game, { ...item, said: [...item.said, { who: 'me', at: Date.now(), text: text.trim() }] });
-  if (item.session) void think(game, id, `${text.trim()}${standing(item)}${protoText(item)}`);
+  if (item.session) void think(game, id, `${text.trim()}${standing(item)}${protoText(item)}${basesText(game, item)}`);
   else retryMeet(game, id);
 }
 
@@ -287,38 +293,45 @@ function current(item: Meet): Proto | undefined {
 /** 이 회의의 프로토타입. 버린 것은 뺀다. */
 export const meetProtos = (item: Meet): Proto[] => (item.protos ?? []).flatMap((id) => { try { const one = proto(id); return one.status === 'dropped' ? [] : [one]; } catch { return []; } });
 
-/** 지금까지 얘기한 것으로 HTML 하나를 만든다. */
-export function protoMeet(game: Game, id: string, words = ''): Proto {
+/** 이 회의에서 이어서 만들 수 있는 것 */
+export const basesOf = (game: Game): { id: string; title: string; version: number }[] => growable(isLobby(game) ? undefined : game.id).map(({ id, title, version }) => ({ id, title, version }));
+
+/** 지금까지 얘기한 것으로 HTML 하나를 만든다. from이 있으면 그 프로토타입을 복사해 더할 것만 붙인다. */
+export function protoMeet(game: Game, id: string, words = '', from = ''): Proto {
   const item = meet(game, id);
   const now = current(item);
   if (now?.status === 'thinking') throw new Problem('이미 생성 중');
   if (now && ['ready', 'failed'].includes(now.status)) throw new Problem('이 회의에 프로토타입이 있음. 수정하거나 삭제 후 새로 생성');
   const open = item.decided.map(({ text, why }) => `- ${text}${why ? ` (${why})` : ''}`).join('\n');
-  const idea = `회의에서 나눈 말이다. 여기서 해 보면 답이 나올 핵심 하나를 골라 만든다.\n\n${wordsOf(item).slice(-10_000)}${open ? `\n\n정해진 것:\n${open}` : ''}${words.trim() ? `\n\n이번에 꼭 느껴 볼 것: ${words.trim()}` : ''}`;
-  const made = startProto(idea, game.id, { meet: id, title: item.title, shown: words.trim() || '지금까지 얘기한 것으로 만들어 보기' });
+  const lobby = isLobby(game);
+  const base = from ? growable(lobby ? undefined : game.id).find((one) => one.id === from) : undefined;
+  if (from && !base) throw new Problem('이어서 만들 수 없는 프로토타입');
+  const idea = `회의에서 나눈 말이다. ${base ? '여기서 더하거나 바꾸기로 한 것을 모두 붙인다.' : lobby ? '여기서 정한 게임을 만든다.' : '여기서 해 보면 답이 나올 핵심 하나를 골라 만든다.'}\n\n${wordsOf(item).slice(-10_000)}${open ? `\n\n정해진 것:\n${open}` : ''}${words.trim() ? `\n\n이번에 꼭 느껴 볼 것: ${words.trim()}` : ''}`;
+  const made = startProto(idea, lobby ? undefined : game.id, { meet: id, title: item.title, ...(base ? { base: base.id } : lobby ? { whole: true } : {}), shown: `${base ? `「${base.title}」 ${base.version}판에서 이어서 만들기` : ''}${base && words.trim() ? '. ' : ''}${words.trim() || (base ? '' : '지금까지 얘기한 것으로 만들어 보기')}` });
   save(game, { ...meet(game, id), protos: [...item.protos ?? [], made.id] });
   return made;
 }
 
 /** 말로 만들거나 고치라고 했을 때. 있으면 고치고 없으면 새로 만든다. */
-function build(game: Game, id: string, words: string): void {
+function build(game: Game, id: string, words: string, from: string): void {
   const now = current(meet(game, id));
   try {
-    if (now?.status === 'ready' || now?.status === 'failed') sayProto(now.id, words.trim() || '방금 이야기한 대로 고친다'); else protoMeet(game, id, words);
+    if (now?.status === 'ready' || now?.status === 'failed') sayProto(now.id, words.trim() || '방금 이야기한 대로 고친다'); else protoMeet(game, id, words, basesOf(game).some((one) => one.id === from) ? from : '');
   } catch (error) {
     const item = meet(game, id);
     save(game, { ...item, said: [...item.said, { who: 'ai', at: Date.now(), text: `프로토타입 생성 실패.  ${(error as Error).message}`, questions: [], drafted: false }] });
   }
 }
 
-/** 해 본 것을 새 기능으로 넘긴다. HTML과 고친 내용, 회의에서 나눈 말이 함께 간다. */
-export function handProto(game: Game, id: string, which: string): { to: To; target: string } {
+/** 해 본 것을 새 기능으로 넘긴다. HTML과 고친 내용, 회의에서 나눈 말이 함께 간다. 프로젝트 없는 회의면 새 프로젝트부터 만들고 프로토타입을 그 폴더로 옮긴다. */
+export function handProto(game: Game, id: string, which: string, fresh: { name?: string; engine?: string; version?: string } = {}): { to: To; target: string; game: string } {
   const item = meet(game, id);
   if (!item.protos?.includes(which)) throw new Problem('다른 회의의 프로토타입');
   const { title } = proto(which);
-  const target = makeReal(which, '', {}, wordsOf(item).slice(-8000)).talk.id;
+  const { game: owner, talk: { id: target } } = makeReal(which, fresh.name ?? '', { engine: fresh.engine, version: fresh.version }, wordsOf(item).slice(-8000));
+  if (isLobby(game)) return { to: 'feature', target, game: owner };
   save(game, { ...meet(game, id), decided: [...meet(game, id).decided, { id: which, text: `${title}: 프로토타입을 해 보고 만들기로 함`, why: '', hint: 'feature', feature: '', to: 'feature', target }] });
-  return { to: 'feature', target };
+  return { to: 'feature', target, game: owner };
 }
 
 // ---- 정해진 것 ----
@@ -342,6 +355,7 @@ export function dropDecided(game: Game, id: string, which: string): void {
 }
 
 export function handDecided(game: Game, id: string, which: string, to: To): { to: To; target: string } {
+  if (isLobby(game)) throw new Problem('프로젝트 없는 회의. 프로토타입으로 새 프로젝트를 만든 뒤 전달 가능');
   const { item, decided } = one(game, id, which);
   if (!['feature', 'fix', 'note'].includes(to)) throw new Problem('새 기능, 수정, 기록 중에서만 선택 가능');
   const words = `${decided.text}${decided.why ? `\n이유: ${decided.why}` : ''}`;

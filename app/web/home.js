@@ -27,7 +27,7 @@ export function Home({ home }) {
   const [gone, setGone] = useState(); // 방금 제거한 것. 잠깐 되돌릴 수 있다.
   useEffect(() => { if (!gone) return undefined; const wait = setTimeout(() => setGone(undefined), 10_000); return () => clearTimeout(wait); }, [gone]);
   const remove = async ({ id, name }) => { try { await api('projects/forget', { id }); setGone({ id, name }); } catch (problem) { setGone({ error: problem.message }); } };
-  return html`<div class="screen"><${Head} title="프로젝트"><a class="btn small" href=${link('-', 'open')}><${Icon} of="folder" />프로젝트 열기</a><a class="btn small main" href=${link('-', 'new')}><${Icon} of="plus" />새 프로젝트</a></${Head}>
+  return html`<div class="screen"><${Head} title="프로젝트"><a class="btn small" href=${link('-', 'meet')} title="프로젝트 없이 게임을 정하고 프로토타입까지 플레이"><${Icon} of="meet" />프로젝트 없이 회의</a><a class="btn small" href=${link('-', 'open')}><${Icon} of="folder" />프로젝트 열기</a><a class="btn small main" href=${link('-', 'new')}><${Icon} of="plus" />새 프로젝트</a></${Head}>
     <div class="scroll">${gone && html`<div class="just taken-off" role="status">${gone.error ? html`<span class="mark stuck"><${Icon} of="■" /> ${gone.error}</span>` : html`<span><b>${gone.name}</b> 목록에서 제거됨<br /><span class="quiet">폴더와 파일은 그대로</span></span><${Button} small run=${async () => { await api('projects/restore', { id: gone.id }); setGone(undefined); }}>되돌리기</${Button}>`}</div>`}${home.projects.length === 0 ? html`<div class="empty"><h2>프로젝트 없음</h2><p>새로 만들거나 기존 게임 폴더 열기</p></div>` : html`<div class="projects">${home.projects.map((item) => html`<${Project} key=${item.id} item=${item} game=${games.get(item.id)} twin=${home.projects.filter(({ name }) => name === item.name).length > 1} remove=${() => remove(item)} />`)}</div>`}</div></div>`;
 }
 
