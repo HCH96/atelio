@@ -150,7 +150,7 @@ const rulesTalk = { id: 'm9', title: '화면과 로직 분리', about: { kind: '
   { who: 'me', at: before(3), text: '화면과 로직을 분리한다는 규칙을 넣고 싶어' },
   { who: 'ai', at: before(2), questions: [], text: '지금은 규칙에도 검사에도 없어요. 규칙만 적으면 어길 수 있으니 검사도 함께 넣는 걸 추천해요.\n\n지금 코드는 전투 계산과 그리기가 `js/combat.js`에 섞여 있어서, 새로 만드는 파일부터 적용하는 게 안전해요.' }, // 회의 대화
 ] };
-const BRIEF = { 'write-tests': [undefined, '입력과 결과만 확인'], 'check-tests': ['조건과 다른 테스트', '조건에 없는 요구'], implement: [undefined, '작업 범위만 구현'], review: ['근거 없는 완료 조건', '명세 불일치', '검사 통과용 코드', '질문 없이 임의 결정', '작업 범위 밖 변경'] };
+const BRIEF = { 'write-tests': [undefined, '코드 내부가 아니라, 조작한 뒤 나온 결과를 확인'], 'check-tests': ['완료 조건을 확인하지 않거나 기대값이 틀림', '완료 조건에 없는 것까지 요구함'], implement: [undefined, '작업 범위만 구현'], review: ['근거 없는 완료 조건', '명세 불일치', '검사 통과용 코드', '질문 없이 임의 결정', '작업 범위 밖 변경'] };
 const maker = (more) => ({ id: 'm10', title: '화면 분리 검사', about: { kind: 'rules', id: '규칙', title: '자동 검사', make: '화면 분리' }, status: 'ready', decided: [], protos: [], said: [{ who: 'me', at: before(3), text: '로직 코드가 화면을 직접 쓰면 실패하는 검사. 지금 코드 구조에 맞는 범위로' }, { who: 'ai', at: before(2), questions: [], text: '여정과 데이터 파일만 확인해요. 전투 파일은 그리기가 섞여 있어서 뺐어요.' }], ...more }); // 회의 대화
 const makers = {
   m10: () => maker({ offer: { state: 'open', passed: { took: 1200 }, changes: [{ kind: 'check', action: 'add', target: '', text: '화면 분리', run: 'node checks/screen.mjs', file: 'checks/screen.mjs', code: checkCode, stops: [{ text: '`document` 직접 사용' }, { text: '캔버스 직접 사용' }] }] } }),
