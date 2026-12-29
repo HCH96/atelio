@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
-#include "Logic/GameRules.h"
+#include "GameRules.h"
 #include "MyGameMode.generated.h"
 
 UCLASS()

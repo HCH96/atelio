@@ -150,18 +150,20 @@ function Check({ game, check, edit }) {
     ${tried && !tried.running && html`<div class=${`trial ${tried.ok ? '' : 'bad'}`}><p class=${`mark ${tried.ok ? 'done' : 'stuck'}`}><${Icon} of=${tried.ok ? '✓' : '■'} /> 현재 게임 ${tried.ok ? '통과' : '실패'}<small>${ago(tried.at)}${tried.took ? ` · ${span(tried.took)}` : ''}</small></p>${tried.text && html`<pre>${tried.text}</pre>`}</div>`}</li>`;
 }
 
+/** 검사 스크립트가 따로 없는 린터와 화면 분리. 컴파일러가 막는지, 다른 검사에 들어 있는지, 쓰지 않는지 */
+const Standard = ({ name, text, by, check, files }) => html`<li class="check"><p><strong>${name}</strong><span>${text}</span>${files && html`<code>${files.join(', ')}</code>`}</p>
+  <span class="tally-line">${by === 'none' ? '사용 안 함' : html`<${Icon} of="✓" />${by === 'compiler' ? '컴파일러가 빌드할 때 차단' : `‘${check}’ 검사에 포함`}`}</span></li>`;
 const GROUPS = [['static', '정적 검사', '코드만 분석'], ['build', '빌드', ''], ['test', '테스트', '게임 코드 실행']];
 const MAKING = { thinking: ['▶', 'run', '만드는 중'], asking: ['?', 'ask', '답변 필요'], failed: ['■', 'stuck', '멈춤'], ready: ['?', 'ask', '확인 필요'] };
 function ChecksLeaf({ game, view, step, put, talkButton }) {
   const [sheet, setSheet] = useState(); // { edit } | { name, ask, id }
   const close = () => setSheet(undefined);
   const making = (one) => { const [sign, tone, word] = MAKING[one.status]; return html`<span class=${`mark ${tone}`}><${Icon} of=${sign} /> ${word}</span><button type="button" class="btn small" onClick=${() => setSheet({ name: one.name === '새 검사' ? '' : one.name, id: one.id })}>열기</button>`; };
-  const left = view.making.filter(({ name }) => !view.missing.some((one) => one.name === name));
   const when = [['구현 직후', '실패 시 AI가 수정 후 재검사'], ['합치기 직전', '최신 버전에서 재검사']];
   return html`<article class="leaf"><${Title} over="검증 절차 · 4단계" name=${step.name} tag=${html`<${By} step="checks" />`} lead=${LEAD.checks}><button type="button" class="btn small main" onClick=${() => setSheet({})}><${Icon} of="plus" />검사 추가</button>${talkButton}</${Title}>
     ${GROUPS.map(([type, title, note]) => { const own = view.checks.filter((check) => check.type === type); return (own.length > 0 || type === 'static') && html`<section class="box checks" key=${type}><h3>${title}<small>${note}</small></h3><ul>${own.map((check) => html`<${Check} key=${check.name} game=${game} check=${check} edit=${() => setSheet({ edit: check })} />`)}
-      ${type === 'static' && left.map((one) => html`<li key=${one.id}><p><strong>${one.name}</strong></p>${making(one)}</li>`)}
-      ${type === 'static' && view.missing.map(({ name, text, ask }) => { const now = view.making.find((one) => one.name === name); return html`<li key=${name}><p><strong>${name}</strong><span>${text}</span></p>${now ? making(now) : html`<span class="tally-line">없음</span><button type="button" class="btn small" onClick=${() => setSheet({ name, ask })}><${Icon} of="plus" />검사 만들기</button>`}</li>`; })}</ul></section>`; })}
+      ${type === 'static' && view.making.map((one) => html`<li key=${one.id}><p><strong>${one.name}</strong></p>${making(one)}</li>`)}
+      ${type === 'static' && view.standard.map((one) => html`<${Standard} key=${one.name} ...${one} />`)}</ul></section>`; })}
     <section class="box checks"><h3>실행 시점</h3><ul>${when.map(([name, text]) => html`<li><p><strong>${name}</strong><span>${text}</span></p><span class="tally-line"><${Icon} of="✓" />항상 실행</span></li>`)}
       <li><p><strong>직접 커밋</strong><span>${view.hook === 'other' ? '다른 커밋 훅 사용 중' : '터미널, 다른 깃 프로그램. 실패 시 커밋 중단'}</span></p><span class="tally-line">${view.hook === 'on' ? html`<${Icon} of="✓" />켜짐` : '꺼짐'}</span>${view.hook !== 'other' && html`<${Button} small run=${() => api(inGame(game, 'rules/hook'), { on: view.hook !== 'on' })}>${view.hook === 'on' ? '끄기' : '켜기'}</${Button}>`}</li></ul></section>
     <${Blocked} game=${game} step=${step} />

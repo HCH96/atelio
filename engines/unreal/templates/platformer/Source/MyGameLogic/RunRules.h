@@ -31,7 +31,7 @@ struct FRunInput
 	bool bJumpPressed = false;
 };
 
-struct FRunLevel
+struct MYGAMELOGIC_API FRunLevel
 {
 	static constexpr float Tile = 100.f;
 	TArray<FString> Rows;
@@ -46,7 +46,7 @@ struct FRunLevel
 	static FRunLevel First();
 };
 
-struct FRunWorld
+struct MYGAMELOGIC_API FRunWorld
 {
 	FRunLevel Level;
 	FRunTuning Tuning;

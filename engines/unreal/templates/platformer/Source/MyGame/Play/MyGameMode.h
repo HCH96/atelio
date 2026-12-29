@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
-#include "Logic/RunRules.h"
+#include "RunRules.h"
 #include "MyGameMode.generated.h"
 
 class ACameraActor;

@@ -1,5 +1,5 @@
 // 규칙만 시험한다. 화면과 액터는 만들지 않는다.
-#include "Logic/RunRules.h"
+#include "RunRules.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS

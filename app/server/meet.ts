@@ -324,11 +324,11 @@ function build(game: Game, id: string, words: string, from: string): void {
 }
 
 /** 해 본 것을 새 기능으로 넘긴다. HTML과 고친 내용, 회의에서 나눈 말이 함께 간다. 프로젝트 없는 회의면 새 프로젝트부터 만들고 프로토타입을 그 폴더로 옮긴다. */
-export function handProto(game: Game, id: string, which: string, fresh: { name?: string; engine?: string; version?: string } = {}): { to: To; target: string; game: string } {
+export function handProto(game: Game, id: string, which: string, fresh: { name?: string; engine?: string; version?: string; split?: boolean } = {}): { to: To; target: string; game: string } {
   const item = meet(game, id);
   if (!item.protos?.includes(which)) throw new Problem('다른 회의의 프로토타입');
   const { title } = proto(which);
-  const { game: owner, talk: { id: target } } = makeReal(which, fresh.name ?? '', { engine: fresh.engine, version: fresh.version }, wordsOf(item).slice(-8000));
+  const { game: owner, talk: { id: target } } = makeReal(which, fresh.name ?? '', { engine: fresh.engine, version: fresh.version, split: fresh.split }, wordsOf(item).slice(-8000));
   if (isLobby(game)) return { to: 'feature', target, game: owner };
   save(game, { ...meet(game, id), decided: [...meet(game, id).decided, { id: which, text: `${title}: 프로토타입을 해 보고 만들기로 함`, why: '', hint: 'feature', feature: '', to: 'feature', target }] });
   return { to: 'feature', target, game: owner };

@@ -1,6 +1,6 @@
 // 규칙만 시험한다. 화면은 만들지 않는다.
+using System;
 using NUnit.Framework;
-using UnityEngine;
 
 public class RunRulesTest
 {
@@ -20,7 +20,7 @@ public class RunRulesTest
     {
         RunWorld world = Flat();
         float from = world.position.y, top = from;
-        for (float time = 0f; time < 0.8f; time += Frame) { world.Step(new RunInput { jumpHeld = time < held, jumpPressed = time == 0f }, Frame); top = Mathf.Max(top, world.position.y); }
+        for (float time = 0f; time < 0.8f; time += Frame) { world.Step(new RunInput { jumpHeld = time < held, jumpPressed = time == 0f }, Frame); top = MathF.Max(top, world.position.y); }
         return top - from;
     }
     [Test] public void F01_R2_오래_누르면_더_높이_뛴다() => Assert.That(Height(0.6f), Is.GreaterThan(Height(0.05f) + 0.6f));

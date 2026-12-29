@@ -3,9 +3,9 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { knobsFor, numberAt } from '../../app/server/tune.ts';
-import { EngineProblem, type Engine, type Way } from '../common.ts';
+import { EngineProblem, unprotect, type Engine, type Guard, type Way } from '../common.ts';
 import { ask, call } from '../native.ts';
 import { sizeOf, type Size } from '../ratio.ts';
 import { build, codeStamp, isProject, LICENSE, pairUp, projectOf, start } from './build.ts';
@@ -68,6 +68,18 @@ function takeSettings(root: string, title: string, { data }: Unity, { w, h }: Si
   } finally { rmSync(into, { recursive: true, force: true }); }
 }
 
+const LOGIC = 'Assets/Logic/Game.Logic.asmdef';
+/** `csc.rsp`와 어셈블리 정의는 어느 폴더에 있어도 된다. */
+function guards(root: string): Guard[] {
+  const files = readdirSync(join(root, 'Assets'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && /^csc\.rsp$|\.asmdef$/.test(entry.name)).map((entry) => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/')).sort();
+  const lint = files.filter((file) => file.endsWith('csc.rsp') && /^-warnaserror\+?(?:$|:.*CS0219)/m.test(readFileSync(join(root, file), 'utf8')));
+  const split = files.filter((file) => file.endsWith('.asmdef') && json<{ noEngineReferences?: boolean }>(join(root, file))?.noEngineReferences === true);
+  return [
+    ...(lint.length > 0 ? [{ name: '린터' as const, text: '미사용 변수, 선언하지 않은 이름', files: lint }] : []),
+    ...(split.length > 0 ? [{ name: '화면 분리' as const, text: '로직 코드의 유니티 엔진 참조', files: split }] : []),
+  ];
+}
+
 export const engine: Engine = {
   name: '유니티', order: 2,
   can: { numbers: true, scene: false, past: false },
@@ -100,6 +112,8 @@ export const engine: Engine = {
     }
     pairUp(root);
   },
+  unsplit: (root) => { writeFileSync(join(root, LOGIC), readFileSync(join(root, LOGIC), 'utf8').replace('"noEngineReferences": true', '"noEngineReferences": false')); unprotect(root, [LOGIC]); },
+  guards,
   detect, looks: isProject, hint: 'ProjectSettings 폴더', titleOf,
   prepared: () => false, // 바뀐 것이 없으면 다시 빌드하지 않는다.
   skip: ['checks/rules.mjs'],

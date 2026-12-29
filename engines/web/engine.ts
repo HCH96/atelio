@@ -1,5 +1,5 @@
 // 웹 게임: 브라우저에서 도는 HTML과 자바스크립트. 앱 안의 틀에서 바로 켠다.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Engine, Way } from '../common.ts';
 import type { Ratio } from '../ratio.ts';
@@ -66,6 +66,13 @@ export const engine: Engine = {
     const rules = textOf(world);
     if (rules) writeFileSync(world, rules.replace('width: 960, height: 600', FIELD[ratio]));
     for (const file of ['index.html', 'AGENTS.md']) { const text = textOf(join(root, file)); if (text) writeFileSync(join(root, file), text.replaceAll('{{이름}}', title)); }
+  },
+  unsplit: (root) => {
+    const file = join(root, 'workflow.config.json');
+    const config = JSON.parse(readFileSync(file, 'utf8')) as { commands: { checks: { run: string }[] } };
+    config.commands.checks = config.commands.checks.filter(({ run }) => !run.includes('checks/split.mjs'));
+    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+    rmSync(join(root, 'checks/split.mjs'));
   },
   detect, looks: (root) => existsSync(join(root, 'index.html')), hint: 'index.html', prepared: (root) => existsSync(join(root, 'node_modules')), titleOf, open: openGame,
 };

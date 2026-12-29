@@ -7,6 +7,6 @@ public class MyGameTarget : TargetRules
 		Type = TargetType.Game;
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
-		ExtraModuleNames.Add("MyGame");
+		ExtraModuleNames.AddRange(new string[] { "MyGameLogic", "MyGame" });
 	}
 }

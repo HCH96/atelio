@@ -3,5 +3,5 @@
 	"EngineAssociation": "{{버전}}",
 	"Category": "",
 	"Description": "{{이름}}",
-	"Modules": [ { "Name": "MyGame", "Type": "Runtime", "LoadingPhase": "Default" } ]
+	"Modules": [ { "Name": "MyGameLogic", "Type": "Runtime", "LoadingPhase": "Default" }, { "Name": "MyGame", "Type": "Runtime", "LoadingPhase": "Default" } ]
 }

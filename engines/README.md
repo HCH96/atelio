@@ -13,6 +13,18 @@
 | `tested.json` | 처음부터 끝까지 해 본 버전. 없으면 화면에 "확인 안 함"이 붙는다 |
 | `templates/` | `_common`을 먼저 복사하고 고른 템플릿을 덮어쓴다. `{{이름}}`, `{{버전}}`이 채워진다. `template.json`과 `cover.png`는 고르는 화면에서만 쓴다 |
 
+## 규칙 검사, 린터, 화면 분리
+
+새 프로젝트에는 세 가지가 들어 있고, 화면 분리는 만들 때 뺄 수 있다. 템플릿에는 켠 상태로 두고, 끄면 `unsplit`이 푼다. `AGENTS.md`에서 `{{분리}}`로 시작하는 줄은 켰을 때만 남는다.
+
+| | 웹 | 유니티 | 언리얼 |
+| --- | --- | --- | --- |
+| 규칙 검사 | `checks/rules.mjs` | `checks/rules.mjs` | `checks/rules.mjs` |
+| 린터 | `checks/lint.mjs` | `csc.rsp`: 경고를 오류로 | `MyGameLogic.h`: 경고를 오류로. 엔진 헤더가 걸려서 로직 모듈에만 |
+| 화면 분리 | `checks/split.mjs` | `Game.Logic.asmdef`: 엔진 참조 끔 | `MyGameLogic.Build.cs`: 엔진, UI 모듈 없음 |
+
+컴파일러가 막는 것은 `guards`가 설정 파일을 읽어 규칙 화면에 알린다. AI가 풀지 못하게 그 파일들은 수정 금지 경로에 둔다.
+
 ## 한 번에 확인하기
 
 ```

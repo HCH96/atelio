@@ -8,7 +8,7 @@ public class Game : MonoBehaviour
     static readonly Color Sky = new Color32(0x9f, 0xcb, 0xdf, 255), Hill = new Color32(0x7f, 0xb3, 0xb5, 255), Ground = new Color32(0x6b, 0x4a, 0x35, 255), Grass = new Color32(0x4f, 0x9a, 0x3f, 255), Red = new Color32(0xd9, 0x3a, 0x2b, 255), Gold = new Color32(0xf2, 0xb4, 0x1c, 255), Steel = new Color32(0x6d, 0x76, 0x80, 255);
 
     [SerializeField] RunTuning tuning = new RunTuning();
-    readonly List<KeyValuePair<Vector2, GameObject>> coins = new List<KeyValuePair<Vector2, GameObject>>();
+    readonly List<KeyValuePair<Spot, GameObject>> coins = new List<KeyValuePair<Spot, GameObject>>();
     RunWorld world;
     Transform pieces;
     Transform hero;
@@ -52,6 +52,9 @@ public class Game : MonoBehaviour
         return Sprite.Create(picture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
     }
 
+    /** 규칙의 자리를 화면의 자리로 */
+    static Vector2 At(Spot spot) => new Vector2(spot.x, spot.y);
+
     GameObject Put(string name, Sprite shape, Vector2 spot, Vector2 size, Color color, int order)
     {
         var piece = new GameObject(name);
@@ -83,15 +86,15 @@ public class Game : MonoBehaviour
                 if (!level.IsSolid(spot.x, spot.y + 1f)) Put("Grass", square, spot + Vector2.up * 0.4f, new Vector2(1.01f, 0.22f), Grass, 1);
             }
         }
-        foreach (Vector2 spike in level.spikes)
+        foreach (Spot spike in level.spikes)
         {
-            GameObject piece = Put("Spike", square, spike - Vector2.up * 0.5f, Vector2.one * 0.6f, Steel, -1);
+            GameObject piece = Put("Spike", square, At(spike) - Vector2.up * 0.5f, Vector2.one * 0.6f, Steel, -1);
             piece.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
         }
-        foreach (Vector2 coin in level.coins) coins.Add(new KeyValuePair<Vector2, GameObject>(coin, Put("Coin", round, coin, Vector2.one * 0.5f, Gold, 2)));
-        Put("Pole", square, level.flag + Vector2.up * 0.4f, new Vector2(0.1f, 1.8f), Color.white, 1);
-        Put("Flag", square, level.flag + new Vector2(0.45f, 1f), new Vector2(0.8f, 0.5f), Red, 1);
-        hero = Put("Hero", square, world.position, Vector2.one * world.tuning.halfSize * 2f, Red, 3).transform;
+        foreach (Spot coin in level.coins) coins.Add(new KeyValuePair<Spot, GameObject>(coin, Put("Coin", round, At(coin), Vector2.one * 0.5f, Gold, 2)));
+        Put("Pole", square, At(level.flag) + Vector2.up * 0.4f, new Vector2(0.1f, 1.8f), Color.white, 1);
+        Put("Flag", square, At(level.flag) + new Vector2(0.45f, 1f), new Vector2(0.8f, 0.5f), Red, 1);
+        hero = Put("Hero", square, At(world.position), Vector2.one * world.tuning.halfSize * 2f, Red, 3).transform;
     }
 
     static bool Held(KeyCode one, KeyCode other) => Input.GetKey(one) || Input.GetKey(other);
@@ -114,7 +117,7 @@ public class Game : MonoBehaviour
             jumpPressed = false;
             world.Step(input, StepLength);
         }
-        hero.position = world.position;
+        hero.position = At(world.position);
         for (int index = coins.Count - 1; index >= 0; index--)
         {
             if (world.level.coins.Contains(coins[index].Key)) continue;

@@ -17,7 +17,9 @@
       "**/*.asset",
       "**/*.controller",
       "**/*.anim",
-      "**/*.mat"
+      "**/*.mat",
+      "**/csc.rsp",
+      "Assets/Logic/Game.Logic.asmdef"
     ],
     "tests": [
       "Assets/Tests/**"
@@ -49,6 +51,17 @@
       "timeoutMinutes": 30
     },
     "checks": [
+      {
+        "name": "규칙",
+        "run": "node checks/rules.mjs",
+        "about": "게임 규칙",
+        "stops": [
+          {
+            "text": "추가한 패키지, 외부 라이브러리",
+            "rule": "패키지, 에셋 스토어 에셋, 외부 라이브러리를 더하지 않는다."
+          }
+        ]
+      },
       {
         "name": "빌드",
         "run": "node \"{engine}/run.ts\" build",

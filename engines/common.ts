@@ -1,5 +1,7 @@
 // 엔진마다 채워야 하는 것. 화면, 서버, 루프는 여기 적힌 것만 알고 어떤 엔진인지는 모른다.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import type { Config } from '../kit/loop/config.ts';
 import type { Ratio, Size } from './ratio.ts';
 
@@ -75,6 +77,9 @@ export interface OpenRequest {
   say: (text: string) => void;
 }
 
+/** 검사 스크립트가 아니라 컴파일러가 막는 것. 규칙 화면에 검사와 나란히 보인다. */
+export interface Guard { name: '린터' | '화면 분리'; text: string; /** 그렇게 정해 둔 파일 */ files: string[] }
+
 /** engines/<엔진>/engine.ts의 engine */
 export interface Engine {
   name: string;
@@ -92,6 +97,10 @@ export interface Engine {
   note?: string;
   /** 새 프로젝트에 이름, 버전, 화면 비율을 채운다. */
   fill: (root: string, title: string, version: string | undefined, ratio: Ratio) => void;
+  /** 새 프로젝트에서 화면 분리를 뺀다. 템플릿에는 들어 있다. */
+  unsplit: (root: string) => void;
+  /** 이 게임에서 컴파일러가 막고 있는 것. 설정 파일을 그대로 읽는다. 없으면 검사 스크립트로만 본다. */
+  guards?: (root: string) => Guard[];
   /** 게임의 설정에서 화면 비율을 찾는다. 없으면 undefined */
   ratioOf: (root: string) => Ratio | undefined;
   /** 폴더 경로에 영어만 되는 엔진이면, 이름에 한글이 있을 때 대신 쓸 폴더 이름 */
@@ -136,3 +145,11 @@ export async function takePort(): Promise<number> {
 
 /** 켤 수 없을 때 사람에게 그대로 보여 줄 말 */
 export class EngineProblem extends Error {}
+
+/** 화면 분리를 빼면 그 설정 파일도 AI가 고칠 수 있다. */
+export function unprotect(root: string, files: string[]): void {
+  const file = join(root, 'workflow.config.json');
+  const config = JSON.parse(readFileSync(file, 'utf8')) as { paths: { protected: string[] } };
+  config.paths.protected = config.paths.protected.filter((path) => !files.includes(path));
+  writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+}

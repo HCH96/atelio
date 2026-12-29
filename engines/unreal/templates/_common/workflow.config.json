@@ -15,7 +15,9 @@
     "protected": [
       "**/*.uasset",
       "**/*.umap",
-      "Source/**/*.Target.cs"
+      "Source/**/*.Target.cs",
+      "Source/MyGameLogic/MyGameLogic.h",
+      "Source/MyGameLogic/MyGameLogic.Build.cs"
     ],
     "tests": [
       "Source/MyGame/Tests/**"
@@ -42,6 +44,17 @@
       "timeoutMinutes": 30
     },
     "checks": [
+      {
+        "name": "규칙",
+        "run": "node checks/rules.mjs",
+        "about": "게임 규칙",
+        "stops": [
+          {
+            "text": "추가한 플러그인, 외부 라이브러리",
+            "rule": "플러그인, 마켓플레이스 에셋, 외부 라이브러리를 더하지 않는다. 모양과 재질은 엔진에 들어 있는 `/Engine/BasicShapes/`를 쓴다."
+          }
+        ]
+      },
       {
         "name": "빌드",
         "run": "node \"{engine}/run.ts\" build",

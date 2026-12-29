@@ -299,7 +299,7 @@ export function changesOf({ said }: Proto): { version: number; asked: string; ma
 }
 
 /** 정해진 것과 이유를 기획으로 넘긴다. 새 게임이면 고른 엔진으로 빈 게임부터 만든다. */
-export function makeReal(id: string, name: string, made: { engine?: string; version?: string } = {}, background?: string): { game: string; talk: Talk } {
+export function makeReal(id: string, name: string, made: { engine?: string; version?: string; split?: boolean } = {}, background?: string): { game: string; talk: Talk } {
   const item = proto(id);
   if (item.status !== 'ready') throw new Problem('아직 실행할 수 없음');
   const game = item.game ? findGame(item.game) : createProject({ name: freeName(defaults().location, name || item.title), ...made });

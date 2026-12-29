@@ -1,7 +1,7 @@
 // 회의에서 만든 HTML 프로토타입. 그 자리에서 해 보고, 말로 고치고, 마음에 들면 새 기능으로 넘긴다.
 import { useEffect, useRef, useState } from './vendor/preact.js';
 import { api, Button, Erase, go, html, Icon, inGame, link, LOBBY, Say, span, Told, useData, useSeat, Wait } from './core.js';
-import { Engines } from './home.js';
+import { Engines, Split } from './home.js';
 import { Stage } from './play.js';
 
 /** 프로젝트 없이 만든 것을 진짜로 만들 때, 무엇으로 만들지 묻는다. */
@@ -9,13 +9,15 @@ function Start({ title, make, cancel }) {
   const { data, error } = useData('start');
   const [name, setName] = useState(title);
   const [picked, pick] = useState();
+  const [split, setSplit] = useState(true);
   if (!data) return html`<p class="quiet">${error ?? '불러오는 중'}</p>`;
   const engine = data.engines.find(({ id }) => id === picked?.engine) ?? data.engines[0];
   const version = picked?.version ?? engine.versions[0]?.id;
   const cannot = Boolean(engine.missing) && engine.versions.length === 0;
   return html`<form class="real" onSubmit=${(event) => event.preventDefault()}><h3>새 프로젝트</h3><${Engines} engines=${data.engines} engine=${engine.id} version=${version} pick=${(id, next) => pick({ engine: id, version: next })} />
     <label><b>이름</b><input type="text" value=${name} onFocus=${(event) => event.target.select()} onInput=${(event) => setName(event.target.value)} onKeyDown=${(event) => event.stopPropagation()} /></label>
-    <div class="row-buttons"><${Button} kind="main" disabled=${cannot || !name.trim()} run=${() => make({ name: name.trim(), engine: engine.id, version })}>생성</${Button}><${Button} run=${cancel}>취소</${Button}></div></form>`;
+    <${Split} on=${split} change=${setSplit} />
+    <div class="row-buttons"><${Button} kind="main" disabled=${cannot || !name.trim()} run=${() => make({ name: name.trim(), engine: engine.id, version, split })}>생성</${Button}><${Button} run=${cancel}>취소</${Button}></div></form>`;
 }
 
 /** 만드는 데 얼마나 지났는지. 멈춘 것처럼 보이지 않게 한다. */

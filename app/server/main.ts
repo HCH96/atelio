@@ -128,7 +128,7 @@ function cancel(game: Game, id: string): void {
   if (taskViews(game).find((task) => task.id === id)?.status === 'running') quitRunning(game, id, drop); else drop();
 }
 const POST: Record<string, Handler> = {
-  'projects/new': ({ body }) => createProject({ name: word(body, 'name'), location: word(body, 'location') || undefined, engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined, template: word(body, 'template') || undefined, options: (body.options ?? {}) as Options }),
+  'projects/new': ({ body }) => createProject({ name: word(body, 'name'), location: word(body, 'location') || undefined, engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined, template: word(body, 'template') || undefined, split: body.split !== false, options: (body.options ?? {}) as Options }),
   'projects/inspect': ({ body }) => inspect(word(body, 'folder')),
   'projects/open': ({ body }) => openProject(word(body, 'folder'), (body.options ?? {}) as Options),
   'projects/forget': ({ body }) => forget(word(body, 'id')),
@@ -158,7 +158,7 @@ const POST: Record<string, Handler> = {
   'game/*/meet/*/say': inMeet((game, body, [id]) => sayMeet(game, id, word(body, 'text'))),
   'game/*/meet/*/retry': inMeet((game, _, [id]) => retryMeet(game, id)),
   'game/*/meet/*/proto': inMeet((game, body, [id]) => ({ id: protoMeet(game, id, word(body, 'text'), word(body, 'from')).id })),
-  'game/*/meet/*/proto/*/hand': inMeet((game, body, [id, which]) => handProto(game, id, which, { name: word(body, 'name') || undefined, engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined })),
+  'game/*/meet/*/proto/*/hand': inMeet((game, body, [id, which]) => handProto(game, id, which, { name: word(body, 'name') || undefined, engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined, split: body.split !== false })),
   'game/*/meet/*/offer/apply': inGame((game, _, [id]) => applyOffer(game, id)),
   'game/*/meet/*/offer/drop': inGame((game, _, [id]) => dropOffer(game, id)),
   'game/*/rules': inGame((game, body) => saveRules(game, word(body, 'text'), word(body, 'was'))),
@@ -210,7 +210,7 @@ const POST: Record<string, Handler> = {
   'proto/*/drop': ({ path: [id] }) => dropProto(id),
   'proto/*/delete': ({ path: [id] }) => deleteProto(id),
   'proto/*/real': ({ path: [id], body }) => {
-    const { game, talk: made } = makeReal(id, word(body, 'name'), { engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined });
+    const { game, talk: made } = makeReal(id, word(body, 'name'), { engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined, split: body.split !== false });
     return { game, talk: made.id };
   },
 };

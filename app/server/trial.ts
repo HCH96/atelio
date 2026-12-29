@@ -27,7 +27,7 @@ const BAITS: Bait[] = [
   { sign: /index\.html|불러오지 않/, make: ({ scripts }) => ({ [`${scripts[0].split('/').slice(0, -1).join('/') || '.'}/atelio-trial.js`]: '// 어디에서도 불러오지 않는 파일\n' }) },
   { sign: /외부|인터넷/, make: ({ read }) => ({ 'index.html': read('index.html').replace(/<\/body>|$/, '<script src="https://example.com/atelio-trial.js"></script>$&') }) },
   { sign: /미사용|안 쓰는|쓰지 않는/, make: everywhere('(function () { const atelioUnused = 1; })();') },
-  { sign: /없는 이름|오타|정의되지 않/, make: everywhere('(function () { atelioMissing(1); })();') },
+  { sign: /없는 이름|오타|정의되지 않|선언하지 않/, make: everywhere('(function () { atelioMissing(1); })();') },
   { sign: /저장소|localStorage/, make: everywhere("(function () { localStorage.setItem('atelio', '1'); })();") },
   { sign: /캔버스|canvas/i, make: everywhere("(function () { const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d'); ctx.fillRect(0, 0, 1, 1); })();") },
   { sign: /화면|document|HTML|DOM|브라우저/, make: everywhere("(function () { document.body.innerHTML = ''; window.alert(1); })();") },

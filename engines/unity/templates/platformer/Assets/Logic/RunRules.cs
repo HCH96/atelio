@@ -1,7 +1,13 @@
 // 게임 규칙과 상태. 화면, 입력, 시간을 모르므로 테스트에서 그대로 부를 수 있다. 한 칸이 1이고 Y가 위다.
 using System;
 using System.Collections.Generic;
-using UnityEngine;
+
+/** 자리와 속도. 규칙 코드는 유니티를 쓰지 않아 좌표도 여기서 정한다. */
+public struct Spot
+{
+    public float x, y;
+    public Spot(float x, float y) { this.x = x; this.y = y; }
+}
 
 /** 느낌을 정하는 숫자는 모두 여기에 둔다. Atelio에서 게임을 하면서 막대로 맞출 수 있다. */
 [Serializable]
@@ -31,10 +37,10 @@ public struct RunInput
 public class RunLevel
 {
     public string[] rows;
-    public readonly List<Vector2> coins = new List<Vector2>();
-    public readonly List<Vector2> spikes = new List<Vector2>();
-    public Vector2 start;
-    public Vector2 flag;
+    public readonly List<Spot> coins = new List<Spot>();
+    public readonly List<Spot> spikes = new List<Spot>();
+    public Spot start;
+    public Spot flag;
 
     /** 글자로 그린 지도를 읽는다. # 땅, o 동전, ^ 가시, F 깃발, S 시작. 맨 아랫줄이 Y 0이다. */
     public RunLevel(params string[] map)
@@ -44,7 +50,7 @@ public class RunLevel
         {
             for (int column = 0; column < map[row].Length; column++)
             {
-                var spot = new Vector2(column + 0.5f, map.Length - row - 0.5f);
+                var spot = new Spot(column + 0.5f, map.Length - row - 0.5f);
                 switch (map[row][column])
                 {
                     case 'o': coins.Add(spot); break;
@@ -58,7 +64,7 @@ public class RunLevel
 
     public bool IsSolid(float x, float y)
     {
-        int row = rows.Length - 1 - Mathf.FloorToInt(y), column = Mathf.FloorToInt(x);
+        int row = rows.Length - 1 - (int)MathF.Floor(y), column = (int)MathF.Floor(x);
         return row >= 0 && row < rows.Length && column >= 0 && column < rows[row].Length && rows[row][column] == '#';
     }
 
@@ -78,8 +84,8 @@ public class RunWorld
 {
     public readonly RunLevel level;
     public RunTuning tuning = new RunTuning();
-    public Vector2 position;
-    public Vector2 velocity;
+    public Spot position;
+    public Spot velocity;
     public bool grounded;
     public bool won;
     public int coins;
@@ -103,20 +109,20 @@ public class RunWorld
     {
         falls += 1;
         position = level.start;
-        velocity = Vector2.zero;
+        velocity = new Spot(0f, 0f);
         jumpWish = 0f;
         airTime = 1f;
     }
 
-    bool IsNear(Vector2 spot, float distance) => Mathf.Abs(spot.x - position.x) < distance && Mathf.Abs(spot.y - position.y) < distance;
+    bool IsNear(Spot spot, float distance) => MathF.Abs(spot.x - position.x) < distance && MathF.Abs(spot.y - position.y) < distance;
 
     public void Step(RunInput input, float seconds)
     {
         if (won) return;
-        velocity.x += (input.move * tuning.speed - velocity.x) * (1f - Mathf.Exp(-seconds * (grounded ? 18f : 10f)));
+        velocity.x += (input.move * tuning.speed - velocity.x) * (1f - MathF.Exp(-seconds * (grounded ? 18f : 10f)));
 
         // 조금 일찍 누르거나 발판에서 막 떨어진 뒤에 눌러도 뛰게 해 준다.
-        jumpWish = input.jumpPressed ? tuning.jumpBuffer : Mathf.Max(0f, jumpWish - seconds);
+        jumpWish = input.jumpPressed ? tuning.jumpBuffer : MathF.Max(0f, jumpWish - seconds);
         airTime = grounded ? 0f : airTime + seconds;
         if (jumpWish > 0f && airTime <= tuning.coyoteTime)
         {
@@ -125,8 +131,8 @@ public class RunWorld
             airTime = 1f;
             grounded = false;
         }
-        if (velocity.y > 0f && !input.jumpHeld) velocity.y *= Mathf.Pow(tuning.jumpCut, seconds * 20f);
-        velocity.y = Mathf.Max(-tuning.fallSpeed, velocity.y - tuning.gravity * seconds);
+        if (velocity.y > 0f && !input.jumpHeld) velocity.y *= MathF.Pow(tuning.jumpCut, seconds * 20f);
+        velocity.y = MathF.Max(-tuning.fallSpeed, velocity.y - tuning.gravity * seconds);
 
         float nextX = position.x + velocity.x * seconds;
         if (IsBlocked(nextX, position.y)) velocity.x = 0f; else position.x = nextX;
@@ -134,7 +140,7 @@ public class RunWorld
         if (IsBlocked(position.x, nextY))
         {
             grounded = velocity.y <= 0f;
-            if (grounded) position.y = Mathf.Ceil(nextY - tuning.halfSize) + tuning.halfSize;
+            if (grounded) position.y = MathF.Ceiling(nextY - tuning.halfSize) + tuning.halfSize;
             velocity.y = 0f;
         }
         else

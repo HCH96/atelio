@@ -154,7 +154,7 @@ export function freeName(location: string, name: string): string {
 
 const ASCII = /^[\x20-\x7e]*$/;
 
-export function createProject({ name, location = defaults().location, engine: engineId = DEFAULT, version, template = 'empty', options = {} }: { name: string; location?: string; engine?: string; version?: string; template?: string; options?: Options }): Game {
+export function createProject({ name, location = defaults().location, engine: engineId = DEFAULT, version, template = 'empty', split = true, options = {} }: { name: string; location?: string; engine?: string; version?: string; template?: string; /** 화면 분리 */ split?: boolean; options?: Options }): Game {
   let folder = folderName(name);
   if (!folder || RESERVED.test(folder)) throw new Problem('프로젝트 이름이 비어 있음');
   if (!isAbsolute(location)) throw new Problem('위치는 전체 경로로 입력. 예: C:\\게임');
@@ -185,6 +185,9 @@ export function createProject({ name, location = defaults().location, engine: en
     const title = name.trim().replace(/[<>&]/g, '');
     const ratio = options.ratio ?? USUAL;
     engine.fill(root, title, picked?.id, ratio);
+    if (!split) engine.unsplit(root);
+    // {{분리}}로 시작하는 줄은 화면 분리를 쓸 때만 남긴다.
+    writeText(join(root, 'AGENTS.md'), readFileSync(join(root, 'AGENTS.md'), 'utf8').split('\n').filter((line) => split || !line.startsWith('{{분리}}')).map((line) => line.replace('{{분리}}', '')).join('\n'));
     // 다른 저장소 안의 위치를 골랐어도 이 게임은 자기 기록을 따로 가진다.
     if (run(root, 'init', '-q', '-b', 'main').status !== 0) throw new Problem('깃 실행 실패. git-scm.com에서 설치 후 재시도');
     initProject(root, { skip: engine.skip });

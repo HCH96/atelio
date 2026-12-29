@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CONFIG_FILE, CRITERIA, parseConfig, type Command, type Config, type Criteria, type Stop } from '../../kit/loop/config.ts';
+import type { Guard } from '../../engines/common.ts';
 import type { Step } from '../../kit/loop/events.ts';
 import { execShell, outputText, tail } from '../../kit/loop/exec.ts';
 import { listOf, object, textType } from './docs.ts';
@@ -115,11 +116,20 @@ const stampOf = (game: Game): string => {
   return createHash('sha1').update([readText(join(game.root, AGENTS)) ?? '', text, ...rawConfig(text).commands.checks.map(({ run }) => { const file = fileIn(run); return file ? readText(join(game.root, file)) ?? '' : ''; })].join('\0')).digest('hex');
 };
 
-function missingOf(stops: string, codes: string): { name: string; text: string; ask: string }[] {
-  return [
-    ...(/로직|규칙 코드|logic|화면.{0,3}분리/i.test(stops) || /src\/logic/.test(codes) ? [] : [{ name: '화면 분리', text: '로직 코드의 화면 직접 접근', ask: '로직 코드가 화면을 직접 쓰면 실패하는 검사. 지금 코드 구조에 맞는 범위로' }]),
-    ...(/린터|lint|안 쓰는 변수/i.test(`${stops}${codes}`) ? [] : [{ name: '린터', text: '미사용 변수, 이름 오타', ask: '미사용 변수와 이름 오타를 찾는 린터' }]),
-  ];
+/** 정적 검사에 늘 보이는 것. 제 이름의 검사가 없으면 누가 대신 막는지, 아니면 쓰지 않는지를 보인다. */
+const STANDARD = [
+  { name: '린터', own: /린터|lint/i, stop: /미사용 변수|안 쓰는 변수/, text: '미사용 변수, 선언하지 않은 이름' },
+  { name: '화면 분리', own: /화면.{0,3}분리/, stop: /로직 코드의 화면|화면.{0,3}분리/, text: '로직 코드의 화면 직접 접근' },
+] as const;
+export interface Standard { name: string; text: string; by: 'compiler' | 'check' | 'none'; /** 함께 보는 검사의 이름 */ check?: string; files?: string[] }
+export function standardOf(checks: { name: string; stops: Stop[] }[], guards: Guard[]): Standard[] {
+  return STANDARD.flatMap(({ name, own, stop, text }): Standard[] => {
+    if (checks.some((check) => own.test(check.name))) return [];
+    const guard = guards.find((one) => one.name === name);
+    if (guard) return [{ name, text: guard.text, by: 'compiler', files: guard.files }];
+    const check = checks.find(({ stops }) => stops.some((one) => stop.test(one.text)));
+    return [{ name, text, ...(check ? { by: 'check', check: check.name } : { by: 'none' }) }];
+  });
 }
 
 /** 등록된 자동 검사. 설명을 적지 않았으면 코드를 보고 채운다. */
@@ -155,7 +165,7 @@ export function rulesView(game: Game) {
   const paths = { TESTS: config.paths.tests.join(', '), EDITABLE: config.paths.editable.join(', '), PROTECTED: [...config.paths.protected, ...config.paths.tests].join(', ') || '없음' };
   return {
     text: readText(join(game.root, AGENTS)) ?? '', stamp: stampOf(game), running: runningLoop(game.root) !== undefined, maxAttempts: config.maxAttempts, heavy: config.paths.heavy, steps, checks,
-    missing: missingOf(checks.flatMap(({ name, stops }) => [name, ...stops.flatMap(({ text, rule = '' }) => [text, rule])]).join('\n'), checks.map(({ code }) => code ?? '').join('\n')),
+    standard: standardOf(checks, engineOf(game).guards?.(game.root) ?? []),
     basics: { 'write-tests': brief('write-tests', duties('write-tests', paths)), 'check-tests': brief('check-tests', reasons('check-tests')), implement: brief('implement', duties('implement', paths)), review: brief('review', reasons('review')) }, hook: hookOf(game), criteria: config.criteria ?? {},
   };
 }
@@ -392,14 +402,15 @@ export function setHook(game: Game, on: boolean): void {
 
 /** 규칙을 이야기할 때 AI에게 먼저 주는 것 */
 export function rulesBrief(game: Game): string {
-  const { text, checks, criteria, basics } = rulesView(game);
+  const { text, checks, standard, criteria, basics } = rulesView(game);
+  const compiled = standard.filter(({ by }) => by === 'compiler');
   const list = (items: string[]): string => items.map((item) => `- ${item}`).join('\n') || '- 없음';
   return `# 게임 전체 규칙 (\`${AGENTS}\`)
 ${text.trim() || '아직 없다.'}
 
 # 자동 검사 (\`${CONFIG_FILE}\`의 commands.checks, 위에서부터 돈다)
 ${checks.map(({ name, run, about, stops }) => `## ${name}${about ? ` (${about})` : ''}\n실행: \`${run}\`\n막는 것:\n${list(stops.map(({ text: what, rule }) => `${what}${rule ? ` → 규칙 "${rule}"` : ''}`))}`).join('\n\n')}
-
+${compiled.length > 0 ? `\n# 컴파일러가 막는 것\n${list(compiled.map(({ name, text: what, files = [] }) => `${name}: ${what} (${files.join(', ')})`))}\n` : ''}
 # 리뷰가 막는 것
 기본 (바꿀 수 없다):
 ${list(basics.review.map(({ full }) => full))}

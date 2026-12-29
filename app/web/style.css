@@ -117,7 +117,7 @@ select { appearance: none; min-height: 32px; min-width: 0; padding: 3px 28px 3px
 select.small { min-height: 26px; padding-block: 1px; font-size: var(--t1); }
 option { background: var(--s2); color: var(--text); }
 optgroup { background: var(--s2); color: var(--text2); }
-input[type=range], input[type=radio] { accent-color: var(--text); }
+input[type=range], input[type=radio], input[type=checkbox] { accent-color: var(--text); }
 input[type=range] { height: 24px; margin: 0; cursor: grab; }
 .say { display: flex; flex-wrap: wrap; gap: var(--g2); align-items: flex-end; }
 .say textarea { flex: 1 1 200px; min-height: 34px; }
@@ -1185,6 +1185,7 @@ a.project:hover { border-color: var(--text2); }
 .make > label, .options > label, .role { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--g1) var(--g4); align-items: center; }
 .make label > :is(b, span:first-child) { font-weight: 550; }
 .make label > small { grid-column: 2; }
+.split-pick > span { display: flex; align-items: center; gap: var(--g2); }
 .make + .make { padding-top: var(--g4); border-top: 1px solid var(--edge); }
 .folder > span:last-child { display: grid; grid-template-columns: 1fr auto; gap: var(--g2); }
 .options { display: grid; gap: var(--g4); }

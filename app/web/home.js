@@ -52,10 +52,13 @@ const clean = (options) => ({ ...options, heavy: options.heavy.map((line) => lin
 
 const Folder = ({ value, change, label, title, kind }) => { const [typing, setTyping] = useState(false); return html`<label class="folder"><b>${label}</b><span><input type="text" title=${value} onFocus=${() => setTyping(true)} onBlur=${() => setTyping(false)} value=${typing ? value : tail(value)} spellcheck="false" onInput=${(event) => change(event.target.value)} /><${Button} kind=${kind} run=${async () => { const picked = await window.atelio.pickFolder(title); if (picked) change(picked); }}>폴더 선택</${Button}></span></label>`; };
 
+/** 화면 분리를 쓸지. 만든 뒤에는 규칙 화면의 정적 검사에 보인다. */
+export const Split = ({ on, change }) => html`<label class="split-pick"><b>화면 분리</b><span><input type="checkbox" checked=${on} onChange=${(event) => change(event.target.checked)} />로직 코드의 화면 직접 접근 차단</span></label>`;
+
 export function NewProject() {
   const { data, error } = useData('start');
   const [form, setForm] = useState();
-  useEffect(() => { if (data && !form) setForm({ name: data.name, location: data.location, engine: data.engines[0].id, version: data.engines[0].versions[0]?.id, template: data.engines[0].templates[0].id, ratio: '16:9', options: data.options }); }, [data]);
+  useEffect(() => { if (data && !form) setForm({ name: data.name, location: data.location, engine: data.engines[0].id, version: data.engines[0].versions[0]?.id, template: data.engines[0].templates[0].id, ratio: '16:9', split: true, options: data.options }); }, [data]);
   if (!form) return html`<${Wait} error=${error} />`;
   const set = (part) => setForm({ ...form, ...part });
   const engine = data.engines.find(({ id }) => id === form.engine);
@@ -67,6 +70,7 @@ export function NewProject() {
     <${Ratios} value=${form.ratio} pick=${(ratio) => set({ ratio })} />
     <div class="paper make"><label><b>이름</b><input type="text" value=${form.name} onFocus=${(event) => event.target.select()} onInput=${(event) => set({ name: event.target.value })} /></label>
       <${Folder} label="위치" title="프로젝트 위치" value=${form.location} change=${(location) => set({ location })} />
+      <${Split} on=${form.split} change=${(split) => set({ split })} />
       <details><summary>자세히</summary><${Options} value=${form.options} change=${(options) => set({ options })} /></details>
       <div class="row-buttons"><${Button} kind="main big" run=${make}>생성</${Button}></div></div></form></div>`;
 }

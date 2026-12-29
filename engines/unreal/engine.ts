@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { knobsFor, numberAt } from '../../app/server/tune.ts';
-import { EngineProblem, type Engine, type Way } from '../common.ts';
+import { EngineProblem, unprotect, type Engine, type Guard, type Way } from '../common.ts';
 import { ask, call, launch } from '../native.ts';
 import { sizeOf } from '../ratio.ts';
 import { ratioOf } from './ratio.ts';
@@ -38,6 +38,22 @@ function detect(root: string): Way | undefined {
   };
 }
 
+const LOGIC = 'Source/MyGameLogic/MyGameLogic.Build.cs';
+const SCREEN = /"(?:Engine|Slate|SlateCore|UMG|InputCore|EnhancedInput)"/;
+/** 모듈의 설정과 먼저 읽는 헤더를 그대로 읽는다. */
+function guards(root: string): Guard[] {
+  const source = join(root, 'Source');
+  if (!existsSync(source)) return [];
+  const modules = readdirSync(source, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => name);
+  const has = (file: string, sign: RegExp): boolean => existsSync(join(root, file)) && sign.test(readFileSync(join(root, file), 'utf8'));
+  const lint = modules.map((name) => `Source/${name}/${name}.h`).filter((file) => has(file, /#pragma warning\(error:[^)]*\b4189\b/));
+  const split = modules.map((name) => `Source/${name}/${name}.Build.cs`).filter((file) => /Logic\.Build\.cs$/.test(file) && existsSync(join(root, file)) && !has(file, SCREEN));
+  return [
+    ...(lint.length > 0 ? [{ name: '린터' as const, text: '미사용 변수, 선언하지 않은 이름', files: lint }] : []),
+    ...(split.length > 0 ? [{ name: '화면 분리' as const, text: '로직 모듈의 엔진, UI 모듈 참조', files: split }] : []),
+  ];
+}
+
 export const engine: Engine = {
   name: '언리얼', order: 3, latin: 'unreal-game',
   can: { numbers: true, scene: false, past: false },
@@ -63,6 +79,8 @@ export const engine: Engine = {
     writeFileSync(join(root, 'Config/DefaultGameUserSettings.ini'), `[/Script/Engine.GameUserSettings]\nResolutionSizeX=${w}\nResolutionSizeY=${h}\nFullscreenMode=2\n`);
     for (const file of ['MyGame.uproject', 'Config/DefaultGame.ini', 'AGENTS.md']) writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', title.replace(/["\\]/g, '')).replaceAll('{{버전}}', version ?? ''));
   },
+  unsplit: (root) => { writeFileSync(join(root, LOGIC), readFileSync(join(root, LOGIC), 'utf8').replace('"Core", "CoreUObject"', '"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore"')); unprotect(root, [LOGIC]); },
+  guards,
   detect, looks: (root) => projectFile(root) !== undefined, hint: '.uproject 파일', titleOf,
   prepared: () => false, // 빌드는 바뀐 것이 없으면 몇 초 만에 끝난다.
   skip: ['checks/rules.mjs'],
