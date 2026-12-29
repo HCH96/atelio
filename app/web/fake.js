@@ -61,11 +61,14 @@ const meets = [
   { id: 'm1', title: '중반이 늘어지는 이유', status: 'asking', at: before(3), open: 2 },
   { id: 'm2', title: '반격 판정 이야기', status: 'ready', at: before(40), open: 0, about: { kind: 'feature', id: 'F09', title: '구르기와 반격' } },
   { id: 'm3', title: '상점을 언제 열까', status: 'ready', at: before(60 * 5), open: 1 },
-  { id: 'm9', title: '화면과 로직 분리', status: 'ready', at: before(60 * 7), open: 0, about: { kind: 'rules', id: '규칙', title: '게임 전체 규칙' } },
   { id: 'm4', title: '저장 버전을 올려야 하나', status: 'ready', at: before(60 * 30), open: 0, about: { kind: 'task', id: 'F14-03', title: '의뢰 진행을 저장하고 다시 불러오기' } },
 ];
+const ruleTalks = [
+  { id: 'm9', title: '화면과 로직 분리', status: 'ready', at: before(60 * 7), open: 0, last: '지금은 규칙에도 검사에도 없음', offer: 2, about: { kind: 'rules', id: '규칙', title: '게임 전체 규칙' } },
+  { id: 'm12', title: '적 능력치 위치', status: 'ready', at: before(60 * 50), open: 0, last: '데이터 파일에만 적는 규칙', offer: 0, about: { kind: 'rules', id: '규칙', title: '게임 전체 규칙' } },
+];
 const state = {
-  id: 'lamp', name: '등대지기', ratio: '16:9', tasks, plans, meets, feedback: [], dropped: [], talks: [], notify: 'windows',
+  id: 'lamp', name: '등대지기', ratio: '16:9', tasks, plans, meets, ruleTalks, feedback: [], dropped: [], talks: [], notify: 'windows',
   toTry: [{ id: 'f03', name: '기름이 다 닳으면 느려지기', tasks: ['F03-01'], items: [{ text: '기름 0에서 걸음 느려짐', state: null }] }],
   engine: { id: 'web', can: { scene: true, past: true, numbers: true } }, setup: { done: true, checks: [] }, loop: { running: true }, slots: 2, asked: ['F03-01', 'F02-02'], names: { F02: { name: '등불과 기름', category: '여정' }, F03: { name: '낮과 밤', category: '여정' }, F09: { name: '구르기와 반격', category: '전투' }, F11: { name: '안개', category: '여정' }, F12: { name: '떠돌이 상인', category: '성장' }, F14: { name: '의뢰 게시판', category: '퀘스트' } },
 };
@@ -75,7 +78,7 @@ const ended = [
   ...[['조각을 끌어 놓기', '조작'], ['맞는 자리에서 딱 붙이기', '조작'], ['다 맞추면 빛나게 하기', '화면'], ['틀린 자리에서 되돌아가기', '조작']].map(([title, category], index) => past(`F01-0${index + 1}`, title, category, 0, 40 + index * 22)),
   ...Array.from({ length: 13 }, (_, index) => past(`F02-${String(index + 1).padStart(2, '0')}`, ['조각 테두리를 더 또렷하게 하기', '소리가 겹쳐 커지지 않게 하기', '작은 화면에서 조각이 잘리지 않고 끝까지 다 보이게 조각판 크기를 맞추기'][index % 3], ['화면', '소리', '조작'][index % 3], 1 + Math.floor(index / 4), 30 + index * 9)),
   ...[['그림 열두 장 더하기', '그림'], ['그림 고르는 화면', '화면']].map(([title, category], index) => past(`F03-0${index + 1}`, title, category, 3, 90 + index * 35)), ...[['하루 한 판', '모드'], ['연속 기록 남기기', '저장']].map(([title, category], index) => past(`F04-0${index + 1}`, title, category, 6, 20 + index * 50))];
-const calm = { ...state, id: 'puzzle', name: '칸 퍼즐', tasks: ended, meets: [], toTry: [], loop: { running: false }, asked: ended.filter(({ feature }) => feature === 'F02').map(({ id }) => id),
+const calm = { ...state, id: 'puzzle', name: '칸 퍼즐', tasks: ended, meets: [], ruleTalks: [], toTry: [], loop: { running: false }, asked: ended.filter(({ feature }) => feature === 'F02').map(({ id }) => id),
   plans: [['q1', '조각 맞추기', '조작', 'F01', 0], ['q2', '그림 묶음', '그림', 'F03', 3], ['q3', '오늘의 퍼즐', '모드', 'F04', 6]].map(([id, title, category, of, days]) => ({ id, kind: 'feature', title, category, status: 'approved', at: before(days * 1440 + 200), tasks: ended.filter(({ feature }) => feature === of).map((one) => one.id) })) };
 const home = { games: [{ id: 'lamp', name: '등대지기', needs: 5, running: true, left: 7 }, { id: 'puzzle', name: '칸 퍼즐', needs: 0, running: false, left: 0 }], projects: [{ id: 'lamp', name: '등대지기', root: 'D:\\games\\lampkeeper', found: true, openedAt: before(2) }, { id: 'puzzle', name: '칸 퍼즐', root: 'D:\\games\\tile-puzzle', found: true, openedAt: before(3000) }], protos: [], usage: { fiveHour: { used: .74, resetsAt: now + 80 * MIN }, week: { used: .41, resetsAt: now + 5000 * MIN } } };
 
@@ -169,7 +172,7 @@ export async function fake(path, body) {
   const [, , kind, id, more] = path.split('/');
   if (kind === 'rules') return rulesOf();
   if (kind === 'meet' && makers[id]) return makers[id]();
-  if (kind === 'meet') return id === 'm9' ? rulesTalk : id === 'm1' ? talk : { ...talk, id, title: meets.find((one) => one.id === id).title, about: meets.find((one) => one.id === id).about, status: 'ready', said: talk.said.slice(0, 2), decided: [] };
+  if (kind === 'meet') return id === 'm9' ? rulesTalk : id === 'm1' ? talk : { ...talk, id, title: [...meets, ...ruleTalks].find((one) => one.id === id).title, about: [...meets, ...ruleTalks].find((one) => one.id === id).about, status: 'ready', said: talk.said.slice(0, 2), decided: [] };
   if (kind === 'plan') return { p1: plan, p2: asking, p3: thinking }[id] ?? { ...plan, id, title: plans.find((one) => one.id === id).title, status: 'approved', made: ['F14-01', 'F14-02', 'F14-03', 'F14-04'] };
   if (kind === 'task') return more === 'log' ? { file: 'a', files: [{ file: 'a', name: '구현 1번째', at: before(4) }], lines: [{ kind: 'said', text: '의뢰 상태 먼저 확인' }, { kind: '', text: 'js/quest.js 읽음' }, { kind: '', text: 'js/quest.js 고침' }] } : detail(id);
   if (kind === 'feature') { const one = groups.flatMap(({ features }) => features).find((item) => item.id === id); const own = tasks.filter((item) => item.feature === id); return { ...one, ...(own.length ? { total: own.length, done: own.filter(({ status }) => status === 'done').length } : {}), docs: [{ path: `docs/specs/${one.category}/${id}_${one.name.replaceAll(' ', '_')}.md`, kind: 'spec', title: one.name, text: spec.replace('F15 날씨와 적', `${id} ${one.name}`) }, plan.docs[2]], tasks: tasks.filter((item) => item.feature === id), changes: [{ at: before(600), what: '밤마다 나오는 적의 수를 줄임', why: '초반에 기름이 모자라 버틸 수 없었다.' }] }; }

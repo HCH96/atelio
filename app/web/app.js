@@ -39,18 +39,19 @@ function useRoute() {
 /** 화면마다 확인이 필요한 것. 한도가 풀리면 알아서 다시 하는 것은 세지 않는다. 하나는 한 화면에서만 센다. */
 const mineIn = (state) => ({
   meet: state.meets.filter(({ status, retryAt }) => ['asking', 'failed'].includes(status) && !retryAt).length,
+  rules: state.ruleTalks.filter(({ status, retryAt }) => ['asking', 'failed'].includes(status) && !retryAt).length,
   plan: state.plans.filter(({ status, retryAt }) => ['asking', 'ready', 'failed'].includes(status) && !retryAt).length,
   work: state.tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length,
   play: (state.toTry?.length ?? 0) + state.feedback.filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).length,
 });
-const busyIn = (state) => ({ meet: state.meets.some(({ status, proto }) => status === 'thinking' || proto === 'thinking'), plan: state.plans.some(({ status }) => status === 'thinking'), work: state.tasks.some(({ status }) => status === 'running') });
+const busyIn = (state) => ({ meet: state.meets.some(({ status, proto }) => status === 'thinking' || proto === 'thinking'), rules: state.ruleTalks.some(({ status }) => status === 'thinking'), plan: state.plans.some(({ status }) => status === 'thinking'), work: state.tasks.some(({ status }) => status === 'running') });
 
 /** 내가 할 일이 새로 생기면 알린다. 창을 보고 있으면 앱이 띄우지 않는다. 작업의 알림은 루프가 직접 보낸다. */
 function useNews(game, state) {
   const seen = useRef();
   useEffect(() => {
     if (!state) return;
-    const now = new Map([...state.feedback.filter(({ from }) => from !== 'meet').map((item) => [`feedback ${item.id}`, item.status]), ...state.plans.map((item) => [`plan ${item.id}`, item.status]), ...state.meets.flatMap((item) => [[`meet ${item.id}`, item.status], [`proto ${item.id}`, item.proto]])]);
+    const now = new Map([...state.feedback.filter(({ from }) => from !== 'meet').map((item) => [`feedback ${item.id}`, item.status]), ...state.plans.map((item) => [`plan ${item.id}`, item.status]), ...state.meets.flatMap((item) => [[`meet ${item.id}`, item.status], [`proto ${item.id}`, item.proto]]), ...state.ruleTalks.map((item) => [`meet ${item.id}`, item.status])]);
     const old = seen.current?.game === game ? seen.current.now : undefined;
     seen.current = { game, now };
     if (!old || state.notify !== 'windows') return;
@@ -59,6 +60,7 @@ function useNews(game, state) {
     for (const item of state.meets) if (turned(`proto ${item.id}`, 'ready', 'failed')) window.atelio?.notify({ title: item.proto === 'ready' ? '프로토타입 준비됨' : '프로토타입 생성 실패', body: item.title, to: link(game, 'meet', item.id) });
     for (const item of state.plans) if (turned(`plan ${item.id}`, 'asking', 'ready', 'failed')) window.atelio?.notify({ title: { asking: '기획 질문', ready: '기획 승인 대기', failed: '기획 중단됨' }[item.status], body: item.title, to: link(game, 'plan', item.id) });
     for (const item of state.meets) if (turned(`meet ${item.id}`, 'asking', 'ready')) window.atelio?.notify({ title: item.status === 'asking' ? '회의 질문' : '회의 답변 도착', body: item.title, to: link(game, 'meet', item.id) });
+    for (const item of state.ruleTalks) if (turned(`meet ${item.id}`, 'asking', 'ready')) window.atelio?.notify({ title: item.status === 'asking' ? '규칙 대화 질문' : '규칙 대화 답변 도착', body: item.title, to: link(game, 'rules') });
   }, [state]);
 }
 

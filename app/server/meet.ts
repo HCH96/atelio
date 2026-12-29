@@ -41,6 +41,8 @@ export interface Meet {
   id: string;
   title: string;
   startedAt: number;
+  /** 규칙 대화를 끝낸 때. 화면에서만 사라지고 파일은 남는다. */
+  ended?: number;
   status: 'thinking' | 'asking' | 'ready' | 'failed';
   said: Said[];
   decided: Decided[];
@@ -190,6 +192,17 @@ export function offerOf(game: Game, list: unknown[]): Offer {
 /** 규칙 대화에서 아직 정하지 않은 변경. 규칙 화면이 바뀔 자리를 미리 보인다. */
 export const openOffer = (game: Game): Offer | undefined => meets(game).find(({ about, offer }) => about?.kind === 'rules' && offer?.state === 'open')?.offer;
 
+/** 규칙 대화는 규칙을 고치면 끝난다. 전에 적용하거나 취소한 것도 끝난 것으로 본다. */
+export const isOver = ({ about, ended, status, offer }: Meet): boolean => about?.kind === 'rules' && (ended !== undefined || (status === 'ready' && offer !== undefined && offer.state !== 'open'));
+/** 규칙 대화를 끝낸다. idle이면 더 할 것이 없을 때만 끝낸다. */
+export function endMeet(game: Game, id: string, idle = false): void {
+  const item = meet(game, id);
+  if (item.about?.kind !== 'rules') throw new Problem('규칙 대화만 종료 가능');
+  if (idle && (item.status !== 'ready' || item.offer?.state === 'open')) return;
+  if (item.status === 'thinking') throw new Problem('답변 중. 끝난 뒤 종료 가능');
+  save(game, { ...item, ended: Date.now(), retryAt: undefined, ...(item.offer?.state === 'open' ? { offer: { ...item.offer, state: 'dropped' as const } } : {}) });
+}
+
 /** 검사 만들기 창에서 시작해 아직 끝나지 않은 것. 창을 닫아도 화면에서 다시 연다. */
 export const makingOf = (game: Game): { id: string; name: string; status: Meet['status']; offered: boolean }[] => meets(game).flatMap(({ id, about, status, offer }) => (about?.make && offer?.state !== 'applied' && offer?.state !== 'dropped' ? [{ id, name: about.make, status, offered: offer !== undefined }] : []));
 
@@ -206,7 +219,7 @@ export async function applyOffer(game: Game, id: string): Promise<void> {
   if (status === 'thinking') throw new Problem('답변 중. 끝난 뒤 적용 가능');
   if (offer?.state !== 'open') throw new Problem('적용할 변경 없음');
   // 적용하는 동안 새 변경이 올라왔으면 그것은 건드리지 않는다.
-  const mark = (values: Partial<Offer>): void => { const item = meet(game, id); if (JSON.stringify(item.offer?.changes) === JSON.stringify(offer.changes)) save(game, { ...item, offer: { changes: offer.changes, state: 'open', ...values } }); };
+  const mark = (values: Partial<Offer>): void => { const item = meet(game, id); if (JSON.stringify(item.offer?.changes) === JSON.stringify(offer.changes)) save(game, { ...item, offer: { changes: offer.changes, state: 'open', ...values }, ...(values.state === 'applied' ? { ended: Date.now() } : {}) }); };
   try {
     await applyChanges(game, offer.changes, undefined, `규칙 대화 "${title}"에서 정함`);
     mark({ state: 'applied' });
@@ -217,7 +230,7 @@ export async function applyOffer(game: Game, id: string): Promise<void> {
 export function dropOffer(game: Game, id: string): void {
   const item = meet(game, id);
   if (item.status === 'thinking') throw new Problem('작성 중. 끝난 뒤 삭제 가능');
-  if (item.offer?.state === 'open' || item.about?.make) save(game, { ...item, offer: { changes: [], ...item.offer, state: 'dropped' } });
+  if (item.offer?.state === 'open' || item.about?.make) save(game, { ...item, offer: { changes: [], ...item.offer, state: 'dropped' }, ended: Date.now(), retryAt: undefined });
 }
 
 async function think(game: Game, id: string, message: string): Promise<void> {
@@ -271,7 +284,7 @@ export function sayMeet(game: Game, id: string, text: string): void {
   if (!text.trim()) throw new Problem('내용이 비어 있음');
   const item = meet(game, id);
   if (item.status === 'thinking') throw new Problem('답변 중. 끝난 뒤 전송 가능');
-  save(game, { ...item, said: [...item.said, { who: 'me', at: Date.now(), text: text.trim() }] });
+  save(game, { ...item, ended: undefined, said: [...item.said, { who: 'me', at: Date.now(), text: text.trim() }] });
   if (item.session) void think(game, id, `${text.trim()}${standing(item)}${protoText(item)}${basesText(game, item)}`);
   else retryMeet(game, id);
 }

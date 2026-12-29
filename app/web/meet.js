@@ -75,16 +75,31 @@ export function Meet({ game, state, id, more: which }) {
         : !talk ? html`<${Wait} error=${error} back=${[link(game, 'meet'), '최근 회의']} />` : html`<section class="main-pane"><${Talking} key=${talk.id} game=${game} talk=${talk} /></section><aside class="pane"><${DecidedList} game=${game} talk=${talk} /><${ProtoCard} game=${game} talk=${talk} /></aside>`}</div>`}</div>`;
 }
 
-const ASIDE = { feature: ['이 기능', '이 기능의 문서와 코드를 읽고 답변', '›'], task: ['이 작업', '이 작업의 문서와 기록을 읽고 답변', '←'], rules: ['규칙', '변경 제안은 적용 전까지 반영 안 됨', '›'] };
-/** 기능이나 작업, 규칙을 보다가 그 자리에서 여는 대화. 회의 목록에도 남는다. */
+/** 규칙 대화를 처음 열었을 때 고르는 일. 누르면 입력칸의 머리말이 된다. */
+const STARTS = [['plus', '규칙 추가', '예: 적 능력치는 데이터 파일에만 작성'], ['script', '자동 검사 만들기', '예: 이미지 파일 이름 규칙 확인'], ['edit', '기존 규칙 수정', '예: 너무 엄격한 기준 완화']];
+const ASIDE = { feature: ['이 기능', '이 기능의 문서와 코드를 읽고 답변', '›'], task: ['이 작업', '이 작업의 문서와 기록을 읽고 답변', '←'], rules: ['규칙', 'AI가 변경안 작성. 적용 전까지 반영 안 됨', '›'] };
+/** 기능이나 작업, 규칙을 보다가 그 자리에서 여는 대화. 기능과 작업의 대화는 회의 목록에도 남고, 규칙 대화는 고치고 나면 끝난다. */
 export function SideTalk({ game, state, about, close }) {
   const [name, hint, arrow] = ASIDE[about.kind];
-  const known = state.meets.filter((one) => one.about?.id === about.id && !one.about.make);
-  const [id, setId] = useState(() => known[0]?.id);
+  const rules = about.kind === 'rules';
+  const known = (rules ? state.ruleTalks : state.meets).filter((one) => one.about?.id === about.id && !one.about.make);
+  const [id, setId] = useState(() => (rules ? undefined : known[0]?.id));
   const { data: talk } = useData(id ? inGame(game, `meet/${id}`) : undefined);
   const box = useRef();
+  const [start, setStart] = useState();
+  // 고친 결과를 잠깐 보인 뒤 닫는다.
+  const over = rules && talk?.ended !== undefined;
+  useEffect(() => { if (!over) return; const wait = setTimeout(close, 1500); return () => clearTimeout(wait); }, [over]);
+  // 답을 다 봤고 바꿀 것도 없는 규칙 대화는 자리를 뜨면 끝난다.
+  const seen = useRef();
+  if (talk) seen.current = talk;
+  useEffect(() => () => { const last = seen.current; if (rules && id && last?.id === id && last.ended === undefined && last.status === 'ready' && last.offer?.state !== 'open') api(inGame(game, `meet/${id}/end`), { idle: true }).catch(() => {}); }, [id]);
+  const more = rules ? '새 대화, 진행 중인 대화' : '새 대화, 지난 대화';
   return html`<aside class="side-talk" ref=${box} aria-label=${`${about.title} 대화`}><header><div><b>${name} 대화</b></div>
-      ${id && html`<button type="button" class="icon" title="새 대화" aria-label="새 대화" onClick=${() => setId(undefined)}><${Icon} of="plus" /></button>`}<button type="button" class="icon" title="대화 접기" aria-label="대화 접기" onClick=${close}><${Icon} of=${arrow} /></button></header>
-    ${!id ? html`<div class="talk-first"><p class="quiet">${hint}. 회의 목록에도 저장됨</p><${Say} focus rows=${3} label="보내기" placeholder="메시지 입력" send=${async (text) => { const made = await api(inGame(game, 'meet'), { text, about }); setId(made.id); }} />${known.length > 0 && html`<ul class="old-talks">${known.map((one) => html`<li key=${one.id}><button type="button" class="link" onClick=${() => setId(one.id)}>${one.title}</button></li>`)}</ul>`}</div>`
+      ${rules && talk && !over && html`<${Button} small disabled=${talk.status === 'thinking'} title=${talk.offer?.state === 'open' ? '적용하지 않은 변경은 취소됨' : ''} run=${async () => { await api(inGame(game, `meet/${id}/end`), {}); close(); }}>대화 종료</${Button}>`}${id && html`<button type="button" class="icon" title=${more} aria-label=${more} onClick=${() => { setStart(undefined); setId(undefined); }}><${Icon} of="plus" /></button>`}<button type="button" class="icon" title="대화 접기" aria-label="대화 접기" onClick=${close}><${Icon} of=${arrow} /></button></header>
+    ${!id ? html`<div class="talk-first"><div class="talk-start"><div><h2>${rules ? '무엇을 바꿀지 선택' : '새 대화'}</h2><p class="quiet">${hint}</p></div>
+        ${rules && html`<ul class="starts">${STARTS.map(([icon, title, example]) => html`<li key=${title}><button type="button" aria-pressed=${start === title} onClick=${() => setStart(start === title ? '' : title)}><${Icon} of=${icon} /><span><b>${title}</b><small>${example}</small></span></button></li>`)}</ul>`}
+        ${known.length > 0 && html`<section class="old-talks"><h3>${rules ? '진행 중' : '지난 대화'}<small>${known.length}</small></h3><ul>${known.map((one) => html`<li key=${one.id}><button type="button" onClick=${() => setId(one.id)}><span><b>${one.title}</b>${one.last && html`<small>${one.last}</small>`}</span>${TONE[one.status] ? html`<${Dot} status=${one.status} />` : one.offer > 0 ? html`<span class="mark ask">적용 대기 ${one.offer}</span>` : rules ? html`<span class="mark done">답변 도착</span>` : html`<time>${ago(one.at)}</time>`}</button></li>`)}</ul></section>`}</div>
+      <footer><${Say} focus rows=${3} label="보내기" note=${rules ? '적용하면 대화 종료' : '회의 목록에도 저장됨'} placeholder=${rules ? '바꾸고 싶은 규칙이나 검사 입력' : '메시지 입력'} head=${start === undefined ? undefined : start && `${start}: `} send=${async (text) => { const made = await api(inGame(game, 'meet'), { text, about }); setId(made.id); }} /></footer></div>`
       : !talk ? html`<${Wait} />` : html`<${Talking} key=${id} game=${game} talk=${talk} placeholder="메시지 입력" />${talk.decided.length > 0 && html`<${DecidedList} game=${game} talk=${talk} />`}`}</aside>`;
 }

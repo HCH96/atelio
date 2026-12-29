@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { configOf, type Game } from '../server/games.ts';
-import { applyOffer, dropOffer, makingOf, meet, offerOf, openOffer, tested } from '../server/meet.ts';
+import { applyOffer, dropOffer, endMeet, isOver, makingOf, meet, offerOf, openOffer, tested } from '../server/meet.ts';
 import { applyChanges, BRIEF, Caught, describe, fileIn, hookOf, readChange, rehearse, rulesView, saveRules, setHook, tryCheck } from '../server/rules.ts';
 
 const AGENTS = '# 프로젝트 규칙\n\n무엇을 만드는지: 시험.\n\n## 구조\n\n- `js/a.js` 값\n\n## 지킬 것\n\n- 외부 파일을 쓰지 않는다. 라이브러리도.\n- 화면에 나오는 글은 한국어다.\n\n문서는 `docs`에 있다.\n';
@@ -142,6 +142,22 @@ test('규칙 대화의 변경은 적용을 눌러야 들어가고, 걸리면 까
   assert.match(meet(one, 'm2').offer?.failed?.text ?? '', /없는 규칙/);
   dropOffer(one, 'm2');
   assert.equal(openOffer(one), undefined);
+});
+
+test('규칙 대화는 적용하거나 취소하면 끝나고, 할 일이 남아 있으면 저절로 끝나지 않는다', async (t) => {
+  const { one, put } = game(t, 'export const A = 1;\n');
+  const talk = (values: object) => { put('.workflow/meets/m1.json', JSON.stringify({ id: 'm1', title: '분리', startedAt: 1, status: 'ready', said: [], decided: [], removed: [], about: { kind: 'rules', id: '규칙', title: '리뷰' }, ...values })); };
+  const over = () => isOver(meet(one, 'm1'));
+  const offer = offerOf(one, [check()]);
+  talk({ offer }); endMeet(one, 'm1', true); assert.equal(over(), false);
+  await applyOffer(one, 'm1'); assert.equal(over(), true);
+  talk({ offer }); dropOffer(one, 'm1'); assert.equal(over(), true);
+  talk({ offer }); endMeet(one, 'm1'); assert.deepEqual([over(), openOffer(one)], [true, undefined]);
+  talk({ status: 'asking' }); endMeet(one, 'm1', true); assert.equal(over(), false);
+  talk({ status: 'thinking' }); endMeet(one, 'm1', true); assert.equal(over(), false); assert.throws(() => endMeet(one, 'm1'), /답변 중/);
+  talk({}); assert.equal(over(), false); endMeet(one, 'm1', true); assert.equal(over(), true);
+  talk({ offer: { ...offer, state: 'applied' } }); assert.equal(over(), true); // 전에 적용한 대화
+  talk({ about: { kind: 'feature', id: 'F01', title: '점프' } }); assert.throws(() => endMeet(one, 'm1'), /규칙 대화만/);
 });
 
 test('검사를 지금 게임에 돌려 본 결과가 남는다', async (t) => {

@@ -40,7 +40,7 @@ function LineForm({ value = '', placeholder, save, drop, close }) {
 /** 맨 앞에 적은 파일 이름은 오른쪽으로 뺀다. */
 const placed = (text) => { const [, file, rest] = /^`([^`]+)`\s+(.+)$/s.exec(text) ?? []; return file ? [rest, file] : [text, '']; };
 
-function RulesLeaf({ game, view, put, talk, talking }) {
+function RulesLeaf({ game, view, put, talkButton }) {
   const { buttons, writing } = useDoc({ doc: { path: 'AGENTS.md', title: '게임 전체 규칙', text: view.text }, save: (text, was) => api(inGame(game, 'rules'), { text, was }) });
   const [adding, setAdding] = useState(false);
   const { lead, parts } = parse(view.text);
@@ -58,7 +58,7 @@ function RulesLeaf({ game, view, put, talk, talking }) {
     return html`<li class=${next ? 'coming' : ''}><p><${Told} text=${text} />${next?.action === 'edit' && html`<span>→ <${Rich} text=${next.text} /></span>`}</p>${next ? html`<span class="keeper soon">${next.action === 'edit' ? '바뀔 규칙' : '삭제될 규칙'}</span>`
       : guard ? html`<span class="keeper on" title=${`${guard.name} 검사: ${guard.text.replaceAll('`', '')}`}><${Icon} of="script" />자동 검사</span>` : html`<span class="keeper" title="스크립트 없음. AI가 읽고 따름">검사 없음</span>`}</li>`;
   };
-  return html`<article class="leaf"><${Title} over="모든 작업에 적용" name="게임 전체 규칙" lead="작업 전 AI가 읽는 문서">${buttons}${!writing && !talking && html`<button type="button" class="btn small" onClick=${() => talk()}><${Icon} of="meet" />대화</button>`}</${Title}>
+  return html`<article class="leaf"><${Title} over="모든 작업에 적용" name="게임 전체 규칙" lead="작업 전 AI가 읽는 문서">${buttons}${!writing && talkButton}</${Title}>
     ${writing || html`<div class="paper-facts"><span>지킬 것 <b>${all.length}</b></span><span>자동 검사 <b>${all.filter(({ text }) => guardOf(text)).length}</b></span></div>
     ${rules.length === 0 && html`<${Box} title="지킬 것"><p class="loose quiet">적힌 규칙 없음</p></${Box}>`}
     ${rules.map((part) => html`<section class="box" key=${part.name}><h3>${part.name || '지킬 것'}<small>${rows(part).length || ''}</small><span class="grow"></span>${part === main && !adding && html`<button type="button" class="btn small" onClick=${() => setAdding(true)}><${Icon} of="plus" />추가</button>`}</h3>
@@ -210,8 +210,8 @@ export function RulesPage({ game, state, id = 'rules' }) {
   const name = now === 'rules' ? '게임 전체 규칙' : now === 'order' ? '전체 순서' : view.steps[index].name;
   const about = { kind: 'rules', id: '규칙', title: name };
   const put = (values) => api(inGame(game, 'rules/change'), { change: change(values), stamp: view.stamp });
-  const talk = () => setTalking({ key: Date.now() });
-  const talkButton = !talking && html`<button type="button" class="btn small" onClick=${() => talk()}><${Icon} of="meet" />대화</button>`;
+  const going = state.ruleTalks.filter((one) => !one.about.make).length;
+  const talkButton = !talking && html`<button type="button" class="btn small" title=${going > 0 ? `진행 중인 대화 ${going}개` : ''} onClick=${() => setTalking({ key: Date.now() })}><${Icon} of="meet" />대화${going > 0 && html` <b>${going}</b>`}</button>`;
   const structure = parse(view.text).parts;
   const items = (test) => structure.filter(({ name: part }) => test(part)).reduce((sum, { rows }) => sum + rows.filter(({ kind }) => kind === 'item').length, 0);
   const places = items((part) => part === '구조');
@@ -222,7 +222,7 @@ export function RulesPage({ game, state, id = 'rules' }) {
     <div class="rules-body">
       <div class="rules-seat"><div class="paper-list"><select aria-label="규칙과 단계 선택" value=${now} onChange=${(event) => pick(event.target.value)}>${entries.map(([key, title, note, number]) => html`<option value=${key}>${number ? `${number} ` : ''}${title} ${typeof note === 'string' ? `(${note})` : SCRIPT.includes(key) ? '(스크립트)' : '(AI)'}</option>`)}</select>
         <nav class="paper-nav rules-nav" aria-label="규칙 목차">${tab(entries[0])}<h3>검증 절차</h3>${entries.slice(1).map(tab)}</nav>
-        ${now === 'rules' ? html`<${RulesLeaf} key=${game} game=${game} view=${view} put=${put} talk=${talk} talking=${talking} />` : now === 'order' ? html`<${OrderLeaf} key="order" game=${game} view=${view} talkButton=${talkButton} />`
+        ${now === 'rules' ? html`<${RulesLeaf} key=${game} game=${game} view=${view} put=${put} talkButton=${talkButton} />` : now === 'order' ? html`<${OrderLeaf} key="order" game=${game} view=${view} talkButton=${talkButton} />`
           : now === 'checks' ? html`<${ChecksLeaf} key="checks" game=${game} view=${view} step=${view.steps[index]} put=${put} talkButton=${talkButton} />`
             : html`<${StepLeaf} key=${now} game=${game} view=${view} step=${view.steps[index]} number=${index + 1} put=${put} talkButton=${talkButton} />`}</div></div>${talking && html`<${SideTalk} key=${talking.key} game=${game} state=${state} about=${about} close=${() => setTalking(undefined)} />`}</div></div>`;
 }

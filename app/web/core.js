@@ -97,13 +97,16 @@ export function Button({ run, kind = '', small, disabled, children, title }) {
 export const named = (text, names = {}) => text.replace(/\s*\((?:F\d+\s*)?R\d+(?:[,~ ]+(?:F\d+\s*)?R\d+)*\)/g, '').replace(/\b(F\d{2,})(?:-\d+)?\b(?:의)?(?: ?R\d+(?:[~,] ?R\d+)*)?/g, (whole, id) => (names[id] ? `「${names[id].name}」` : whole));
 
 /** 엔터로 보내고, 줄을 바꾸려면 시프트와 엔터를 누른다. */
-export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep, empty, cancel, draft = '' }) {
+export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', disabled, keep, empty, cancel, draft = '', head, note }) {
   const [text, setText] = useState(() => (keep && sessionStorage.getItem(keep)) || draft);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const box = useRef();
   useEffect(() => { if (focus) box.current?.focus(); }, []);
   const type = (value) => { setText(value); if (keep) sessionStorage.setItem(keep, value); };
+  // 머리말을 바꿔 골라도 적던 글은 그대로 둔다.
+  const led = useRef('');
+  useEffect(() => { if (head === undefined) return; type(head + (text.startsWith(led.current) ? text.slice(led.current.length) : text)); led.current = head; box.current?.focus(); }, [head]);
   const submit = async () => {
     if (busy || disabled || (!empty && !text.trim())) return void box.current?.focus();
     setBusy(true);
@@ -114,7 +117,7 @@ export function Say({ send, placeholder, label, rows = 2, focus, kind = 'main', 
   return html`<form class="say" onSubmit=${(event) => { event.preventDefault(); submit(); }}>
     <textarea ref=${box} rows=${rows} value=${text} placeholder=${placeholder} aria-label=${placeholder} onInput=${(event) => type(event.target.value)}
       onKeyDown=${(event) => { if (event.key !== 'Escape') event.stopPropagation(); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } }}></textarea>
-    <button class=${`btn ${kind}`} aria-busy=${busy} disabled=${busy || disabled || (!empty && !text.trim())}>${label}</button>
+    ${note && html`<small>${note}</small>`}<button class=${`btn ${kind}`} aria-busy=${busy} disabled=${busy || disabled || (!empty && !text.trim())}>${label}</button>
     ${cancel && html`<button type="button" class="btn" onClick=${cancel}>취소</button>`}
     ${error && html`<p class="problem" role="alert">${error}</p>`}
   </form>`;

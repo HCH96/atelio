@@ -19,7 +19,7 @@ import { branches, commit, commits, undoDoc } from './gitlog.ts';
 import { ensureLoop, resumeNow, startLoop, stopLoop, quitRunning } from './loop.ts';
 import { mapJob, resumeMap, startMap } from './map.ts';
 import { changeSettings, createProject, defaults, findGame, forget, freeName, inspect, listGames, openProject, recent, resumeSetup, saveCover, settingsOf, setupOf, templates, touch, verify, type Game, type Options } from './projects.ts';
-import { applyOffer, basesOf, dropDecided, dropOffer, editDecided, handDecided, handProto, makingOf, meet, meetProtos, meets, openOffer, protoMeet, resumeMeets, retryMeet, sayMeet, startMeet, type About, type Meet, type To } from './meet.ts';
+import { applyOffer, basesOf, dropDecided, dropOffer, editDecided, endMeet, handDecided, handProto, isOver, makingOf, meet, meetProtos, meets, openOffer, protoMeet, resumeMeets, retryMeet, sayMeet, startMeet, type About, type Meet, type To } from './meet.ts';
 import { applyProto, approvePlanItem, dropPlan, editPlan, planDetail, plans, protoPlan, retryPlan, sayPlan, trackPlan } from './plan.ts';
 import { advise, profile } from './profile.ts';
 import { deleteProto, dropProto, makeReal, playProto, proto, protoRatio, protos, restoreProto, resumeProtos, retryProto, sayProto, shootProtos, startProto } from './proto.ts';
@@ -46,10 +46,11 @@ const trying = (game: Game, tasks: { id: string; status: string }[]) => [...fixe
 
 /** 메뉴의 숫자와 같은 것을 센다. 한도가 풀리면 알아서 다시 하는 것은 세지 않는다. */
 const needsOf = (game: Game, tasks: ReturnType<typeof taskViews>): number => tasks.filter(({ status }) => ['ask', 'plan', 'stuck'].includes(status)).length
-  + meets(game).filter(({ status, retryAt }) => ['asking', 'failed'].includes(status) && !retryAt).length + plans(game).filter(({ status, retryAt }) => ['asking', 'ready', 'failed'].includes(status) && !retryAt).length
+  + meets(game).filter((item) => ['asking', 'failed'].includes(item.status) && !item.retryAt && !isOver(item)).length + plans(game).filter(({ status, retryAt }) => ['asking', 'ready', 'failed'].includes(status) && !retryAt).length
   + trying(game, tasks).length + feedbacks(game).filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).length;
 
-const meetList = (game: Game) => meets(game).map(({ id, title, status, said, retryAt, decided, about, protos: made }) => ({ id, title, status, proto: meetProtos({ protos: made } as Meet).at(-1)?.status, at: said.at(-1)?.at, retryAt, open: decided.filter(({ to }) => !to).length, about }));
+const meetList = (game: Game, rules = false) => meets(game).filter((item) => (item.about?.kind === 'rules') === rules && !isOver(item)).map(({ id, title, status, said, retryAt, decided, about, offer, protos: made }) => ({ id, title, status, proto: meetProtos({ protos: made } as Meet).at(-1)?.status, at: said.at(-1)?.at, retryAt, open: decided.filter(({ to }) => !to).length, about,
+  ...(about && { last: said.at(-1)?.text.replace(/[`*#]/g, '').trim().split('\n')[0].slice(0, 80), offer: offer?.state === 'open' ? offer.changes.length : 0 }) }));
 
 function gameState(game: Game) {
   const tasks = taskViews(game);
@@ -57,7 +58,7 @@ function gameState(game: Game) {
     id: game.id, name: game.name, engine: { id: engineIdOf(game), name: engineOf(game).name, can: engineOf(game).can }, opening: openingOf(game), ratio: ratioOf(game).ratio, loop: loopView(game), problem: committed(game).problem, tasks: tasks.map((task) => (task.status === 'running' ? { ...task, activity: activity(game, task.id) } : task)),
     feedback: feedbacks(game).filter(({ status }) => status !== 'dropped').slice(0, 60).map(({ session: _, usage: __, talked: ___, background: ____, edits: _____, paper: ______, ...item }) => item),
     dropped: feedbacks(game).filter(({ status, droppedAt, way }) => status === 'dropped' && droppedAt && !way).sort((a, b) => b.droppedAt! - a.droppedAt!).slice(0, 8).map(({ id, text, droppedAt }) => ({ id, text, droppedAt })),
-    meets: meetList(game), plans: plans(game),
+    meets: meetList(game), ruleTalks: meetList(game, true), plans: plans(game),
     // 플레이하며 요청해서 생긴 작업. 작업 화면이 기획의 작업과 나눠 보인다.
     asked: feedbacks(game).flatMap(({ from, task }) => (from !== 'meet' && task ? [task] : [])), notify: configOf(game).notify.type,
     toTry: trying(game, tasks), names: Object.fromEntries(features(game).map(({ id, name, category }) => [id, { name, category }])), slots: configOf(game).slots, map: mapJob(game), setup: setupOf(game),
@@ -88,7 +89,7 @@ const GET: Record<string, Handler> = {
   start: () => { const { location, options } = defaults(); return { engines: templates(), location, options, name: freeName(location, '새 게임') }; },
   'game/*': inGame((game) => gameState(game)),
   /** 프로젝트 없는 회의. 화면이 게임과 같은 모양으로 읽는다. */
-  lobby: () => ({ meets: meetList(LOBBY), plans: [], tasks: [], feedback: [], notify: 'windows' }),
+  lobby: () => ({ meets: meetList(LOBBY), ruleTalks: [], plans: [], tasks: [], feedback: [], notify: 'windows' }),
   'game/*/settings': inGame((game) => ({ ...settingsOf(game), ratio: ratioOf(game) })),
   'game/*/task/*': inGame((game, _, [id]) => ({ ...(taskDetail(game, id) ?? { missing: true }), asks: asksOf(game, id), said: feedbacks(game).find(({ task }) => task === id) })),
   'game/*/task/*/log/*': inGame((game, _, [id, file]) => taskLog(game, id, file)),
@@ -159,6 +160,7 @@ const POST: Record<string, Handler> = {
   'game/*/meet/*/retry': inMeet((game, _, [id]) => retryMeet(game, id)),
   'game/*/meet/*/proto': inMeet((game, body, [id]) => ({ id: protoMeet(game, id, word(body, 'text'), word(body, 'from')).id })),
   'game/*/meet/*/proto/*/hand': inMeet((game, body, [id, which]) => handProto(game, id, which, { name: word(body, 'name') || undefined, engine: word(body, 'engine') || undefined, version: word(body, 'version') || undefined, split: body.split !== false })),
+  'game/*/meet/*/end': inGame((game, body, [id]) => endMeet(game, id, body.idle === true)),
   'game/*/meet/*/offer/apply': inGame((game, _, [id]) => applyOffer(game, id)),
   'game/*/meet/*/offer/drop': inGame((game, _, [id]) => dropOffer(game, id)),
   'game/*/rules': inGame((game, body) => saveRules(game, word(body, 'text'), word(body, 'was'))),

@@ -96,6 +96,7 @@ export function Work({ game, state }) {
   // 다른 화면에서 답할 것도 여기서 다 보인다. 메뉴의 숫자를 더한 것과 같다.
   const away = [...plans.map((one) => ({ to: link(game, 'plan', one.id), title: one.title, what: { asking: '기획 질문', ready: '기획 승인', failed: '기획 중단' }[one.status] })),
     ...state.meets.filter(({ status }) => status === 'asking' || status === 'failed').map((one) => ({ to: link(game, 'meet', one.id), title: one.title, what: one.status === 'asking' ? '회의 질문' : '회의 중단' })),
+    ...state.ruleTalks.filter(({ status, retryAt }) => ['asking', 'failed'].includes(status) && !retryAt).map((one) => ({ to: link(game, 'rules', one.about.make ? 'checks' : 'rules'), title: one.title, what: one.status === 'asking' ? '규칙 대화 질문' : '규칙 대화 중단' })),
     ...(state.toTry ?? []).map((one) => ({ to: link(game, 'play'), title: one.name, what: '플레이 확인' })),
     ...state.feedback.filter(({ status, retryAt, from }) => from !== 'meet' && ['ready', 'failed'].includes(status) && !retryAt).map((one) => ({ to: link(game, 'play'), title: one.text, what: one.status === 'ready' ? '수정 승인' : '수정 중단' }))];
   const turns = mine.length + away.length;

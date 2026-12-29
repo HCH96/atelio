@@ -341,8 +341,30 @@ body:has(.side-talk :focus) .ask-send kbd { display: none; }
 .side-talk .talk-body { padding: var(--g4); }
 .side-talk .talking > footer { padding: 0 var(--g4) var(--g4); }
 .side-talk .decided-list { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--edge); }
-.talk-first { display: grid; gap: var(--g4); padding: var(--g4); }
-.old-talks { display: grid; gap: var(--g1); }
+.talk-first { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.talk-start { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--g4); min-height: 0; padding: var(--g5) var(--g4) var(--g4); overflow: auto; }
+.talk-start h2 { font-size: var(--t3); }
+.talk-start h2 + p { margin-top: var(--g1); }
+.talk-start li button { display: flex; align-items: center; gap: var(--g3); width: 100%; text-align: left; }
+.talk-start li button > span:not(.mark) { flex: 1; min-width: 0; }
+.talk-start li :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-start :is(small, time, .ico) { color: var(--text2); }
+.talk-start :is(small, time) { font-size: var(--t1); }
+.talk-start :is(.mark, time) { flex: none; }
+.talk-start .mark .ico { color: inherit; }
+.starts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g2); }
+.starts button { padding: var(--g3); border: 1px solid var(--edge); border-radius: var(--r2); background: var(--s2); }
+.starts button:hover { border-color: var(--edge2); background: var(--s3); }
+.starts button[aria-pressed=true] { border-color: var(--text); }
+.old-talks h3 { display: flex; justify-content: space-between; padding-bottom: var(--g2); border-bottom: 1px solid var(--edge); font-size: var(--t1); }
+.old-talks li { border-bottom: 1px solid var(--edge); }
+.old-talks button { padding: var(--g3) 0; border: 0; background: none; }
+.old-talks button:hover { background: var(--hover); }
+.talk-first > footer { padding: 0 var(--g4) var(--g4); }
+.talk-first .say { padding: var(--g3); border: 1px solid var(--edge2); border-radius: var(--r2); background: var(--bg); }
+.talk-first .say:focus-within { border-color: var(--text2); }
+.talk-first .say textarea { flex-basis: 100%; padding: 0; border: 0; outline: 0; background: none; resize: none; }
+.talk-first .say small { flex: 1; align-self: center; color: var(--text2); font-size: var(--t1); }
 
 /* ---- 문서 ---- */
 .doc-pane { display: flex; flex-direction: column; overflow: hidden; }
