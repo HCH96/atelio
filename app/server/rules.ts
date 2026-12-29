@@ -121,12 +121,12 @@ const STANDARD = [
   { name: '린터', own: /린터|lint/i, stop: /미사용 변수|안 쓰는 변수/, text: '미사용 변수, 선언하지 않은 이름' },
   { name: '화면 분리', own: /화면.{0,3}분리/, stop: /로직 코드의 화면|화면.{0,3}분리/, text: '로직 코드의 화면 직접 접근' },
 ] as const;
-export interface Standard { name: string; text: string; by: 'compiler' | 'check' | 'none'; /** 함께 보는 검사의 이름 */ check?: string; files?: string[] }
+export interface Standard { name: string; text: string; by: 'compiler' | 'check' | 'none'; /** 함께 보는 검사의 이름 */ check?: string; rule?: string; files?: string[] }
 export function standardOf(checks: { name: string; stops: Stop[] }[], guards: Guard[]): Standard[] {
   return STANDARD.flatMap(({ name, own, stop, text }): Standard[] => {
     if (checks.some((check) => own.test(check.name))) return [];
     const guard = guards.find((one) => one.name === name);
-    if (guard) return [{ name, text: guard.text, by: 'compiler', files: guard.files }];
+    if (guard) return [{ name, text: guard.text, by: 'compiler', rule: guard.rule, files: guard.files }];
     const check = checks.find(({ stops }) => stops.some((one) => stop.test(one.text)));
     return [{ name, text, ...(check ? { by: 'check', check: check.name } : { by: 'none' }) }];
   });

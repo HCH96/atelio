@@ -78,7 +78,7 @@ export interface OpenRequest {
 }
 
 /** 검사 스크립트가 아니라 컴파일러가 막는 것. 규칙 화면에 검사와 나란히 보인다. */
-export interface Guard { name: '린터' | '화면 분리'; text: string; /** 그렇게 정해 둔 파일 */ files: string[] }
+export interface Guard { name: '린터' | '화면 분리'; text: string; /** 이것이 지켜 주는 규칙의 글 */ rule: string; /** 그렇게 정해 둔 파일 */ files: string[] }
 
 /** engines/<엔진>/engine.ts의 engine */
 export interface Engine {

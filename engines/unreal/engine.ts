@@ -49,8 +49,8 @@ function guards(root: string): Guard[] {
   const lint = modules.map((name) => `Source/${name}/${name}.h`).filter((file) => has(file, /#pragma warning\(error:[^)]*\b4189\b/));
   const split = modules.map((name) => `Source/${name}/${name}.Build.cs`).filter((file) => /Logic\.Build\.cs$/.test(file) && existsSync(join(root, file)) && !has(file, SCREEN));
   return [
-    ...(lint.length > 0 ? [{ name: '린터' as const, text: '미사용 변수, 선언하지 않은 이름', files: lint }] : []),
-    ...(split.length > 0 ? [{ name: '화면 분리' as const, text: '로직 모듈의 엔진, UI 모듈 참조', files: split }] : []),
+    ...(lint.length > 0 ? [{ name: '린터' as const, text: '미사용 변수, 선언하지 않은 이름', rule: '안 쓰는 변수를 남기지 않는다.', files: lint }] : []),
+    ...(split.length > 0 ? [{ name: '화면 분리' as const, text: '로직 모듈의 엔진, UI 모듈 참조', rule: '게임 규칙 코드는 액터, 입력, 화면을 쓰지 않는다.', files: split }] : []),
   ];
 }
 

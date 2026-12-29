@@ -75,8 +75,8 @@ function guards(root: string): Guard[] {
   const lint = files.filter((file) => file.endsWith('csc.rsp') && /^-warnaserror\+?(?:$|:.*CS0219)/m.test(readFileSync(join(root, file), 'utf8')));
   const split = files.filter((file) => file.endsWith('.asmdef') && json<{ noEngineReferences?: boolean }>(join(root, file))?.noEngineReferences === true);
   return [
-    ...(lint.length > 0 ? [{ name: '린터' as const, text: '미사용 변수, 선언하지 않은 이름', files: lint }] : []),
-    ...(split.length > 0 ? [{ name: '화면 분리' as const, text: '로직 코드의 유니티 엔진 참조', files: split }] : []),
+    ...(lint.length > 0 ? [{ name: '린터' as const, text: '미사용 변수, 선언하지 않은 이름', rule: '안 쓰는 변수를 남기지 않는다.', files: lint }] : []),
+    ...(split.length > 0 ? [{ name: '화면 분리' as const, text: '로직 코드의 유니티 엔진 참조', rule: '게임 규칙 코드는 `UnityEngine`을 쓰지 않는다.', files: split }] : []),
   ];
 }
 

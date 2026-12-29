@@ -12,7 +12,7 @@
     "runTests": { "name": "새 테스트", "run": "node --test {files}" },
     "checks": [
       { "name": "규칙", "run": "node checks/rules.mjs", "about": "게임 규칙", "stops": [{ "text": "외부 파일 로드", "rule": "외부 파일, 라이브러리, 빌드 도구를 쓰지 않는다." }] },
-      { "name": "린터", "run": "node checks/lint.mjs", "about": "변수와 이름", "stops": [{ "text": "미사용 변수" }, { "text": "선언하지 않은 이름" }, { "text": "문법 오류" }] },
+      { "name": "린터", "run": "node checks/lint.mjs", "about": "변수와 이름", "stops": [{ "text": "미사용 변수", "rule": "안 쓰는 변수를 남기지 않는다." }, { "text": "선언하지 않은 이름" }, { "text": "문법 오류" }] },
       { "name": "화면 분리", "run": "node checks/split.mjs", "about": "코드 구조", "stops": [{ "text": "로직 코드의 화면, 입력, 저장소 직접 접근", "rule": "`src/logic/`의 게임 규칙 코드는 화면, 입력, 저장소를 직접 쓰지 않고 `src/ui/`, `src/save/`를 불러오지 않는다." }] },
       { "name": "테스트", "run": "node --test \"tests/**/*.test.mjs\"" }
     ]

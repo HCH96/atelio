@@ -35,6 +35,7 @@ test('웹: 세 검사가 들어가고, 화면 분리를 빼면 검사와 규칙 
   const names = (game: typeof on) => rulesView(game).checks.filter(({ type }) => type === 'static').map(({ name }) => name);
   assert.deepEqual(names(on), ['규칙', '린터', '화면 분리']);
   assert.deepEqual(rulesView(on).standard, []);
+  assert.ok(rulesView(on).checks[1].stops.some(({ rule }) => rule));
   assert.deepEqual(names(off), ['규칙', '린터']);
   assert.deepEqual(rulesView(off).standard.map(({ name, by }) => [name, by]), [['화면 분리', 'none']]);
   assert.equal(existsSync(join(off.root, 'checks/split.mjs')), false);
@@ -84,6 +85,7 @@ for (const [id, file] of [['unity', 'Assets/Logic/Game.Logic.asmdef'], ['unreal'
     const guards = engine.guards!(root);
     assert.deepEqual(guards.map(({ name }) => name), ['린터', '화면 분리']);
     assert.ok(guards[1].files.includes(file));
+    for (const { rule } of guards) assert.ok(readFileSync(join(root, 'AGENTS.md'), 'utf8').includes(rule), rule);
     assert.deepEqual(run(root, 'checks/rules.mjs'), { ok: true, text: '' });
     const config = () => JSON.parse(readFileSync(join(root, 'workflow.config.json'), 'utf8')) as { paths: { protected: string[] } };
     assert.ok(config().paths.protected.includes(file));
@@ -97,5 +99,5 @@ test('정적 검사: 제 이름의 검사가 있으면 그 줄로 보이고, 없
   const check = (name: string, text: string) => ({ name, stops: [{ text }] });
   assert.deepEqual(standardOf([check('규칙', '로직 코드의 화면, 저장소 직접 접근')], []).map(({ name, by, check: at }) => [name, by, at]), [['린터', 'none', undefined], ['화면 분리', 'check', '규칙']]);
   assert.deepEqual(standardOf([check('규칙', '외부 파일 로드'), check('린터 (변수와 이름)', '미사용 변수')], []).map(({ name }) => name), ['화면 분리']);
-  assert.deepEqual(standardOf([], [{ name: '화면 분리', text: '엔진 참조', files: ['a.asmdef'] }]).map(({ by }) => by), ['none', 'compiler']);
+  assert.deepEqual(standardOf([], [{ name: '화면 분리', text: '엔진 참조', rule: '', files: ['a.asmdef'] }]).map(({ by }) => by), ['none', 'compiler']);
 });

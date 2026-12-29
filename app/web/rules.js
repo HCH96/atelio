@@ -44,7 +44,8 @@ function RulesLeaf({ game, view, put, talkButton }) {
   const { buttons, writing } = useDoc({ doc: { path: 'AGENTS.md', title: '게임 전체 규칙', text: view.text }, save: (text, was) => api(inGame(game, 'rules'), { text, was }) });
   const [adding, setAdding] = useState(false);
   const { lead, parts } = parse(view.text);
-  const guards = view.checks.flatMap(({ name, stops }) => stops.filter(({ rule }) => rule).map(({ rule, text }) => ({ name, text, rule: rule.replace(/\s+/g, '') })));
+  const guards = view.checks.flatMap(({ name, stops }) => stops.filter(({ rule }) => rule).map(({ rule, text }) => ({ name, text, rule: rule.replace(/\s+/g, '') })))
+    .concat(view.standard.filter(({ rule }) => rule).map(({ name, text, rule }) => ({ name, text, rule: rule.replace(/\s+/g, ''), compiler: true })));
   const guardOf = (text) => { const flat = text.replace(/\s+/g, ''); return guards.find(({ rule }) => flat.includes(rule)); };
   const coming = (view.offer?.changes ?? []).filter(({ kind }) => kind === 'rule');
   const isPlace = ({ name }) => name === '구조';
@@ -56,10 +57,10 @@ function RulesLeaf({ game, view, put, talkButton }) {
     const guard = guardOf(text);
     const next = coming.find(({ action, target }) => action !== 'add' && target && (same(target, text) || text.replace(/\s+/g, '').startsWith(target.replace(/\s+/g, ''))));
     return html`<li class=${next ? 'coming' : ''}><p><${Told} text=${text} />${next?.action === 'edit' && html`<span>→ <${Rich} text=${next.text} /></span>`}</p>${next ? html`<span class="keeper soon">${next.action === 'edit' ? '바뀔 규칙' : '삭제될 규칙'}</span>`
-      : guard ? html`<span class="keeper on" title=${`${guard.name} 검사: ${guard.text.replaceAll('`', '')}`}><${Icon} of="script" />자동 검사</span>` : html`<span class="keeper" title="스크립트 없음. AI가 읽고 따름">검사 없음</span>`}</li>`;
+      : guard ? html`<span class="keeper on" title=${`${guard.name} 검사: ${guard.text.replaceAll('`', '')}`}><${Icon} of="script" />${guard.compiler ? '컴파일러 차단' : '자동 검사'}</span>` : html`<span class="keeper" title="스크립트 없음. AI가 읽고 따름">검사 없음</span>`}</li>`;
   };
   return html`<article class="leaf"><${Title} over="모든 작업에 적용" name="게임 전체 규칙" lead="작업 전 AI가 읽는 문서">${buttons}${!writing && talkButton}</${Title}>
-    ${writing || html`<div class="paper-facts"><span>지킬 것 <b>${all.length}</b></span><span>자동 검사 <b>${all.filter(({ text }) => guardOf(text)).length}</b></span></div>
+    ${writing || html`<div class="paper-facts"><span>지킬 것 <b>${all.length}</b></span><span>자동 검사 <b>${all.filter(({ text }) => guardOf(text) && !guardOf(text).compiler).length}</b></span></div>
     ${rules.length === 0 && html`<${Box} title="지킬 것"><p class="loose quiet">적힌 규칙 없음</p></${Box}>`}
     ${rules.map((part) => html`<section class="box" key=${part.name}><h3>${part.name || '지킬 것'}<small>${rows(part).length || ''}</small><span class="grow"></span>${part === main && !adding && html`<button type="button" class="btn small" onClick=${() => setAdding(true)}><${Icon} of="plus" />추가</button>`}</h3>
       ${part === main && adding && html`<${LineForm} placeholder="예: 적 능력치는 데이터 파일에만 작성" save=${(text) => put({ section: part.name, text })} close=${() => setAdding(false)} />`}
