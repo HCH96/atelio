@@ -4,7 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameTimeTest, "Game.GameRules.Time", EAutomationTestFlags::ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameTimeTest, "Game.GameRules.Time", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FGameTimeTest::RunTest(const FString&)
 {
 	FGameRules Rules;

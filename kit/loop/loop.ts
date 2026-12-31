@@ -2,8 +2,10 @@
 //   가벼움: 구현 → 자동 검사 → 합치기
 //   보통:   (테스트 작성 → 테스트 검사 →) 구현 → 자동 검사 → 리뷰 → 합치기. 테스트 단계는 [테스트], [유지] 조건이 있을 때만
 //   무거움: (계획 → 사람의 승인 →) 테스트 작성 → 테스트 검사 → 구현 → 자동 검사 → 리뷰 → 합치기. 작업 문서에 승인받은 계획이 있으면 계획 단계를 건너뛴다
+// 씬이나 블루프린트처럼 합칠 수 없는 파일은 파일마다 잠근다. 잠근 작업만 에디터를 켜서 바꾸고, 메인에 합친 뒤에 푼다.
 // 슬롯 수만큼 동시에 돌고, 리뷰까지 끝난 작업은 슬롯을 비우고 합치기 줄에 선다. 합치기는 한 번에 하나만 한다.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { AiRequest, AiResult, CallAi } from './ai.ts';
 import type { Config, ModelChoice, Role } from './config.ts';
@@ -11,12 +13,13 @@ import { eventWriter, type EventData, type FixCause, type State, type Step } fro
 import { execShell, outputText, tail } from './exec.ts';
 import { Git, type Worktree } from './git.ts';
 import type { Notifier } from './notify.ts';
-import { matchesAny, sharedFiles } from './paths.ts';
+import { matchesAny, pathProblem, sharedFiles } from './paths.ts';
 import {
-  ANSWER_SCHEMA, answerPrompt, CHECK_TESTS_SCHEMA, checkTestsPrompt, HANDED, IMPLEMENT_SCHEMA, implementPrompt, isAnswers, isImplementation, isPlan,
+  ANSWER_SCHEMA, answerPrompt, CHECK_TESTS_SCHEMA, checkTestsPrompt, EDITED, HANDED, IMPLEMENT_FILES_SCHEMA, IMPLEMENT_SCHEMA, implementPrompt, isAnswers, isImplementation, isPlan,
   isReview, isTestReview, isTestsAnswer, PLAN_SCHEMA, planPrompt, planText,
-  REVIEW_SCHEMA, reviewConditions, reviewFailures, reviewPrompt, TESTS_SCHEMA, testsPrompt, type Document, type Implementation, type NewQuestion,
+  REVIEW_SCHEMA, reviewConditions, reviewFailures, reviewPrompt, TESTS_SCHEMA, testsPrompt, type Document, type EditorFiles, type Implementation, type NewQuestion,
 } from './prompts.ts';
+import type { EditorDriver, OpenedEditor } from '../../engines/common.ts';
 import { driverOf } from '../../engines/index.ts';
 import { capture, ratioFor, screenCommand, SHOTS_FOLDER, startScreen } from './screen.ts';
 import { acquireLock, STOP_FILE, Store, storeStamp, type CodePlace, type Phase, type Question, type TaskRecord } from './store.ts';
@@ -28,6 +31,8 @@ export interface LoopTools {
   log: (message: string) => void;
   /** 모든 모델이 사용 한도에 걸렸을 때 풀리기를 기다린다. 이어서 할 수 있으면 true, 사람이 멈추면 false. 없으면 기다리지 않고 멈춘다. */
   waitForLimit?: (reason: string, until: number | undefined) => Promise<boolean>;
+  /** 엔진의 에디터 대신 쓸 것. 루프를 시험할 때 쓴다. */
+  editor?: EditorDriver;
 }
 
 export interface LoopSummary {
@@ -62,6 +67,10 @@ const POLL_MS = 2000;
 const MAX_MERGE_FAILURES = 3;
 /** 한 작업의 질문에 AI가 대신 답하는 횟수. 넘으면 사람에게 넘긴다. AI끼리 묻고 답하기만 되풀이하지 않게 한다. */
 const MAX_AI_ANSWERS = 3;
+/** 한 작업이 에디터 파일을 더 달라고 할 수 있는 횟수. 넘으면 실패한 시도로 센다. */
+const MAX_FILE_REQUESTS = 5;
+/** 리뷰에 넣을 에디터 파일 하나의 변경 줄 수. 씬 하나가 수만 줄일 수 있다. */
+const MOST_SCENE_LINES = 1500;
 
 interface Failure {
   step: Step;
@@ -82,7 +91,7 @@ function firstPhase(task: Task, record: TaskRecord): Phase {
 
 /** 워크트리를 버리고 처음 단계부터 다시 하게 한다. 승인받은 계획은 남는다. */
 function restart(task: Task, record: TaskRecord): void {
-  Object.assign(record, { phase: firstPhase(task, record), prepared: false, testFiles: [], testAttempts: 0, testFailure: '', testRun: '', alreadyMet: [], parked: undefined });
+  Object.assign(record, { phase: firstPhase(task, record), prepared: false, behind: false, begun: undefined, testFiles: [], testAttempts: 0, testFailure: '', testRun: '', alreadyMet: [], parked: undefined });
 }
 
 /** 작업 하나를 처리하는 동안 함께 쓰는 것 */
@@ -105,6 +114,7 @@ const isHeavy = (task: Task, record: TaskRecord): boolean => task.grade === 'hea
 const isApproved = (task: Task, record: TaskRecord): boolean => record.approved || (record.raised === undefined && task.plan !== '');
 /** 리뷰까지 통과해 합치기만 남았는지 */
 const isFinished = ({ prepared, phase }: TaskRecord): boolean => prepared && phase === 'merge';
+const unique = (files: string[]): string[] => [...new Set(files)];
 const branchOf = (id: string): string => `atelio/${id}`;
 
 class Loop {
@@ -131,6 +141,7 @@ class Loop {
   private readonly running = new Map<string, { task: Task; kind: 'work' | 'merge'; done: Promise<void> }>();
   /** 멈추는 이유. 정해지면 하던 단계까지만 하고 새 단계를 시작하지 않는다. */
   private stopped: string | undefined;
+  private editor: EditorDriver | undefined;
 
   constructor(root: string, config: Config, tools: LoopTools) {
     this.root = root;
@@ -150,6 +161,7 @@ class Loop {
     if (uncommitted.length > 0) this.tools.log(`커밋하지 않은 작업 문서는 쓰지 않음: ${uncommitted.join(', ')}`);
 
     rmSync(join(this.root, STOP_FILE), { force: true });
+    this.editor = this.tools.editor ?? (await driverOf(this.config.engine)).editor;
     for (;;) {
       this.emit({ type: 'run', action: 'start', slots: this.config.slots });
       tasks = await this.runOnce(tasks);
@@ -182,6 +194,7 @@ class Loop {
         this.register(tasks);
         if (!this.stopped) {
           this.startMerge(tasks); // 메인이 그대로면 바로 합쳐지므로, 새 작업이 최신 메인에서 시작한다.
+          this.untangle(tasks);
           this.fillSlots(tasks);
         }
         if (this.running.size === 0) break;
@@ -271,21 +284,43 @@ class Loop {
   private holders(tasks: Task[], merged: Set<string>, self: Task): { task: Task; record: TaskRecord }[] {
     const all = new Map([...tasks, ...[...this.running.values()].map(({ task }) => task)].map((task) => [task.id, task]));
     return [...all.values()].filter(({ id }) => id !== self.id && !merged.has(id)).map((task) => ({ task, record: this.store.load(task.id) }))
-      .filter(({ task, record }) => this.running.has(task.id) || (record.prepared && record.status === 'ready'));
+      .filter(({ task, record }) => this.running.has(task.id) || (record.prepared && record.status !== 'done'));
   }
 
-  /** 먼저 끝나야 하는 작업과 겹치는 파일. 시작 전이면 쓸 파일 전체를, 끝난 뒤면 목록에 없는데 바꾼 파일만 비교한다. */
+  /** 에디터로만 바꾸는 파일의 경로 규칙. 아예 고치지 못하게 막은 것은 뺀다. */
+  private get editorOnly(): string[] {
+    const { exclusive = [], protected: locked } = this.config.paths;
+    return exclusive.filter((path) => !locked.includes(path));
+  }
+
+  private scenes(files: string[]): string[] {
+    return files.filter((file) => matchesAny(file, this.editorOnly));
+  }
+
+  /** 잠근 파일과 함께 바꿔도 되는 파일까지 */
+  private covered(locks: string[]): string[] {
+    return unique(locks.flatMap((file) => [file, ...this.editor?.covers(file) ?? []]));
+  }
+
+  /** 쓰기로 했는데 아직 잠그지 못한 에디터 파일. 작업 문서에 적힌 것은 시작할 때, 도중에 필요해진 것은 그때 잠근다. */
+  private unlocked(task: Task, record: TaskRecord): string[] {
+    return unique([...this.scenes(task.files), ...record.wants]).filter((file) => !record.locks.includes(file));
+  }
+
+  /** 다른 작업이 바꾸면 안 되는 파일. 에디터 파일은 문서에 적혀 있어도 잠갔을 때만 센다. */
+  private heldFiles({ files }: Task, record: TaskRecord): string[] {
+    const scenes = this.scenes(files);
+    return unique([...files.filter((file) => !scenes.includes(file)), ...record.changed, ...this.covered(record.locks)]);
+  }
+
+  /** 먼저 끝나야 하는 작업과 겹치는 파일. 시작 전이면 쓸 파일 전체를, 일하는 중이면 새로 잠글 파일을, 끝난 뒤면 목록에 없는데 바꾼 파일만 비교한다. */
   private blockers(tasks: Task[], merged: Set<string>, task: Task): { task: Task; record: TaskRecord; files: string[] }[] {
     const record = this.store.load(task.id);
-    const { exclusive = [] } = this.config.paths;
-    const wanted = isFinished(record) ? record.changed.filter((file) => !matchesAny(file, task.files)) : [...new Set([...task.files, ...record.changed])];
+    const wanted = isFinished(record) ? record.changed.filter((file) => !matchesAny(file, [...task.files, ...this.covered(record.locks)]))
+      : record.prepared ? this.unlocked(task, record) : unique([...task.files, ...record.changed, ...record.wants]);
+    if (wanted.length === 0) return [];
     return this.holders(tasks, merged, task)
-      .map((other) => {
-        const theirs = [...other.task.files, ...other.record.changed];
-        // 합칠 수 없는 파일은 이름이 달라도 한 작업씩만 바꾼다. 씬과 프리팹처럼 서로를 가리키기 때문이다.
-        const alone = theirs.some((file) => matchesAny(file, exclusive)) ? wanted.filter((file) => matchesAny(file, exclusive)) : [];
-        return { ...other, files: [...new Set([...sharedFiles(wanted, theirs), ...alone])] };
-      })
+      .map((other) => ({ ...other, files: sharedFiles(wanted, this.heldFiles(other.task, other.record)) }))
       .filter(({ files }) => files.length > 0);
   }
 
@@ -293,10 +328,77 @@ class Loop {
     if (this.held.has(task.id)) return this.held.get(task.id);
     const unmet = task.depends.filter((id) => !merged.has(id));
     if (unmet.length > 0) return `선행 작업 ${unmet.join(', ')} 기다림`;
-    const record = this.store.load(task.id);
-    if (record.prepared && !isFinished(record)) return undefined; // 이미 시작한 작업은 잠금을 가지고 있다.
     const blockers = this.blockers(tasks, merged, task);
-    return blockers.length > 0 ? blockers.map(({ task: { id }, files }) => `${id} 기다림 (같은 파일: ${files.join(', ')})`).join(', ') : undefined;
+    return blockers.length > 0 ? blockers.map(({ task: { id }, record, files }) => `${id} 기다림 (같은 파일: ${files.join(', ')}${record.status === 'blocked' ? `. ${id}는 사람의 답을 기다리는 중` : ''})`).join(', ') : undefined;
+  }
+
+  // ---- 에디터 파일 잠그기 ----
+
+  /** 기다릴 작업이 없을 때만 부른다. 살펴본 뒤에 다른 작업이 끼어들지 못하게 사이에 await를 두지 않는다. */
+  private lock(task: Task, record: TaskRecord): void {
+    const files = this.unlocked(task, record);
+    // 워크트리가 없으면 잠금도 처음부터 다시 정한다. 있으면 그 파일은 그사이 바뀌었을 수 있어 메인을 가져와야 한다.
+    record.locks = record.prepared ? [...record.locks, ...files] : unique([...this.scenes(task.files), ...record.wants]);
+    if (record.prepared && files.length > 0) record.behind = true;
+    record.wants = [];
+    this.store.save(record);
+    if (files.length > 0) this.tools.log(`${task.id} 에디터 파일 잠금: ${files.join(', ')}`);
+  }
+
+  /** 잠근 파일을 바꾸기 전에 최신 메인을 가져온다. 하던 코드와 부딪히면 테스트만 남기고 다시 구현한다. */
+  private catchUp(job: Job): void {
+    const { task, record, worktree } = job;
+    const conflicts = worktree.takeMain(`${task.id} 최신 메인 가져오기`);
+    if (conflicts.length > 0) this.fail(job, this.startOver(job, conflicts, `최신 메인과 충돌: ${conflicts.join(', ')}`));
+    record.behind = false;
+    record.changed = worktree.taskFiles();
+    job.codeKept = this.codeFiles(worktree, record).length > 0;
+    this.store.save(record);
+  }
+
+  /** 서로의 파일을 기다리는 작업이 있으면, 가장 늦게 시작한 것이 잠금을 내놓는다. 그러지 않으면 영원히 끝나지 않는다. */
+  private untangle(tasks: Task[]): void {
+    for (;;) {
+      const merged = this.git.mergedTasks();
+      const waiting = tasks.map((task) => ({ task, record: this.store.load(task.id) }))
+        .filter(({ task, record }) => !merged.has(task.id) && !this.running.has(task.id) && record.status === 'ready' && record.prepared && !isFinished(record) && this.unlocked(task, record).length > 0);
+      if (waiting.length < 2) return;
+      const waits = new Map(waiting.map(({ task }) => [task.id, this.blockers(tasks, merged, task).map((blocker) => blocker.task.id)]));
+      const inCircle = (start: string): boolean => {
+        const seen = new Set<string>();
+        const left = [...waits.get(start)!];
+        for (let id = left.pop(); id; id = left.pop()) {
+          if (id === start) return true;
+          if (!seen.has(id)) left.push(...waits.get(id) ?? []);
+          seen.add(id);
+        }
+        return false;
+      };
+      const [last] = waiting.filter(({ task }) => inCircle(task.id)).sort((a, b) => (b.record.begun ?? 0) - (a.record.begun ?? 0) || b.task.id.localeCompare(a.task.id));
+      if (!last) return;
+      this.giveWay(last.task, last.record, waits.get(last.task.id)!);
+    }
+  }
+
+  /** 코드는 두고 에디터로 바꾼 것만 버린다. 다시 시작할 때는 필요한 파일을 한꺼번에 잠근다. */
+  private giveWay(task: Task, record: TaskRecord, others: string[]): void {
+    const worktree = this.git.openWorktree(join(this.worktrees, task.id), branchOf(task.id));
+    const files = worktree ? worktree.taskFiles().filter((file) => matchesAny(file, [...this.editorOnly, ...this.covered(record.locks)])) : [];
+    if (worktree && files.length > 0) {
+      worktree.savePatch(join(this.root, '.workflow/yielded', `${task.id}.patch`));
+      worktree.undo(files);
+      worktree.saveProgress(`${task.id} 에디터 파일 양보`);
+      record.failure = `${record.failure}\n다른 작업과 서로 기다리게 되어, 이 작업이 에디터로 바꾼 것을 되돌렸다: ${files.join(', ')}. 코드는 그대로 있다. 이번에는 필요한 파일이 모두 잠겨 있으므로 에디터에서 다시 바꾼다.`.trim();
+    }
+    if (!worktree) restart(task, record);
+    record.wants = unique([...record.locks, ...record.wants]);
+    record.locks = [];
+    record.changed = worktree?.taskFiles() ?? [];
+    this.store.save(record);
+    rmSync(this.sceneFolder(task), { recursive: true, force: true });
+    const reason = `${others.join(', ')}와 서로 기다려서 에디터 파일을 양보함. 필요한 파일을 한꺼번에 잠글 수 있을 때 재개`;
+    this.tools.log(`${task.id} ${reason}`);
+    this.state(task, 'ready', undefined, reason);
   }
 
   /** 시작했던 작업을 먼저, 그다음 번호 순서로 고른다. */
@@ -310,6 +412,7 @@ class Loop {
       const started = ready.filter(({ id }) => this.store.load(id).prepared);
       const next = [...started, ...ready.filter((task) => !started.includes(task))].find((task) => !this.waitReason(tasks, merged, task));
       if (!next) return;
+      this.lock(next, this.store.load(next.id));
       this.launch(next, 'work', () => this.work(next, tasks));
     }
   }
@@ -332,7 +435,9 @@ class Loop {
     const left = [start];
     for (let task = left.pop(); task; task = left.pop()) {
       for (const blocker of this.blockers(tasks, merged, task)) {
-        if (!isFinished(blocker.record) || this.held.has(blocker.task.id)) return false;
+        // 잠글 차례를 기다리는 작업은 이 작업이 합쳐져야 움직일 수도 있다. 그 작업은 움직이기 전에 메인을 가져오므로 먼저 합쳐도 된다.
+        const idle = !this.running.has(blocker.task.id) && blocker.record.status === 'ready' && this.unlocked(blocker.task, blocker.record).length > 0;
+        if ((!isFinished(blocker.record) && !idle) || this.held.has(blocker.task.id)) return false;
         if (!seen.has(blocker.task.id)) left.push(blocker.task);
         seen.add(blocker.task.id);
       }
@@ -356,6 +461,16 @@ class Loop {
     const specs = this.followDocument(task, record);
     const job = await this.open(task, record, specs);
     while (!this.stopped) {
+      if (!isFinished(record) && this.unlocked(task, record).length > 0) {
+        const reason = this.waitReason(tasks, this.git.mergedTasks(), task);
+        if (reason) { // 슬롯을 비우고 차례를 기다린다. 하던 코드와 이미 잠근 파일은 그대로 둔다.
+          this.state(task, 'ready', undefined, reason);
+          this.tools.log(`${task.id} 멈추고 ${reason}`);
+          return;
+        }
+        this.lock(task, record);
+      }
+      if (record.behind) this.catchUp(job);
       const outcome = await this.stepOrGiveUp(job);
       if (outcome === 'stop') return;
       if (outcome !== 'next') this.fail(job, outcome);
@@ -445,6 +560,7 @@ class Loop {
   /** 이전 실행이 남긴 워크트리가 온전하면 이어서 쓰고, 아니면 새로 만든다. */
   private async open(task: Task, record: TaskRecord, specs: Document[]): Promise<Job> {
     const path = join(this.worktrees, task.id);
+    if (existsSync(path)) await this.editor?.sweep(path);
     const existing = record.prepared ? this.git.openWorktree(path, branchOf(task.id)) : undefined;
     if (existing) {
       if (!isFinished(record)) this.tools.log(`${task.id} ${task.title}: 재개 (${record.phase})`);
@@ -459,6 +575,8 @@ class Loop {
     restart(task, record);
     this.store.save(record);
     const worktree = this.git.addWorktree(path, branchOf(task.id));
+    record.begun = Date.now();
+    rmSync(this.sceneFolder(task), { recursive: true, force: true });
     const { setup } = this.config.commands;
     if (setup) {
       this.tools.log(`${task.id} 준비: ${setup.name}`);
@@ -588,29 +706,38 @@ class Loop {
     this.tools.log(`${task.id} 구현 ${record.attempts + 1}/${this.config.maxAttempts}`);
     const head = worktree.head();
     let moved = false;
-    const needsScreen = screenConditions(task) !== '';
+    const edits = record.locks.length > 0;
+    const needsScreen = screenConditions(task) !== '' || (edits && this.config.screen !== undefined);
     const shots = join(worktree.path, SHOTS_FOLDER);
     rmSync(shots, { recursive: true, force: true });
-    const screen = needsScreen ? await this.openScreen(job) : undefined;
+    const editor = edits ? await this.openEditor(job) : undefined;
+    const screen = needsScreen ? await this.openScreen(job).catch(async (error: unknown) => { await editor?.stop(); throw error; }) : undefined;
+    const files: EditorFiles | undefined = this.editorOnly.length > 0 ? { only: this.editorOnly, locked: record.locks, ...(this.editor ? { editor: this.editor } : {}) } : undefined;
     const commands = this.config.commands.checks.map(({ run }) => run);
     const work = async (): Promise<{ data: Implementation; made?: { provider: string; model: string; session: string } }> => {
       const fixed = await this.applyFixed(job, screen !== undefined);
       if (fixed) return { data: fixed };
       const { data, choice, session } = await this.ask(job, 'implement', 'implement', {
-        prompt: implementPrompt(task, job.specs, record, this.config, job.codeKept, this.config.screen ? await driverOf(this.config.engine) : undefined, await ratioFor(this.config, worktree.path)), schema: IMPLEMENT_SCHEMA, valid: isImplementation,
+        prompt: implementPrompt(task, job.specs, record, this.config, job.codeKept, this.config.screen ? await driverOf(this.config.engine) : undefined, await ratioFor(this.config, worktree.path), files), schema: files ? IMPLEMENT_FILES_SCHEMA : IMPLEMENT_SCHEMA, valid: isImplementation,
+        ...(editor ? { editor: editor.server } : {}),
         access: 'write', attempt: record.totalAttempts + 1, commands: needsScreen ? [...commands, `${screenCommand} *`] : commands,
         after: () => { moved = worktree.restorePosition(head) || moved; },
         interrupted: () => worktree.discard(),
       });
       return { data, made: { provider: choice.provider, model: choice.model, session: session ?? '' } };
     };
-    const { data, made } = await work().finally(() => screen?.stop());
+    const { data, made } = await work().then(async (done) => { await this.readScenes(job, editor, 'after'); return done; }).finally(async () => { await screen?.stop(); await editor?.stop(); });
 
     const { editable, tests, heavy, protected: locked } = this.config.paths;
     const forbidden = worktree.changedFiles().filter((file) => !matchesAny(file, editable) || matchesAny(file, [...locked, ...tests]))
       .filter((file) => !(record.mayFixTests && matchesAny(file, tests) && !matchesAny(file, locked) && !record.testFiles.includes(file) && worktree.hadFile(file)));
-    worktree.restore(forbidden);
-    if (data.questions.length === 0) { // 질문은 시도로 세지 않는다.
+    const mine = this.covered(record.locks);
+    const loose = this.scenes(worktree.changedFiles()).filter((file) => !forbidden.includes(file) && !matchesAny(file, mine));
+    worktree.restore([...forbidden, ...loose]);
+    const asked = data.questions.length === 0 ? unique((data.files ?? []).map((file) => file.trim().replaceAll('\\', '/').replace(/^\.\//, '')).filter(Boolean)) : [];
+    const refused = asked.filter((file) => pathProblem(file) || !matchesAny(file, editable) || matchesAny(file, [...locked, ...tests]) || this.scenes([file]).length === 0);
+    const wants = refused.length > 0 || record.asked >= MAX_FILE_REQUESTS ? [] : asked.filter((file) => !matchesAny(file, mine));
+    if (data.questions.length === 0 && wants.length === 0) { // 질문하거나 파일을 더 달라고 한 것은 시도로 세지 않는다.
       record.attempts += 1;
       record.totalAttempts += 1;
     }
@@ -625,16 +752,34 @@ class Loop {
     worktree.saveProgress(`${task.id} 시도 ${record.totalAttempts}`);
     job.codeKept = this.codeFiles(worktree, record).length > 0;
     if (data.questions.length > 0) return this.answer(job, 'implement', data.questions, made?.session || undefined);
+    if (wants.length > 0) {
+      record.asked += 1;
+      record.wants = wants;
+      this.store.save(record);
+      this.tools.log(`${task.id} 에디터 파일이 더 필요함: ${wants.join(', ')}`);
+      return 'next'; // 다음 단계를 시작하기 전에 잠그거나, 다른 작업이 쓰고 있으면 멈춘다.
+    }
 
-    const asked = conditionIds(screenConditions(task));
-    const seen = data.screens.filter(({ condition, file }) => asked.includes(condition) && file.endsWith('.png') && existsSync(join(shots, basename(file))));
+    const scenes = this.scenes(record.changed);
+    const conditions = conditionIds(screenConditions(task));
+    const needed = scenes.length > 0 && this.config.screen && conditions.length === 0 ? [EDITED] : conditions;
+    // 에디터에서 저장하기 전에 찍은 화면은 바꾼 것을 확인한 것이 아니다.
+    const saved = Math.max(0, ...scenes.map((file) => statSync(join(worktree.path, file), { throwIfNoEntry: false })?.mtimeMs ?? 0));
+    const shot = data.screens.filter(({ condition, file }) => needed.includes(condition) && file.endsWith('.png') && existsSync(join(shots, basename(file))));
+    const seen = shot.filter(({ file }) => statSync(join(shots, basename(file))).mtimeMs >= saved);
     for (const { condition, file } of seen) this.keepShot(task, condition, join(shots, basename(file)));
-    const unseen = asked.filter((id) => !seen.some(({ condition }) => condition === id));
+    const unseen = needed.filter((id) => !seen.some(({ condition }) => condition === id));
+    const early = unseen.filter((id) => shot.some(({ condition }) => condition === id));
     const problems = [
       ...(forbidden.length > 0 ? [`고칠 수 없는 파일을 바꿔서 되돌림: ${forbidden.join(', ')}`] : []),
+      ...(loose.length > 0 ? [`잠그지 않은 에디터 파일을 바꿔서 되돌림: ${loose.join(', ')}. 바꿔야 하면 \`files\`에 적어 먼저 잠근다`] : []),
+      ...(refused.length > 0 ? [`\`files\`에 적을 수 없는 경로: ${refused.join(', ')}. ${this.editorOnly.join(', ')} 가운데 고쳐도 되는 폴더에 있는 것만 적는다`] : []),
+      ...(asked.length > 0 && refused.length === 0 ? [record.asked >= MAX_FILE_REQUESTS ? `에디터 파일을 ${MAX_FILE_REQUESTS}번 넘게 더 달라고 함` : `이미 잠겨 있는 파일을 다시 달라고 하고 끝냄: ${asked.join(', ')}`] : []),
       ...(moved ? ['Git 커밋이나 브랜치를 바꿔서 되돌림'] : []),
       ...(job.codeKept || this.alreadyDone(task, record) ? [] : ['바뀐 코드가 없음']),
-      ...(unseen.length > 0 ? [`화면을 띄워 확인하지 않은 조건: ${unseen.join(', ')}`] : []),
+      ...(needed === conditions && unseen.length > 0 ? [`화면을 띄워 확인하지 않은 조건: ${unseen.join(', ')}`] : []),
+      ...(needed !== conditions && unseen.length > 0 ? [`에디터 파일을 바꾸고 게임 화면을 확인하지 않음: ${scenes.join(', ')}. 화면을 찍어 보고 \`screens\`에 \`${EDITED}\`으로 적는다`] : []),
+      ...(early.length > 0 ? [`에디터에서 저장하기 전에 찍은 화면: ${early.join(', ')}. 저장한 뒤에 다시 찍는다`] : []),
     ];
     this.result(job, 'implement', problems.length === 0, problems.join(' / '));
     if (problems.length > 0) return { step: 'implement', detail: problems.join('\n') };
@@ -688,6 +833,64 @@ class Loop {
       job.record.failure = `${job.record.failure}\n${message}\n이번에는 화면을 찍을 수 없다. 서버가 다시 뜨게 고치면 다음 시도에서 확인한다.`.trim();
       return undefined;
     }
+  }
+
+  // ---- 에디터 ----
+
+  private sceneFolder(task: Task): string {
+    return join(this.root, '.workflow/scenes', task.id);
+  }
+
+  /** 잠근 파일이 있을 때만 켠다. 켤 수 없으면 작업 탓이 아니므로 루프를 멈춘다. */
+  private async openEditor(job: Job): Promise<OpenedEditor | undefined> {
+    if (!this.editor) return undefined;
+    const { task, record, worktree } = job;
+    this.tools.log(`${task.id} 에디터 켜는 중 (${record.locks.join(', ')})`);
+    try {
+      const opened = await this.editor.open(worktree.path, this.logFile(job, '에디터', record.totalAttempts + 1), (text) => this.tools.log(`${task.id} ${text}`));
+      await this.readScenes(job, opened, 'before');
+      return opened;
+    } catch (error) {
+      throw new StopLoop(`에디터를 켤 수 없음. ${(error as Error).message}`);
+    }
+  }
+
+  /** 글자로 볼 수 없는 파일은 바꾸기 전과 뒤의 내용을 글로 남긴다. 리뷰하는 AI는 이것으로 본다. */
+  private async readScenes({ task, record, worktree }: Job, editor: OpenedEditor | undefined, when: 'before' | 'after'): Promise<void> {
+    if (!editor?.read) return;
+    const file = join(this.sceneFolder(task), `${when}.json`);
+    const known: Record<string, string> = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as Record<string, string> : {};
+    // 처음 잠갔을 때의 모습이 바꾸기 전이다. 다음 시도에서 다시 읽으면 이미 바뀐 뒤다.
+    const files = when === 'before' ? record.locks.filter((one) => known[one] === undefined) : this.scenes(unique([...worktree.taskFiles(), ...worktree.changedFiles()])).filter((one) => matchesAny(one, this.covered(record.locks)));
+    const there = files.filter((one) => existsSync(join(worktree.path, one)));
+    const texts = there.length > 0 ? await editor.read(there) : {};
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ ...known, ...Object.fromEntries(files.map((one) => [one, texts[one] ?? ''])) }, null, 1));
+  }
+
+  /** 리뷰에 넣을 변경. 에디터 파일은 글로 옮긴 것이 있으면 그것을 견주고, 너무 길면 자른다. */
+  private changeOf({ task, worktree }: Job): string {
+    const files = worktree.taskFiles();
+    const scenes = this.scenes(files);
+    if (scenes.length === 0) return worktree.taskDiff();
+    const code = files.filter((file) => !scenes.includes(file));
+    const read = (when: string): Record<string, string> => { const file = join(this.sceneFolder(task), `${when}.json`); return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as Record<string, string> : {}; };
+    const [before, after] = [read('before'), read('after')];
+    const parts = scenes.map((file) => {
+      const told = after[file] ?? before[file];
+      const text = told === undefined ? worktree.taskDiff([file]) : `에디터가 읽은 내용으로 견줌: ${file}\n${this.compare(task, before[file] ?? '', after[file] ?? '')}`;
+      const lines = text.split('\n');
+      return lines.length > MOST_SCENE_LINES ? `${lines.slice(0, MOST_SCENE_LINES).join('\n')}\n(길어서 ${lines.length - MOST_SCENE_LINES}줄 줄임)` : text;
+    });
+    return [...(code.length > 0 ? [worktree.taskDiff(code)] : []), ...parts].join('\n');
+  }
+
+  private compare(task: Task, before: string, after: string): string {
+    const [one, other] = ['before', 'after'].map((name) => join(this.sceneFolder(task), `${name}.txt`));
+    writeFileSync(one, `${before}\n`);
+    writeFileSync(other, `${after}\n`);
+    const { stdout } = spawnSync('git', ['diff', '--no-index', '-U10', '--', one, other], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    return stdout.split('\n').slice(4).join('\n') || '달라진 내용 없음';
   }
 
   /** 사람이 볼 수 있게 확인한 화면을 프로젝트 폴더에 남긴다. */
@@ -755,7 +958,7 @@ class Loop {
   private async review(job: Job): Promise<Failure | undefined> {
     const { task, record, worktree } = job;
     this.tools.log(`${task.id} 리뷰`);
-    const change = { files: worktree.taskFiles(), diff: worktree.taskDiff() };
+    const change = { files: worktree.taskFiles(), diff: this.changeOf(job) };
     const { data, choice, session } = await this.ask(job, 'review', 'review', {
       prompt: reviewPrompt(task, job.specs, record, change, (file) => worktree.fileAt(file), this.config.criteria?.review), schema: REVIEW_SCHEMA,
       valid: (value) => isReview(value, reviewConditions(task)), access: 'isolated', attempt: record.totalAttempts,
@@ -802,18 +1005,7 @@ class Loop {
           worktree.saveProgress(`${task.id} 합치기 실패`);
           return { step: 'merge', detail: made.problem };
         }
-        worktree.savePatch(join(this.root, '.workflow/failed', `${task.id}.patch`));
-        worktree.resetToMain();
-        job.codeKept = false;
-        // 검사를 통과한 테스트는 다시 쓰지 않고 옮긴다. 테스트끼리 충돌했을 때만 새로 쓴다.
-        if (made.conflicts.some((file) => record.testFiles.includes(file))) {
-          restart(task, record);
-          record.prepared = true;
-          return { step: 'merge', detail: made.problem, back: record.phase, saved: true };
-        }
-        worktree.takeFiles(record.verified!, record.testFiles);
-        worktree.saveProgress(`${task.id} 테스트`);
-        return { step: 'merge', detail: made.problem, saved: true };
+        return this.startOver(job, made.conflicts, made.problem);
       }
       if (made.moved) {
         this.tools.log(`${task.id} 메인이 바뀌어 최신 메인 위에서 다시 검사`);
@@ -842,6 +1034,24 @@ class Loop {
       await this.tools.notify({ kind: 'merged', title: `${label(task.id, task.category)} ${task.title} 병합됨`, body: `시도 ${record.totalAttempts}번` });
       return undefined;
     }
+  }
+
+  /** 최신 메인과 부딪힌 코드는 패치로 남기고 버린다. 검사를 통과한 테스트는 다시 쓰지 않고 옮긴다. 테스트끼리 충돌했을 때만 새로 쓴다. */
+  private startOver(job: Job, conflicts: string[], detail: string): Failure {
+    const { task, record, worktree } = job;
+    const head = worktree.head();
+    worktree.savePatch(join(this.root, '.workflow/failed', `${task.id}.patch`));
+    worktree.resetToMain();
+    job.codeKept = false;
+    if (conflicts.some((file) => record.testFiles.includes(file))) {
+      const { begun } = record;
+      restart(task, record);
+      Object.assign(record, { prepared: true, begun });
+      return { step: 'merge', detail, back: record.phase, saved: true };
+    }
+    worktree.takeFiles(head, record.testFiles);
+    worktree.saveProgress(`${task.id} 테스트`);
+    return { step: 'merge', detail, saved: true };
   }
 
   /** AI가 혼자 정한 작은 결정은 커밋 메시지에 남긴다. */
@@ -941,18 +1151,25 @@ class Loop {
     return this.block(job, questions.filter(({ answer }) => !answer).map(({ content, plain }) => plain ?? content).join('\n'), 'questions');
   }
 
-  /** 이 작업만 멈춘다. 코드는 패치로 남기고 버린다. folder가 없으면 이미 남긴 것이다. */
+  /**
+   * 이 작업만 멈춘다. 코드는 패치로 남기고 버린다. folder가 없으면 이미 남긴 것이다.
+   * 에디터 파일을 잠근 작업이 질문한 것이면 버리지 않고 잠금도 그대로 둔다. 에디터에서 한 일은 다시 하기 어렵고, 답을 받으면 바로 이어서 한다.
+   */
   private async block(job: Job, reason: string, folder: string | undefined, waiting: 'answer' | 'plan' = 'answer'): Promise<Outcome> {
     const { task, record, worktree } = job;
-    if (record.parked) this.bringBack(job); // 버린 코드의 패치에 함께 남긴다.
+    const keep = folder === 'questions' && record.locks.length > 0;
+    if (record.parked && !keep) this.bringBack(job); // 버린 코드의 패치에 함께 남긴다.
     if (folder) worktree.savePatch(join(this.root, '.workflow', folder, `${task.id}.patch`));
     record.status = 'blocked';
     record.waiting = waiting;
-    restart(task, record);
+    if (!keep) {
+      restart(task, record);
+      Object.assign(record, { locks: [], wants: [], asked: 0, changed: [] });
+    }
     this.store.save(record);
     this.state(task, 'human', waiting === 'plan' ? 'plan' : undefined, oneLine(reason, 300));
-    this.tools.log(`${task.id} ${waiting === 'plan' ? '승인' : '답변'} 대기: ${oneLine(reason, 200)}`);
-    this.cleanUp(task);
+    this.tools.log(`${task.id} ${waiting === 'plan' ? '승인' : '답변'} 대기: ${oneLine(reason, 200)}${keep ? `. 잠근 파일은 그대로 둠: ${record.locks.join(', ')}` : ''}`);
+    if (!keep) this.cleanUp(task);
     await this.tools.notify({ kind: 'needs-human', title: `${label(task.id, task.category)} ${task.title}`, body: oneLine(reason, 1000) });
     return 'stop';
   }
@@ -961,7 +1178,7 @@ class Loop {
 
   /** 한도에 걸린 모델은 이번 실행에서 빼고 다음 모델로 넘긴다. 그 밖의 오류는 한 번만 다시 시도하고 AiFailure를 낸다. */
   private async ask<T>(job: Job, role: Role, step: Step, call: {
-    prompt: string; schema: object; valid: (data: unknown) => data is T; access: AiRequest['access']; attempt: number; commands?: string[];
+    prompt: string; schema: object; valid: (data: unknown) => data is T; access: AiRequest['access']; attempt: number; commands?: string[]; editor?: AiRequest['editor'];
     /** 부를 때마다 바로 뒤에 할 일 */
     after?: () => void;
     /** 쓸 수 있는 응답 없이 끝났을 때 할 일 */
@@ -982,7 +1199,7 @@ class Loop {
       const startedAt = Date.now();
       const answer: AiResult = await this.tools.callAi({
         choice, role, access: call.access, prompt: call.prompt, schema: call.schema, cwd: job.worktree.path,
-        commands: call.commands ?? [], logFile: this.logFile(job, step, attempt),
+        commands: call.commands ?? [], logFile: this.logFile(job, step, attempt), ...(call.editor ? { editor: call.editor } : {}),
       });
       call.after?.();
       if (answer.denied) this.tools.log(`${task.id} 권한이 없어 거부된 도구 호출 ${answer.denied}번. 자세한 내용은 .workflow/logs/에 있음`);
@@ -1049,7 +1266,7 @@ const AS_RECOMMENDED = /^(?:모두 )?추천대로(?: 해| 한다)?[.!]?$/;
 
 function resume(root: string, record: TaskRecord, reason: string): void {
   const { waiting: _, ...rest } = record;
-  new Store(root).save({ ...rest, status: 'ready', attempts: 0, mergeFailures: 0, aiAnswers: 0, failure: '' });
+  new Store(root).save({ ...rest, status: 'ready', attempts: 0, mergeFailures: 0, aiAnswers: 0, asked: 0, failure: '' });
   const id = record.id;
   const feature = id.split('-')[0];
   eventWriter(root, `answer-${new Date().toISOString()}`)({ type: 'state', feature, task: id, state: 'ready', reason });

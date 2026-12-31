@@ -27,7 +27,7 @@ test('기술 질문은 다른 세션이 답하고, 하던 코드를 그대로 �
   assert.equal(requests[1].access, 'read');
   assert.match(requests[1].prompt, /이름을 어디에 둘까\?[\s\S]*상수로 둔다/);
   for (const { prompt } of requests.slice(2)) assert.match(prompt, /질문: 이름을 어디에 둘까\?\n {2}- AI의 답: 파일 맨 위에 둔다/);
-  assert.match(requests[2].prompt, /질문하기 전까지 쓴 코드가 그대로 있다/);
+  assert.match(requests[2].prompt, /쓴 코드가 그대로 있다/);
   assert.match(requests[2].logFile, /F01-01-1-implement/); // 질문은 시도로 세지 않는다.
   assert.ok(!notices.some(({ kind }) => kind === 'needs-human'));
   assert.match(notices.at(-1)!.body!, /AI가 대신 답함 1개/);

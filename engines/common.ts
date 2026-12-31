@@ -1,5 +1,5 @@
 // 엔진마다 채워야 하는 것. 화면, 서버, 루프는 여기 적힌 것만 알고 어떤 엔진인지는 모른다.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { Config } from '../kit/loop/config.ts';
@@ -32,6 +32,27 @@ export interface ScreenDriver {
   ratioOf: (root: string) => Ratio | undefined;
   /** 작업을 남기기 직전에 부른다. 엔진이 소스마다 짝으로 두는 파일을 맞춰 놓는다. */
   settle?: (folder: string) => void;
+  editor?: EditorDriver;
+}
+
+/** 구현 AI에게 맡기려고 켜 둔 에디터 */
+export interface OpenedEditor {
+  /** AI가 에디터를 조종할 때 거치는 프로그램. 아무 코드나 실행하는 도구는 여기서 빠진다. */
+  server: { command: string; args: string[] };
+  /** 글자로 볼 수 없는 파일의 내용을 글로 옮긴다. 파일이 글자로 저장되는 엔진이면 없다. */
+  read?: (files: string[]) => Promise<Record<string, string>>;
+  stop: () => Promise<void>;
+}
+
+/** 씬이나 블루프린트처럼 에디터로만 바꾸는 파일을 AI가 바꾸는 방법. engines/<엔진>/editor.ts의 editor */
+export interface EditorDriver {
+  /** 구현 AI에게 알려 줄 것. 한 줄에 하나 */
+  guide: string[];
+  /** 이 파일을 잠그면 함께 바꿔도 되는 파일. 경로 규칙으로 적는다. */
+  covers: (file: string) => string[];
+  open: (folder: string, logFile: string, say: (text: string) => void) => Promise<OpenedEditor>;
+  /** 지난번에 끄지 못하고 남은 에디터를 끈다. */
+  sweep: (folder: string) => Promise<void>;
 }
 
 /** 이 엔진의 게임으로 플레이 화면에서 할 수 있는 것. 못 하는 것은 단추를 숨긴다. */
@@ -80,6 +101,17 @@ export interface OpenRequest {
 /** 검사 스크립트가 아니라 컴파일러가 막는 것. 규칙 화면에 검사와 나란히 보인다. */
 export interface Guard { name: '린터' | '화면 분리'; text: string; /** 이것이 지켜 주는 규칙의 글 */ rule: string; /** 그렇게 정해 둔 파일 */ files: string[] }
 
+/** 씬이나 블루프린트를 AI가 에디터로 바꾸게 할 때 게임의 설정과 규칙에서 바꿀 것 */
+export interface Editing {
+  /** 이 게임의 엔진 버전과 이 컴퓨터에서 AI가 에디터를 쓸 수 있는지 */
+  can: (root: string) => boolean;
+  files: string[];
+  /** 함께 바꿀 수 있어야 하는 경로 */
+  editable: string[];
+  /** AGENTS.md에서 바꿀 글. 첫 줄이 바꾸지 말라는 규칙이다. */
+  lines: [before: string, after: string][];
+}
+
 /** engines/<엔진>/engine.ts의 engine */
 export interface Engine {
   name: string;
@@ -99,6 +131,8 @@ export interface Engine {
   fill: (root: string, title: string, version: string | undefined, ratio: Ratio) => void;
   /** 새 프로젝트에서 화면 분리를 뺀다. 템플릿에는 들어 있다. */
   unsplit: (root: string) => void;
+  /** 템플릿에는 에디터 파일을 바꾸지 않게 되어 있다. 에디터를 쓸 수 있는 게임이면 푼다. */
+  editing?: Editing;
   /** 이 게임에서 컴파일러가 막고 있는 것. 설정 파일을 그대로 읽는다. 없으면 검사 스크립트로만 본다. */
   guards?: (root: string) => Guard[];
   /** 게임의 설정에서 화면 비율을 찾는다. 없으면 undefined */
@@ -152,4 +186,19 @@ export function unprotect(root: string, files: string[]): void {
   const config = JSON.parse(readFileSync(file, 'utf8')) as { paths: { protected: string[] } };
   config.paths.protected = config.paths.protected.filter((path) => !files.includes(path));
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+}
+
+/** 에디터 파일을 바꾸지 말라는 규칙이 있으면 풀고, 바꾼 파일을 돌려준다. 규칙이 없으면 사람이 따로 정한 것이므로 건드리지 않는다. */
+export function allowEditing(root: string, editing: Editing | undefined): string[] {
+  const [config, rules] = ['workflow.config.json', 'AGENTS.md'].map((name) => join(root, name));
+  if (!editing || !existsSync(config) || !existsSync(rules)) return [];
+  const text = readFileSync(rules, 'utf8');
+  if (!text.includes(editing.lines[0][0]) || !editing.can(root)) return [];
+  unprotect(root, editing.files);
+  const settings = JSON.parse(readFileSync(config, 'utf8')) as { paths: { editable: string[]; exclusive?: string[] } };
+  settings.paths.editable = [...new Set([...settings.paths.editable, ...editing.editable])];
+  settings.paths.exclusive = [...new Set([...settings.paths.exclusive ?? [], ...editing.files])];
+  writeFileSync(config, `${JSON.stringify(settings, null, 2)}\n`);
+  writeFileSync(rules, editing.lines.reduce((now, [before, after]) => now.replace(before, after), text));
+  return ['workflow.config.json', 'AGENTS.md'];
 }

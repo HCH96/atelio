@@ -1,6 +1,6 @@
 // 깔린 유니티와 버전마다 다른 것. 버전 차이는 이 파일과 bridge의 Versions.cs에만 둔다.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { Version } from '../common.ts';
 import { STORE } from '../native.ts';
@@ -30,6 +30,14 @@ export function unities(): Unity[] {
   found = { at: Date.now(), list };
   return list;
 }
+
+// ---- 에디터를 조종하는 도구 ----
+
+/** 에디터 안에서 AI의 요청을 받는 공식 패키지. 켜 둔 동안만 게임에 넣는다. */
+export const PIPELINE = { name: 'com.unity.pipeline', version: '1.2.0' };
+export const canPipeline = ({ id }: Unity): boolean => (number(id)[0] ?? 0) >= 6000;
+/** 유니티 CLI. 스토어로 깔면 이 폴더에 바로 가기가 생긴다. */
+export const cli = (): string | undefined => [process.env.ATELIO_UNITY_CLI, join(process.env.LOCALAPPDATA ?? '', 'Microsoft/WindowsApps/unity.exe')].find((file): file is string => { try { return Boolean(file) && Boolean(lstatSync(file!)); } catch { return false; } });
 
 // ---- 라이선스 ----
 

@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync,
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { CONFIG_FILE, loadConfig, ROLES, type Config, type ModelChoice, type NotifyConfig, type Role } from '../../kit/loop/config.ts';
 import { capture, SHOTS_FOLDER, startScreen } from '../../kit/loop/screen.ts';
-import { EngineProblem, type Can, type Engine, type Version, type Way } from '../../engines/common.ts';
+import { allowEditing, EngineProblem, type Can, type Engine, type Version, type Way } from '../../engines/common.ts';
 import { DEFAULT, ENGINES, loadEngines } from '../../engines/index.ts';
 import { USUAL, type Ratio } from '../../engines/ratio.ts';
 import { initProject } from '../../kit/loop/setup.ts';
@@ -66,7 +66,19 @@ export const recent = () => entries().sort((a, b) => b.openedAt - a.openedAt).ma
 export function touch(id: string): void {
   const list = every();
   const item = list.find((one) => one.id === id);
+  if (item) letEdit(item.root);
   if (item) writeJson(LIST, list.map((one) => (one === item ? { ...one, openedAt: Date.now() } : one)));
+}
+
+/** 전에 만든 게임에는 씬이나 블루프린트를 바꾸지 말라고 적혀 있다. 열 때 풀고 커밋한다. 다른 갈래에 있거나 그 파일을 고치는 중이면 다음에 한다. */
+function letEdit(root: string): void {
+  try {
+    const { engine, mainBranch } = loadConfig(root);
+    const editing = engines.get(engine ?? DEFAULT)?.editing;
+    if (!editing || git(root, 'branch', '--show-current').trim() !== mainBranch || git(root, 'status', '--porcelain', '--', CONFIG_FILE, 'AGENTS.md').trim()) return;
+    const files = allowEditing(root, editing);
+    if (files.length > 0) commitFiles(root, files, 'AI가 에디터로 씬과 에셋을 바꿀 수 있게 함');
+  } catch { /* 설정이나 엔진에 문제가 있으면 게임을 열 때 알린다. */ }
 }
 
 /** 목록에서만 뺀다. 폴더는 그대로 둔다. 기본 위치에 있는 것이 다시 찾아지지 않게 지우지 않고 숨긴다. 폴더를 다시 열면 돌아온다. */
@@ -186,6 +198,7 @@ export function createProject({ name, location = defaults().location, engine: en
     const ratio = options.ratio ?? USUAL;
     engine.fill(root, title, picked?.id, ratio);
     if (!split) engine.unsplit(root);
+    allowEditing(root, engine.editing);
     // {{분리}}로 시작하는 줄은 화면 분리를 쓸 때만 남긴다.
     writeText(join(root, 'AGENTS.md'), readFileSync(join(root, 'AGENTS.md'), 'utf8').split('\n').filter((line) => split || !line.startsWith('{{분리}}')).map((line) => line.replace('{{분리}}', '')).join('\n'));
     // 다른 저장소 안의 위치를 골랐어도 이 게임은 자기 기록을 따로 가진다.
@@ -269,6 +282,7 @@ export function openProject(path: string, options: Options = {}): Game {
   const { root } = plan;
   if (plan.ready) {
     loadConfig(root);
+    letEdit(root);
     const game = register(root, '');
     verify(game);
     return game;
@@ -295,6 +309,7 @@ export function openProject(path: string, options: Options = {}): Game {
     ...base, ...way.config, ...(ratio ? { ratio } : {}), mainBranch: plan.branch,
   }, null, 2)}\n`);
   added.push(...initProject(root, { exclude: true, skip: SKIP }).done);
+  allowEditing(root, engines.get(engineId)!.editing);
   applyOptions(root, options);
   commitFiles(root, [...new Set(added)], `Atelio로 열기: 워크플로우 키트의 문서, 설정, 검사 ${new Set(added).size}개를 더함\n\n있던 파일은 바꾸지 않았다.`);
   loadConfig(root);

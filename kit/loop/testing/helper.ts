@@ -7,7 +7,7 @@ import type { TestContext } from 'node:test';
 import { createPractice } from '../../practice/create.ts';
 import type { AiRequest, AiResult } from '../ai.ts';
 import { loadConfig, type Config } from '../config.ts';
-import { runLoop, type LoopSummary } from '../loop.ts';
+import { runLoop, type LoopSummary, type LoopTools } from '../loop.ts';
 import type { Notice } from '../notify.ts';
 
 export function git(root: string, ...args: string[]): string {
@@ -142,13 +142,13 @@ export interface Ran {
   logs: string[];
 }
 
-export async function loop(root: string, custom?: Fake, onLog: (message: string) => void = () => {}): Promise<Ran> {
+export async function loop(root: string, custom?: Fake, onLog: (message: string) => void = () => {}, more: Partial<LoopTools> = {}): Promise<Ran> {
   const ai = fakeAi(custom);
   const notices: Notice[] = [];
   const logs: string[] = [];
   const config: Config = loadConfig(root);
   const summary = await runLoop(root, config, {
-    callAi: ai.call, notify: async (notice) => { notices.push(notice); }, log: (message) => { logs.push(message); onLog(message); },
+    callAi: ai.call, notify: async (notice) => { notices.push(notice); }, log: (message) => { logs.push(message); onLog(message); }, ...more,
   });
   return { summary, requests: ai.requests, notices, logs };
 }

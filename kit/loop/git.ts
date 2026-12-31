@@ -260,6 +260,21 @@ export class Worktree {
     this.git('clean', '-fdq');
   }
 
+  /** 하던 코드에 최신 메인을 합친다. 부딪히면 하던 코드를 그대로 두고 부딪힌 파일을 돌려준다. */
+  takeMain(message: string): string[] {
+    const merged = run(this.path, ['-c', 'commit.gpgsign=false', 'merge', '-q', '--no-edit', '--no-verify', '-m', message, this.main]);
+    if (merged.ok) return [];
+    const conflicts = split(this.git('diff', '--name-only', '--diff-filter=U', '-z'));
+    if (conflicts.length === 0) throw new Error(`git merge 실패: ${merged.error}`);
+    this.git('merge', '--abort');
+    return conflicts;
+  }
+
+  /** 이 작업이 바꾼 파일 가운데 고른 것만 갈라질 때의 내용으로 되돌린다. */
+  undo(files: string[]): void {
+    this.takeFiles(this.forkPoint(), files);
+  }
+
   /** 이 작업이 바꾼 것을 모두 되돌린다. 갈라진 뒤에 바뀐 메인은 가져오지 않는다. */
   resetToFork(): void {
     this.git('reset', '-q', '--hard', this.forkPoint());

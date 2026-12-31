@@ -92,15 +92,3 @@ test('한쪽이 한도에 걸리면 다른 쪽은 하던 단계까지만 끝내�
   assert.deepEqual([...second.summary.merged].sort(), ['F01-01', 'F01-02', 'F01-03']);
   assert.ok(!roles(second.requests).includes('F01-02 implement')); // 끝낸 구현은 다시 하지 않는다.
 });
-
-test('합칠 수 없는 파일은 서로 다른 파일이어도 한 작업씩만 바꾼다', async (t) => {
-  const scene = (name: string): string => `src/scenes/${name}.unity`;
-  const root = project(t, {
-    'F01-01': { files: `${codeFile('F01-01')}, ${scene('Town')}` }, 'F01-02': { files: `${codeFile('F01-02')}, ${scene('Cave')}` }, 'F02-01': {},
-  }, (config) => { twoSlots(config); config.paths.exclusive = ['**/*.unity']; });
-  const both = together(2); // 씬을 안 쓰는 F02-01은 함께 돌아야 한다.
-  const { summary } = await loop(root, async (request, id) => { if (request.role === 'implement' && id !== 'F01-02') await both(); return undefined; });
-  assert.deepEqual([...summary.merged].sort(), ['F01-01', 'F01-02', 'F02-01']);
-  const time = spans(root);
-  assert.ok(time['F01-02'].start >= time['F01-01'].end);
-});

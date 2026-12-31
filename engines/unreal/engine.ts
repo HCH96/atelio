@@ -7,7 +7,7 @@ import { ask, call, launch } from '../native.ts';
 import { sizeOf } from '../ratio.ts';
 import { ratioOf } from './ratio.ts';
 import { bridgeFor, build, codeStamp, editor, gameArgs, keepConfig, projectFile, projectOf, why } from './build.ts';
-import { unreals } from './versions.ts';
+import { hasMcp, unreals } from './versions.ts';
 
 const titleOf = (root: string): string | undefined => {
   const config = join(root, 'Config/DefaultGame.ini');
@@ -15,6 +15,9 @@ const titleOf = (root: string): string | undefined => {
   return name || projectFile(root)?.replace(/\.uproject$/, '');
 };
 const IGNORE = '.workflow/\n.vs/\nBinaries/\nDerivedDataCache/\nIntermediate/\nSaved/\n*.sln\n*.suo\n*.VC.db\n*.VC.opendb\n';
+
+/** 글자로 고칠 수 없고, 둘이 함께 고치면 합칠 수 없는 파일 */
+const LOCKED = ['**/*.uasset', '**/*.umap'];
 
 /** `float Jump = 1800.f`에서 Jump */
 const nameOf = (code: string, now: number): string | undefined => { const found = numberAt(code, now); return found && /([A-Za-z_]\w*)\s*[={(]\s*$/.exec(code.slice(0, found.index))?.[1]; };
@@ -27,10 +30,10 @@ function detect(root: string): Way | undefined {
   const command = (what: string): string => `node "{engine}/run.ts" ${what}`;
   return {
     how: `언리얼 ${engine.name}로 켜기`, name: titleOf(root), version: engine.name, files: [], ignore: IGNORE,
-    rules: `이미 있던 언리얼 ${engine.id} 게임이다.${target ? ` C++ 코드는 \`Source/\`의 ${sources.join(', ')}에 있다.` : ' C++ 코드가 없고 블루프린트로만 되어 있다.'} \`.uasset\`과 \`.umap\`은 글자로 고칠 수 없으므로 만들거나 바꾸지 않는다. 꼭 필요하면 에디터에서 무엇을 바꿔야 하는지 묻는다. 언리얼 버전을 바꾸지 않는다`,
+    rules: `이미 있던 언리얼 ${engine.id} 게임이다.${target ? ` C++ 코드는 \`Source/\`의 ${sources.join(', ')}에 있다.` : ' C++ 코드가 없고 블루프린트로만 되어 있다.'} \`.uasset\`과 \`.umap\`은 글자로 고칠 수 없는 파일이다. 만들거나 바꾸지 않는다. 꼭 필요하면 무엇을 에디터에서 바꿔야 하는지 묻는다. 언리얼 버전을 바꾸지 않는다`,
     config: {
       engine: 'unreal', slots: 1,
-      paths: { editable: ['Source/**', 'Config/**', 'Plugins/**/Source/**'], protected: ['**/*.uasset', '**/*.umap', 'docs/**', 'checks/**', 'workflow.config.json', '*.md'], tests: ['Source/**/Tests/**', 'Source/**/Test/**'], heavy: ['Source/**/*Save*', 'Source/**/*.Build.cs', 'Source/**/*.Target.cs', '*.uproject'], exclusive: ['**/*.uasset', '**/*.umap'] },
+      paths: { editable: ['Source/**', 'Config/**', 'Plugins/**/Source/**'], protected: [...LOCKED, 'docs/**', 'checks/**', 'workflow.config.json', '*.md'], tests: ['Source/**/Tests/**', 'Source/**/Test/**'], heavy: ['Source/**/*Save*', 'Source/**/*.Build.cs', 'Source/**/*.Target.cs', '*.uproject'], exclusive: LOCKED },
       commands: { setup: { name: '언리얼 준비', run: command('build'), timeoutMinutes: 60 }, runTests: { name: '새 테스트', run: `${command('test')} {files}`, timeoutMinutes: 30 }, checks: [{ name: '빌드', run: command('build'), timeoutMinutes: 60 }, { name: '켜지는지', run: command('smoke'), timeoutMinutes: 30 }, ...(target ? [{ name: '테스트', run: command('test'), timeoutMinutes: 30 }] : [])] },
       screen: { guide: '`wait:2000` 뒤에 찍는다. `hold:W=>800`, `press:SpaceBar`처럼 언리얼의 키 이름으로 조작한다.' },
     },
@@ -80,6 +83,14 @@ export const engine: Engine = {
     for (const file of ['MyGame.uproject', 'Config/DefaultGame.ini', 'AGENTS.md']) writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('{{이름}}', title.replace(/["\\]/g, '')).replaceAll('{{버전}}', version ?? ''));
   },
   unsplit: (root) => { writeFileSync(join(root, LOGIC), readFileSync(join(root, LOGIC), 'utf8').replace('"Core", "CoreUObject"', '"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore"')); unprotect(root, [LOGIC]); },
+  editing: {
+    can: (root) => hasMcp(projectOf(root).engine),
+    files: LOCKED, editable: ['Content/**'],
+    lines: [
+      ['만들거나 바꾸지 않는다. 꼭 필요하면 무엇을 에디터에서 바꿔야 하는지 묻는다.', '작업이 잠가 둔 파일만 `editor` 도구로 만들고 바꾼다.'],
+      ['에디터에서 만든 에셋 없이 코드만으로 켜진다', '처음에는 에디터에서 만든 에셋 없이 코드만으로 켜진다'],
+    ],
+  },
   guards,
   detect, looks: (root) => projectFile(root) !== undefined, hint: '.uproject 파일', titleOf,
   prepared: () => false, // 빌드는 바뀐 것이 없으면 몇 초 만에 끝난다.

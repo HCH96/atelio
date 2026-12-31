@@ -8,7 +8,13 @@ const json = <T>(file: string): T | undefined => { try { return JSON.parse(readF
 const tested = json<string[]>(join(import.meta.dirname, 'tested.json')) ?? [];
 const registry = (key: string): string => spawnSync('reg', ['query', key, '/s'], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
 
-export interface Unreal extends Version { major: number; minor: number }
+export interface Unreal extends Version { major: number; minor: number; /** 같은 폴더가 등록된 다른 이름. 런처로 받은 것도 처음 켤 때 긴 번호로 한 번 더 등록될 수 있다. */ also: string[] }
+
+/** 런처가 받은 것마다 하나씩 남기는 기록. 새로 받은 엔진은 다른 목록보다 여기에 먼저 적힌다. */
+function manifests(): { AppName?: string; InstallLocation?: string; bIsIncompleteInstall?: boolean }[] {
+  const folder = join(process.env.ProgramData ?? 'C:/ProgramData', 'Epic/EpicGamesLauncher/Data/Manifests');
+  return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.item')).flatMap((name) => json<{ AppName?: string }>(join(folder, name)) ?? []) : [];
+}
 
 let found: { at: number; list: Unreal[] } | undefined;
 /** 에픽 게임즈 런처로 받은 것과 직접 빌드해 등록한 것. 새 버전이 앞에 온다. */
@@ -20,16 +26,27 @@ export function unreals(): Unreal[] {
     const id = /^UE_(\d+\.\d+)$/.exec(AppName)?.[1];
     if (id && !places.has(id)) places.set(id, InstallLocation);
   }
-  for (const [, id, path] of registry('HKCU\\SOFTWARE\\Epic Games\\Unreal Engine\\Builds').matchAll(/^\s+(\S+)\s+REG_SZ\s+(.+)$/gm)) places.set(id, path.trim());
+  for (const { AppName, InstallLocation, bIsIncompleteInstall } of manifests()) {
+    const id = /^UE_(\d+\.\d+)$/.exec(AppName ?? '')?.[1];
+    if (id && InstallLocation && !bIsIncompleteInstall && !places.has(id)) places.set(id, InstallLocation);
+  }
+  const also = new Map<string, string[]>();
+  for (const [, id, path] of registry('HKCU\\SOFTWARE\\Epic Games\\Unreal Engine\\Builds').matchAll(/^\s+(\S+)\s+REG_SZ\s+(.+)$/gm)) {
+    const same = [...places].find(([, known]) => resolve(known).toLowerCase() === resolve(path.trim()).toLowerCase())?.[0];
+    if (same) also.set(same, [...also.get(same) ?? [], id]); else places.set(id, path.trim());
+  }
   const list = [...places].flatMap(([id, path]) => {
     const version = json<{ MajorVersion: number; MinorVersion: number; PatchVersion: number }>(join(path, 'Engine/Build/Build.version'));
     if (!version || !existsSync(join(path, 'Engine/Binaries/Win64/UnrealEditor.exe'))) return [];
     const { MajorVersion: major, MinorVersion: minor, PatchVersion: patch } = version;
-    return [{ id, name: `${major}.${minor}.${patch}${/^\d+\.\d+$/.test(id) ? '' : ' (직접 빌드)'}`, path: resolve(path), tested: tested.includes(`${major}.${minor}`), major, minor }];
+    return [{ id, name: `${major}.${minor}.${patch}${/^\d+\.\d+$/.test(id) ? '' : ' (직접 빌드)'}`, path: resolve(path), tested: tested.includes(`${major}.${minor}`), major, minor, also: also.get(id) ?? [] }];
   }).sort((a, b) => b.major - a.major || b.minor - a.minor);
   found = { at: Date.now(), list };
   return list;
 }
+
+/** AI가 에디터를 조종하는 공식 MCP 서버가 들어 있는지 */
+export const hasMcp = ({ path }: Unreal): boolean => existsSync(join(path, 'Engine/Plugins/Experimental/ModelContextProtocol/ModelContextProtocol.uplugin'));
 
 // ---- C++ 컴파일러 ----
 
@@ -40,7 +57,7 @@ const compare = (a: string, b: string): number => { const [one, other] = [parts(
 export function toolsets(): string[] {
   const where = join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Microsoft Visual Studio/Installer/vswhere.exe');
   const roots = existsSync(where) ? spawnSync(where, ['-all', '-products', '*', '-property', 'installationPath'], { encoding: 'utf8', windowsHide: true }).stdout.split(/\r?\n/).filter(Boolean) : [];
-  return [...new Set(roots.flatMap((root) => { const folder = join(root, 'VC/Tools/MSVC'); return existsSync(folder) ? readdirSync(folder).filter((name) => /^\d+\.\d+\.\d+$/.test(name)) : []; }))].sort(compare);
+  return [...new Set(roots.flatMap((root) => { const folder = join(root, 'VC/Tools/MSVC'); return existsSync(folder) ? readdirSync(folder).filter((name) => /^\d+\.\d+\.\d+$/.test(name) && existsSync(join(folder, name, 'bin/Hostx64/x64/cl.exe'))) : []; }))].sort(compare);
 }
 
 /** 엔진이 스스로 좋다고 적어 둔 범위. 앞에 있는 것이 더 좋다. */

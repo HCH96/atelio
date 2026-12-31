@@ -15,4 +15,10 @@ namespace AtelioVersions
 	}
 	template <typename Work>
 	FHttpRequestHandler Handle(Work&& Do) { return Wrap<FHttpRequestHandler>(Forward<Work>(Do)); }
+
+	/** 게임과 상관없이 엔진이 켜지면서 스스로 내는 오류. 5.9는 CommonUI가 입력이 준비되기 전에 입력 모드를 바꾸려 한다. */
+	inline bool IsEngineNoise(const FName& Category, const TCHAR* Text)
+	{
+		return Category == TEXT("LogEnhancedInput") && FCString::Strstr(Text, TEXT("InputMode] Null player input")) != nullptr;
+	}
 }

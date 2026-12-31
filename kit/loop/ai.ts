@@ -18,6 +18,8 @@ export interface AiRequest {
   commands: string[];
   /** 원래 출력을 남길 파일 */
   logFile: string;
+  /** 켜 둔 에디터를 조종하는 MCP 서버. 에디터로만 바꾸는 파일을 잠갔을 때만 있다. */
+  editor?: { command: string; args: string[] };
 }
 
 export interface Tokens {
@@ -117,7 +119,7 @@ export function parseClaude(result: ExecResult): Parsed {
   return { ...parsed, error: `${output?.result ?? result.stdout}\n${result.stderr}`.trim() || '응답이 정해진 형식이 아님' };
 }
 
-export function claudeArgs({ choice, access, schema, commands }: AiRequest): string[] {
+export function claudeArgs({ choice, access, schema, commands, editor }: AiRequest): string[] {
   const args = [
     '-p', '--model', choice.model, ...(choice.effort ? ['--effort', choice.effort] : []),
     '--strict-mcp-config', '--setting-sources', 'project', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(schema),
@@ -125,13 +127,14 @@ export function claudeArgs({ choice, access, schema, commands }: AiRequest): str
   if (access === 'isolated') return [...args, '--no-session-persistence', '--tools', ''];
   if (access === 'read') return [...args, '--tools', 'Read,Glob,Grep'];
   return [
-    ...args, '--permission-mode', 'acceptEdits', '--tools', 'Read,Edit,Write,Glob,Grep,Bash',
-    '--allowedTools', ...commands.map((command) => `Bash(${command})`),
+    ...args, ...(editor ? ['--mcp-config', JSON.stringify({ mcpServers: { editor } })] : []),
+    '--permission-mode', 'acceptEdits', '--tools', 'Read,Edit,Write,Glob,Grep,Bash',
+    '--allowedTools', ...commands.map((command) => `Bash(${command})`), ...(editor ? ['mcp__editor'] : []),
     '--disallowedTools', 'Bash(git *)',
   ];
 }
 
-export function codexArgs({ choice, access }: AiRequest, schemaFile: string, cwd: string): string[] {
+export function codexArgs({ choice, access, editor }: AiRequest, schemaFile: string, cwd: string): string[] {
   return [
     'exec', '--ignore-user-config', '--json', '--output-schema', schemaFile, '-m', choice.model,
     ...(choice.effort ? ['-c', `model_reasoning_effort="${choice.effort}"`] : []),
@@ -140,6 +143,7 @@ export function codexArgs({ choice, access }: AiRequest, schemaFile: string, cwd
     '--disable', 'plugins', '--disable', 'apps',
     // 웹 검색은 샌드박스가 막지 않으므로 따로 끈다.
     '-c', 'web_search="disabled"',
+    ...(editor ? ['-c', `mcp_servers.editor={command=${JSON.stringify(editor.command)},args=${JSON.stringify(editor.args)},startup_timeout_sec=60,tool_timeout_sec=600,default_tools_approval_mode="approve"}`] : []),
     // 도구를 끄는 옵션이 없으므로, 판정만 하는 역할은 빈 폴더에서 읽기 전용으로 실행한다.
     ...(access === 'isolated' ? ['--ephemeral', '--skip-git-repo-check'] : []),
     '--sandbox', access === 'write' ? 'workspace-write' : 'read-only',
@@ -186,7 +190,8 @@ export const callAi: CallAi = async (request) => {
     const options = {
       cwd, input: prompt, timeoutMs: TIMEOUT_MINUTES[role] * 60_000,
       // 자동 메모리는 같은 저장소의 세션끼리 공유되므로, 구현한 쪽의 내용이 리뷰로 넘어가지 않게 끈다.
-      env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+      // 에디터를 다시 켜는 데 몇 분 걸릴 수 있어 오래 기다린다. 도구는 처음부터 모두 보여 준다.
+      env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ...(request.editor ? { MCP_TIMEOUT: '60000', MCP_TOOL_TIMEOUT: '600000', ENABLE_TOOL_SEARCH: 'false' } : {}) },
       // 도는 동안에도 무엇을 하는지 볼 수 있게 바로 적는다. 끝나면 종료 코드와 함께 다시 쓴다.
       onOutput: (chunk: Buffer) => appendFileSync(request.logFile, chunk),
     };

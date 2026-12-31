@@ -10,7 +10,7 @@ import { ask, call } from '../native.ts';
 import { sizeOf, type Size } from '../ratio.ts';
 import { build, codeStamp, isProject, LICENSE, pairUp, projectOf, start } from './build.ts';
 import { ratioOf } from './ratio.ts';
-import { json, seenLicense, unities, type Unity } from './versions.ts';
+import { canPipeline, cli, json, seenLicense, unities, type Unity } from './versions.ts';
 
 const SETTINGS = 'ProjectSettings/ProjectSettings.asset';
 const titleOf = (root: string): string | undefined => {
@@ -22,6 +22,8 @@ const IGNORE = '.workflow/\n.vs/\n[Bb]uild/\n[Bb]uilds/\n[Ll]ibrary/\n[Ll]ogs/\n
 /** 글자로는 안전하게 고칠 수 없고, 둘이 함께 고치면 합칠 수 없는 파일 */
 const LOCKED = ['**/*.unity', '**/*.prefab', '**/*.asset', '**/*.controller', '**/*.anim', '**/*.mat'];
 
+const UNTOUCHED = '씬(`.unity`), 프리팹(`.prefab`), `.asset`은 만들거나 바꾸지 않는다. 꼭 필요하면 무엇을 에디터에서 바꿔야 하는지 묻는다.';
+
 /** `public float jump = 18f`에서 jump */
 const nameOf = (code: string, now: number): string | undefined => { const found = numberAt(code, now); return found && /([\p{L}_][\p{L}\p{N}_]*)\s*=\s*$/u.exec(code.slice(0, found.index))?.[1]; };
 
@@ -32,7 +34,7 @@ function detect(root: string): Way | undefined {
   const tests = /com\.unity\.test-framework/.test(existsSync(join(root, 'Packages/manifest.json')) ? readFileSync(join(root, 'Packages/manifest.json'), 'utf8') : '');
   return {
     how: `유니티 ${engine.name}로 빌드해서 켜기`, name: titleOf(root), version: engine.name, files: [], ignore: IGNORE,
-    rules: `이미 있던 유니티 ${engine.id} 게임이다. C# 코드는 \`Assets/\`에 있다. 씬(\`.unity\`), 프리팹(\`.prefab\`), \`.asset\`은 만들거나 바꾸지 않는다. 꼭 필요하면 에디터에서 무엇을 바꿔야 하는지 묻는다. 인스펙터에서 정한 값은 씬과 프리팹에 저장되어 코드의 처음 값보다 앞선다. 코드의 숫자를 바꿔도 게임이 달라지지 않으면 이것 때문이므로 그대로 알린다. 새 파일의 \`.meta\`는 저절로 생기므로 쓰거나 지우지 않는다. 유니티 버전과 패키지를 바꾸지 않는다`,
+    rules: `이미 있던 유니티 ${engine.id} 게임이다. C# 코드는 \`Assets/\`에 있다. ${UNTOUCHED} 인스펙터에서 정한 값은 씬과 프리팹에 저장되어 코드의 처음 값보다 앞선다. 코드의 숫자를 바꿔도 게임이 달라지지 않으면 이것 때문이므로 그대로 알린다. 새 파일의 \`.meta\`는 저절로 생기므로 쓰거나 지우지 않는다. 유니티 버전과 패키지를 바꾸지 않는다`,
     config: {
       engine: 'unity', slots: 1,
       paths: { editable: ['Assets/**'], protected: [...LOCKED, 'docs/**', 'checks/**', 'workflow.config.json', '*.md'], tests: ['Assets/**/Tests/**', 'Assets/**/Test/**'], heavy: ['Assets/**/*Save*', 'Assets/**/*.asmdef'], exclusive: [...LOCKED, 'ProjectSettings/**', 'Packages/**'] },
@@ -113,6 +115,14 @@ export const engine: Engine = {
     pairUp(root);
   },
   unsplit: (root) => { writeFileSync(join(root, LOGIC), readFileSync(join(root, LOGIC), 'utf8').replace('"noEngineReferences": true', '"noEngineReferences": false')); unprotect(root, [LOGIC]); },
+  editing: {
+    can: (root) => canPipeline(projectOf(root).engine) && cli() !== undefined,
+    files: LOCKED, editable: ['ProjectSettings/EditorBuildSettings.asset'], // 새 씬을 게임에 넣는 목록
+    lines: [
+      [UNTOUCHED, '씬(`.unity`), 프리팹(`.prefab`), `.asset`은 글자로 고치지 않는다. 작업이 잠가 둔 파일만 `editor` 도구로 만들고 바꾼다.'],
+      ['씬과 프리팹에 손대지 않고 코드만으로 켜진다', '처음에는 씬과 프리팹을 쓰지 않고 코드만으로 켜진다'],
+    ],
+  },
   guards,
   detect, looks: isProject, hint: 'ProjectSettings 폴더', titleOf,
   prepared: () => false, // 바뀐 것이 없으면 다시 빌드하지 않는다.

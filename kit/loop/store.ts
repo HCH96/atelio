@@ -102,6 +102,16 @@ export interface TaskRecord {
   finished?: number;
   /** 리뷰까지 통과한 커밋 */
   verified?: string;
+  /** 잠가 둔 에디터 파일(씬, 프리팹, 블루프린트). 합쳐지거나 버려질 때까지 다른 작업이 바꾸지 못한다. */
+  locks: string[];
+  /** 일하다가 더 필요해진 에디터 파일. 차례가 오면 잠근다. */
+  wants: string[];
+  /** 하던 코드에 최신 메인을 가져와야 하는지. 나중에 잠근 파일은 그사이 바뀌었을 수 있다. */
+  behind?: boolean;
+  /** 에디터 파일을 더 달라고 한 횟수 */
+  asked: number;
+  /** 워크트리를 만든 시각. 서로 기다리면 늦게 시작한 쪽이 양보한다. */
+  begun?: number;
   /** 워크트리에서 준비 명령까지 끝났는지. 그때부터 합쳐지거나 버려질 때까지 파일을 잠근다. */
   prepared: boolean;
   /** 기록에 남긴 등급. 문서에서 바뀌면 다시 남긴다. */
@@ -109,7 +119,7 @@ export interface TaskRecord {
 }
 
 const emptyRecord = (id: string): TaskRecord => ({
-  id, status: 'ready', phase: 'implement', attempts: 0, totalAttempts: 0, mergeFailures: 0, history: [], failure: '', questions: [], places: [], decisions: [], changed: [], prepared: false,
+  id, status: 'ready', phase: 'implement', attempts: 0, totalAttempts: 0, mergeFailures: 0, history: [], failure: '', questions: [], places: [], decisions: [], changed: [], locks: [], wants: [], asked: 0, prepared: false,
   approved: false, feedback: [], testFiles: [], testAttempts: 0, testFailure: '', testRun: '', alreadyMet: [], aiAnswers: 0,
 });
 

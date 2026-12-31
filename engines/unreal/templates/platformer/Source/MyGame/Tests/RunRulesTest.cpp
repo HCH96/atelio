@@ -11,7 +11,7 @@ namespace
 	FRunWorld Flat() { FRunWorld World(FRunLevel::Read({ TEXT("..........."), TEXT("..........."), TEXT("..........."), TEXT("S.........."), TEXT("###########") })); Run(World, {}, 0.3f); return World; }
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunWalkTest, "Game.RunRules.Walk", EAutomationTestFlags::ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunWalkTest, "Game.RunRules.Walk", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FRunWalkTest::RunTest(const FString&)
 {
 	FRunWorld World = Flat();
@@ -21,7 +21,7 @@ bool FRunWalkTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunJumpTest, "Game.RunRules.Jump", EAutomationTestFlags::ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunJumpTest, "Game.RunRules.Jump", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FRunJumpTest::RunTest(const FString&)
 {
 	const auto Height = [](float Held)
@@ -36,7 +36,7 @@ bool FRunJumpTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunCoinTest, "Game.RunRules.CoinAndFlag", EAutomationTestFlags::ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunCoinTest, "Game.RunRules.CoinAndFlag", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FRunCoinTest::RunTest(const FString&)
 {
 	FRunWorld World(FRunLevel::Read({ TEXT("S.o..F"), TEXT("######") }));
@@ -46,7 +46,7 @@ bool FRunCoinTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunSpikeTest, "Game.RunRules.Spike", EAutomationTestFlags::ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunSpikeTest, "Game.RunRules.Spike", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FRunSpikeTest::RunTest(const FString&)
 {
 	FRunWorld World(FRunLevel::Read({ TEXT("S..^.."), TEXT("######") }));

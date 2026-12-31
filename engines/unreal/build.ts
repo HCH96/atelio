@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EngineProblem } from '../common.ts';
+import { shut } from '../editing.ts';
 import { alone, lastLines, rest, run, STORE, type Ran } from '../native.ts';
 import { compilerFor, unreals, type Unreal } from './versions.ts';
 
@@ -18,7 +19,7 @@ export function projectOf(root: string): Project {
   const file = projectFile(root);
   if (!file) throw new EngineProblem('.uproject 파일 없음');
   const version = associationOf(root);
-  const engine = unreals().find(({ id }) => id.toLowerCase() === version.toLowerCase());
+  const engine = unreals().find(({ id, also }) => [id, ...also].some((name) => name.toLowerCase() === version.toLowerCase()));
   if (!engine) throw new EngineProblem(version ? `이 게임은 언리얼 ${version} 프로젝트, 해당 버전 설치 안 됨. 에픽 게임즈 런처에서 ${version} 설치 후 재시도` : '언리얼 버전 기록 없음. 언리얼 에디터로 한 번 열어 저장한 뒤 재시도');
   const source = join(root, 'Source');
   const target = existsSync(source) ? readdirSync(source).find((name) => name.endsWith('Editor.Target.cs'))?.replace(/\.Target\.cs$/, '') : undefined;
@@ -54,6 +55,7 @@ async function compile(engine: Unreal, target: string, project: string, cwd: str
 
 export async function build({ engine, file, root, target }: Project, say?: (text: string) => void): Promise<void> {
   if (!target) return;
+  await shut(root, false); // 켜 둔 에디터가 빌드한 파일을 잡고 있다.
   say?.('코드 빌드 중');
   await alone('unreal', () => compile(engine, target, file, root, say), say);
 }
@@ -123,7 +125,8 @@ export function keepConfig(root: string): () => void {
 const cmd = ({ engine }: Project): string => join(engine.path, 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe');
 // 다른 컴퓨터와 이야기하는 플러그인은 쓰지 않는다. 켜 두면 윈도우 방화벽이 허용할지 묻는다.
 // AndroidFileServer는 켜질 때마다 게임 설정에 제 번호를 적는다.
-const ALONE = ['-DisablePlugins=UdpMessaging,TcpMessaging,AndroidFileServer', '-notraceserver'];
+// 5.9는 게임을 켤 때도 다른 프로그램이 조종할 수 있는 MCP 서버를 연다. 다른 플러그인이 쓰고 있어 뺄 수 없으므로 저절로 켜지지 않게만 한다.
+const ALONE = ['-DisablePlugins=UdpMessaging,TcpMessaging,AndroidFileServer', '-notraceserver', '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False'];
 const QUIET = [...ALONE, '-unattended', '-nopause', '-nosplash', '-nullrhi', '-NoSound', '-stdout', '-FullStdOutLogOutput'];
 
 /** 테스트 파일에 적힌 이름만 골라 돌린다. 파일을 주지 않으면 이 게임의 테스트를 모두 돌린다. */
@@ -150,6 +153,11 @@ export async function smoke(project: Project): Promise<Ran> {
 }
 
 // ---- 켤 때 ----
+
+/** AI에게 맡길 에디터. 게임 파일을 바꾸지 않게 필요한 플러그인은 명령으로만 켠다. */
+export const editorArgs = (project: Project, plugins: string[], port: number, log: string): string[] => [
+  project.file, `-EnablePlugins=${plugins.join(',')}`, '-ModelContextProtocolStartServer', `-ModelContextProtocolPort=${port}`, ...ALONE, '-nullrhi', '-unattended', '-nopause', '-nosplash', '-NoSound', `-abslog=${log}`,
+];
 
 export const gameArgs = (project: Project, plugin: string, log: string, more: string[]) => (port: number, key: string): string[] => [
   project.file, '-game', '-windowed', `-PLUGIN=${plugin}`, `-EnablePlugins=${NAME}`, `-AtelioPort=${port}`, `-AtelioKey=${key}`, '-nosplash', '-unattended', ...ALONE, `-abslog=${log}`, ...more,

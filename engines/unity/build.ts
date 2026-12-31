@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, r
 import { cp } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { EngineProblem } from '../common.ts';
+import { shut } from '../editing.ts';
 import { alone, launch, rest, run, type Ran } from '../native.ts';
 import { sizeOf, type Size } from '../ratio.ts';
 import { json, noteLicense, unities, type Unity } from './versions.ts';
@@ -29,7 +30,7 @@ export const LICENSE = '유니티 라이선스 없음. 유니티 허브 로그�
 
 /** 유니티의 기록에서 사람이 볼 이유만 고른다. */
 const NO_LICENSE = /No valid Unity Editor license|License is not active|return code 198/i;
-function reason(text: string): string {
+export function reason(text: string): string {
   if (NO_LICENSE.test(text)) return LICENSE;
   if (/another Unity instance is running with this project|Multiple Unity instances cannot open the same project/i.test(text)) return '유니티 에디터가 이 게임을 열고 있어 빌드 불가. 에디터를 닫고 재시도';
   const said = /ATELIO-PROBLEM (.+)/.exec(text)?.[1];
@@ -67,7 +68,7 @@ export function pairUp(root: string): void {
 
 // ---- 켜기 전과 뒤 ----
 
-const KEPT = '.workflow/unity/before';
+export const KEPT = '.workflow/unity/before';
 const settings = (root: string): string[] => ['ProjectSettings', 'Packages'].flatMap((folder) => (existsSync(join(root, folder)) ? readdirSync(join(root, folder), { withFileTypes: true }).filter((entry) => entry.isFile()).map(({ name }) => join(folder, name)) : []));
 /** 유니티가 켜지면서 설정 파일을 새로 만들거나 고쳐 쓴다. 고친 것을 합칠 때 부딪히지 않게 켜기 전 것을 따로 두었다가 되돌린다. */
 export function keepSettings(root: string): void {
@@ -101,20 +102,29 @@ async function borrowLibrary(root: string, say?: (text: string) => void): Promis
 }
 
 const TOOK = '.workflow/unity/took.json';
-/** 유니티를 화면 없이 켜서 일을 하나 시킨다. 다리는 그동안만 넣어 둔다. */
 /** 빌드하는 동안 사람이 직접 커밋해도 도우미 코드가 섞이지 않게, 이 컴퓨터에서만 쓰는 깃 목록에서 뺀다. */
-export function hideBridge(root: string): void {
+export const hideBridge = (root: string): void => hidden(root, `${PACKAGE}/`);
+export function hidden(root: string, folder: string): void {
   const { status, stdout } = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'], { cwd: root, encoding: 'utf8', windowsHide: true });
   if (status !== 0) return;
   const file = stdout.trim();
   const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  if (text.includes(`${PACKAGE}/`)) return;
+  if (text.includes(folder)) return;
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${PACKAGE}/\n`);
+  writeFileSync(file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${folder}\n`);
 }
 
+/** 켜기 전에 할 일. 읽어 둔 에셋을 가져오고 짝 파일을 채운다. */
+export async function prepare(root: string, say?: (text: string) => void): Promise<void> {
+  putBack(root);
+  await borrowLibrary(root, say);
+  pairUp(root);
+}
+
+/** 유니티를 화면 없이 켜서 일을 하나 시킨다. 다리는 그동안만 넣어 둔다. */
 async function batch(project: Project, name: string, args: string[], { say, what, bridge = false, skip, before }: { say?: (text: string) => void; what: string; bridge?: boolean; /** 차례를 기다리는 동안 남이 끝냈으면 하지 않는다. */ skip?: () => boolean; before?: () => void }): Promise<Ran> {
   const { root, engine } = project;
+  await shut(root, false); // 같은 게임을 둘이 함께 열 수 없다.
   return alone('unity', async () => {
     putBack(root);
     if (skip?.()) return { ok: true, text: '' };

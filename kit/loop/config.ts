@@ -63,7 +63,7 @@ export interface Config {
     tests: string[];
     /** 건드리면 무거움이 되는 경로 */
     heavy: string[];
-    /** 두 갈래를 합칠 수 없는 파일. 이것끼리는 어느 파일이든 한 작업씩만 바꾼다. */
+    /** 두 갈래를 합칠 수 없어 에디터로만 바꾸는 파일. 파일마다 잠그고, 잠근 작업만 바꾼다. */
     exclusive?: string[];
   };
   commands: {

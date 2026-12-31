@@ -6,7 +6,7 @@
 
 - `Source/MyGameLogic/` 게임 규칙과 상태만 담는 모듈. 평범한 구조체로 만들어 테스트에서 그대로 부른다. `.cpp`에 구현한 함수에는 `MYGAMELOGIC_API`를 붙여야 다른 모듈에서 부를 수 있다. 시간은 `DeltaTime`으로, 난수는 `FRandomStream`으로 받아 쓴다.
 - `Source/MyGame/Play/` 화면과 입력. 규칙이 준 상태를 액터와 글자로 보여 준다. 시작은 `MyGameMode`다.
-- `Source/MyGame/Tests/` 자동화 테스트. 규칙만 시험한다. 이름은 `Game.<파일>.<무엇>`이다. 예: `IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJumpTest, "Game.RunRules.Jump", EAutomationTestFlags::ApplicationContextMask | EAutomationTestFlags::ProductFilter)`
+- `Source/MyGame/Tests/` 자동화 테스트. 규칙만 시험한다. 이름은 `Game.<파일>.<무엇>`이다. 예: `IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJumpTest, "Game.RunRules.Jump", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)`
 
 ## 지킬 것
 

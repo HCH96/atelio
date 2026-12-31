@@ -2,11 +2,12 @@
 import { join } from 'node:path';
 import { leavePort, takePort, type ScreenDriver } from '../common.ts';
 import { ACTIONS, GUIDE, launch, shoot } from '../native.ts';
+import { editor as lent } from './editor.ts';
 import { ratioOf } from './ratio.ts';
 import { bridgeFor, build, editor, gameArgs, keepConfig, projectOf, why } from './build.ts';
 
 export const driver: ScreenDriver = {
-  actions: ACTIONS, ratioOf,
+  actions: ACTIONS, ratioOf, editor: lent,
   guide: [...GUIDE, '키 이름은 언리얼의 것이다: A, D, Left, Right, Up, Down, SpaceBar, Enter, Escape, LeftShift, One.'],
   // 켜 두면 빌드한 파일이 잠겨 다시 빌드할 수 없다. 그래서 미리 켜지 않고 찍을 때 켠다.
   start: async () => ({ url: 'unreal:', stop: async () => {} }),

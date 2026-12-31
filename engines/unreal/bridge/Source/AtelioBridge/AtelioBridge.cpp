@@ -52,6 +52,7 @@ namespace
 		virtual void Serialize(const TCHAR* Text, ELogVerbosity::Type Verbosity, const FName& Category) override
 		{
 			if ((Verbosity & ELogVerbosity::VerbosityMask) > ELogVerbosity::Error || (Verbosity & ELogVerbosity::VerbosityMask) == ELogVerbosity::NoLogging) return;
+			if (AtelioVersions::IsEngineNoise(Category, Text)) return;
 			FScopeLock Lock(&Guard);
 			Lines.Add(FString::Printf(TEXT("%s: %s"), *Category.ToString(), Text).Left(300));
 			if (Lines.Num() > 8) Lines.RemoveAt(0);
